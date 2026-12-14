@@ -32,3 +32,15 @@ export async function removeMutation(id: string): Promise<void> {
 export async function replaceMutation(mutation: QueuedMutation): Promise<void> {
   await (await dbPromise).put('outbox', mutation)
 }
+
+export async function replaceQueuedMutation(previous: QueuedMutation, body: unknown): Promise<boolean> {
+  const transaction = (await dbPromise).transaction('outbox', 'readwrite')
+  const current = await transaction.store.get(previous.id)
+  if (current?.idempotencyKey !== previous.idempotencyKey) {
+    await transaction.done
+    return false
+  }
+  await transaction.store.put({ ...previous, body, idempotencyKey: crypto.randomUUID() })
+  await transaction.done
+  return true
+}
