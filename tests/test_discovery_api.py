@@ -1,3 +1,8 @@
+from datetime import datetime, timezone
+
+import pytest
+
+import backend.discovery_routes as discovery
 from backend.discovery_routes import (
     _artist_relevance,
     _gemini_suggestion,
@@ -391,16 +396,27 @@ def test_attraction_resolution_is_cached(monkeypatch):
     assert len(calls) == 1
 
 
-def test_discovery_keeps_nearby_cities_and_drops_distant_ones(monkeypatch):
-    import backend.discovery_routes as discovery
+@pytest.fixture
+def upcoming_ticketmaster(monkeypatch):
+    # The recorded listings are upcoming as of September 1, 2026.
+    class SearchDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            fixed = datetime(2026, 9, 1, 12, tzinfo=timezone.utc)
+            return fixed.replace(tzinfo=None) if tz is None else fixed.astimezone(tz)
 
     settings = Settings(
         supabase_url="https://example.supabase.co",
         supabase_publishable_key="key",
         ticketmaster_api_key="ticket-key",
     )
+    monkeypatch.setattr(discovery, "datetime", SearchDateTime)
     monkeypatch.setattr(discovery, "get_settings", lambda: settings)
     monkeypatch.setattr(discovery, "_resolve_attraction", lambda _key, _artist: None)
+
+
+@pytest.mark.usefixtures("upcoming_ticketmaster")
+def test_discovery_keeps_nearby_cities_and_drops_distant_ones(monkeypatch):
     monkeypatch.setattr(
         discovery,
         "_search_ticketmaster",
@@ -417,17 +433,8 @@ def test_discovery_keeps_nearby_cities_and_drops_distant_ones(monkeypatch):
     assert len(response.results) == 2
 
 
+@pytest.mark.usefixtures("upcoming_ticketmaster")
 def test_cancelled_shows_rank_below_live_shows(monkeypatch):
-    import backend.discovery_routes as discovery
-
-    settings = Settings(
-        supabase_url="https://example.supabase.co",
-        supabase_publishable_key="key",
-        ticketmaster_api_key="ticket-key",
-    )
-    monkeypatch.setattr(discovery, "get_settings", lambda: settings)
-    monkeypatch.setattr(discovery, "_resolve_attraction", lambda _key, _artist: None)
-
     cancelled_earlier = {
         **TICKETMASTER_EVENT,
         "dates": {
@@ -453,16 +460,8 @@ def test_cancelled_shows_rank_below_live_shows(monkeypatch):
     assert [r.date for r in response.results] == ["2026-09-30", "2026-09-10"]
 
 
+@pytest.mark.usefixtures("upcoming_ticketmaster")
 def test_duplicate_listings_for_the_same_date_and_venue_are_deduped(monkeypatch):
-    import backend.discovery_routes as discovery
-
-    settings = Settings(
-        supabase_url="https://example.supabase.co",
-        supabase_publishable_key="key",
-        ticketmaster_api_key="ticket-key",
-    )
-    monkeypatch.setattr(discovery, "get_settings", lambda: settings)
-    monkeypatch.setattr(discovery, "_resolve_attraction", lambda _key, _artist: None)
     monkeypatch.setattr(
         discovery,
         "_search_ticketmaster",
@@ -474,17 +473,8 @@ def test_duplicate_listings_for_the_same_date_and_venue_are_deduped(monkeypatch)
     assert len(response.results) == 1
 
 
+@pytest.mark.usefixtures("upcoming_ticketmaster")
 def test_route_falls_back_to_keyword_search_and_still_filters_irrelevant_matches(monkeypatch):
-    import backend.discovery_routes as discovery
-
-    settings = Settings(
-        supabase_url="https://example.supabase.co",
-        supabase_publishable_key="key",
-        ticketmaster_api_key="ticket-key",
-    )
-    monkeypatch.setattr(discovery, "get_settings", lambda: settings)
-    monkeypatch.setattr(discovery, "_resolve_attraction", lambda _key, _artist: None)
-
     # Mirrors a real keyword search matching a venue name rather than the
     # artist: the attraction on the event is unrelated to the query.
     noise_event = {
