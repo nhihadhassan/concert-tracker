@@ -243,6 +243,7 @@ export interface QueuedMutation {
   body: unknown
   label: string
   createdAt: string
+  reviewIssue?: { kind: 'stale' | 'invalid' | 'missing'; message: string }
 }
 
 export interface ConflictState {

@@ -415,7 +415,9 @@ def _write_review(
         current = existing[0]
         if str(current.get("last_mutation_id")) == str(mutation_id):
             return int(current["row_version"])
-        if payload.expected_row_version != int(current["row_version"]):
+        if str(payload.id) != str(current["id"]) or payload.expected_row_version != int(
+            current["row_version"]
+        ):
             raise _row_version_conflict(current)
         updated = rest.update(
             "concert_reviews",
@@ -423,11 +425,14 @@ def _write_review(
             params={
                 "id": f"eq.{current['id']}",
                 "row_version": f"eq.{payload.expected_row_version}",
+                "deleted_at": "is.null",
             },
         )
         if not updated:
             raise _row_version_conflict(existing[0])
         return int(updated[0]["row_version"])
+    if payload.expected_row_version is not None:
+        raise _row_version_conflict(None)
     inserted = rest.insert(
         "concert_reviews",
         {
