@@ -1,10 +1,12 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Album, Analytics, LibraryResponse } from './types'
+import type { Album, Analytics, LibraryResponse, QueuedMutation } from './types'
 
 const cloudState = vi.hoisted(() => ({
   error: '',
-  rejectedMutation: null as { method: string; path: string } | null,
+  rejectedMutation: null as QueuedMutation | null,
+  replaceRejectedReview: vi.fn().mockResolvedValue(undefined),
+  executeMutation: vi.fn(),
 }))
 
 vi.mock('./lib/api', async (importOriginal) => {
@@ -102,11 +104,12 @@ vi.mock('./hooks/useConcertLibrary', () => ({
     conflict: null,
     discardConflict: vi.fn(),
     error: cloudState.error,
-    executeMutation: vi.fn(),
+    executeMutation: cloudState.executeMutation,
     flushOutbox: vi.fn(),
     library,
     pendingCount: 0,
     rejectedMutation: cloudState.rejectedMutation,
+    replaceRejectedReview: cloudState.replaceRejectedReview,
     refetch: vi.fn(),
     retryConflict: vi.fn(),
     syncState: 'synced',
@@ -261,18 +264,47 @@ describe('Concert Tracker cloud shell', () => {
     expect(screen.getAllByText('Your review').length).toBeGreaterThan(0)
   })
 
-  it('opens the concert editor from a rejected review sync banner', async () => {
-    cloudState.error = 'override_reason: override_reason is required when override_rating is set'
+  it('repairs only the queued review using its original draft and row version', async () => {
+    const draft = {
+      id: library.concerts[0].reviews[0].id,
+      expected_row_version: 7,
+      enjoyment_score: 9.3,
+      stage_score: 8,
+      setlist_score: 8.5,
+      seat_score: 7.5,
+      performance_score: 9,
+      override_rating: 0,
+      override_reason: null,
+      notes: 'Pending review note',
+    }
+    cloudState.error = 'Value error, override_reason is required when override_rating is set'
     cloudState.rejectedMutation = {
+      id: 'pending-review',
+      idempotencyKey: 'original-request',
       method: 'PUT',
       path: '/v1/concerts/33333333-3333-4333-8333-333333333333/review',
+      body: draft,
+      label: 'Review Kali Uchis',
+      createdAt: '2026-10-01T00:00:00Z',
     }
     render(<Dashboard member={member} />)
 
+    expect(screen.getByText('Kali Uchis’s review needs a reason for the manual rating.')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Fix review' }))
 
-    expect(await screen.findByRole('heading', { name: 'Edit concert' })).toBeInTheDocument()
-    expect(screen.getByLabelText('Manual final rating (out of 100)')).toHaveValue(null)
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('heading', { name: 'Fix review for Kali Uchis' })).toBeInTheDocument()
+    expect(within(dialog).getByLabelText('Manual final rating (out of 100)')).toHaveValue(0)
+    expect(within(dialog).getByLabelText('Review notes')).toHaveValue(draft.notes)
+    expect(within(dialog).queryByRole('combobox', { name: 'Artist' })).not.toBeInTheDocument()
+    fireEvent.change(within(dialog).getByLabelText('Override reason'), { target: { value: 'Manual adjustment' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Retry review' }))
+
+    await waitFor(() => expect(cloudState.replaceRejectedReview).toHaveBeenCalledWith(
+      cloudState.rejectedMutation,
+      { ...draft, override_reason: 'Manual adjustment' },
+    ))
+    expect(cloudState.executeMutation).not.toHaveBeenCalled()
   })
 
   it('prevents a manual final rating without a reason from being queued', async () => {

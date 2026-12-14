@@ -7,9 +7,10 @@ import {
   readSnapshot,
   removeMutation,
   replaceMutation,
+  replaceQueuedMutation,
   writeSnapshot,
 } from '../lib/offline'
-import type { ConflictState, LibraryResponse, QueuedMutation, SyncState } from '../types'
+import type { ConflictState, LibraryResponse, QueuedMutation, ReviewWrite, SyncState } from '../types'
 
 const LIBRARY_KEY = ['concert-library'] as const
 // Realtime needed a signed-in Supabase client; without one the library polls instead.
@@ -35,6 +36,7 @@ export function useConcertLibrary() {
   const [rejectedMutation, setRejectedMutation] = useState<QueuedMutation | null>(null)
   const [syncError, setSyncError] = useState('')
   const rejectedMutationRef = useRef<QueuedMutation | null>(null)
+  const flushingRef = useRef(false)
   const flushRef = useRef<() => Promise<void>>(async () => undefined)
 
   const query = useQuery({
@@ -60,7 +62,8 @@ export function useConcertLibrary() {
   }, [])
 
   const flushOutbox = useCallback(async () => {
-    if (!navigator.onLine || flushing || conflict) return
+    if (!navigator.onLine || flushingRef.current || conflict) return
+    flushingRef.current = true
     setFlushing(true)
     setSyncError('')
     try {
@@ -90,9 +93,10 @@ export function useConcertLibrary() {
       }
       if (queued.length) await queryClient.invalidateQueries({ queryKey: LIBRARY_KEY })
     } finally {
+      flushingRef.current = false
       setFlushing(false)
     }
-  }, [conflict, flushing, queryClient, refreshPending])
+  }, [conflict, queryClient, refreshPending])
 
   flushRef.current = flushOutbox
 
@@ -117,15 +121,7 @@ export function useConcertLibrary() {
     mutation: QueuedMutation,
     optimisticUpdate: (library: LibraryResponse) => LibraryResponse,
   ) => {
-    const rejected = rejectedMutationRef.current
-    if (rejected && rejected.method === mutation.method && rejected.path === mutation.path) {
-      await replaceMutation({ ...mutation, id: rejected.id, createdAt: rejected.createdAt })
-      rejectedMutationRef.current = null
-      setRejectedMutation(null)
-      setSyncError('')
-    } else {
-      await persistMutation(mutation)
-    }
+    await persistMutation(mutation)
     queryClient.setQueryData<LibraryResponse>(LIBRARY_KEY, (current) => {
       if (!current) return current
       const updated = optimisticUpdate(current)
@@ -135,6 +131,20 @@ export function useConcertLibrary() {
     await refreshPending()
     if (navigator.onLine) await flushRef.current()
   }, [queryClient, refreshPending])
+
+  const replaceRejectedReview = useCallback(async (rejected: QueuedMutation, review: ReviewWrite) => {
+    if (flushingRef.current) throw new Error('Sync is in progress. Try again in a moment.')
+    if (rejectedMutationRef.current?.idempotencyKey !== rejected.idempotencyKey
+        || !await replaceQueuedMutation(rejected, review)) {
+      throw new Error('This pending review changed. Close the editor and check sync again.')
+    }
+    if (rejectedMutationRef.current?.idempotencyKey === rejected.idempotencyKey) {
+      rejectedMutationRef.current = null
+      setRejectedMutation(null)
+      setSyncError('')
+    }
+    await flushRef.current()
+  }, [])
 
   const discardConflict = useCallback(async () => {
     if (!conflict) return
@@ -193,6 +203,7 @@ export function useConcertLibrary() {
     library: query.data ?? null,
     pendingCount,
     rejectedMutation,
+    replaceRejectedReview,
     refetch: query.refetch,
     retryConflict,
     syncState,

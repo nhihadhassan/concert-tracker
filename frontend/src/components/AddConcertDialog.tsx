@@ -30,6 +30,7 @@ interface ConcertDialogProps {
   members: MemberSummary[]
   open: boolean
   saving: boolean
+  recovery?: { draft: ReviewWrite; onSave: (review: ReviewWrite) => Promise<void> }
   onClose: () => void
   onSave: (submission: ConcertFormSubmission) => Promise<void>
 }
@@ -62,6 +63,7 @@ export function AddConcertDialog({
   members,
   open,
   saving,
+  recovery,
   onClose,
   onSave,
 }: ConcertDialogProps) {
@@ -93,6 +95,8 @@ export function AddConcertDialog({
     () => concert?.reviews.find((review) => review.reviewer_user_id === currentUserId) ?? null,
     [concert, currentUserId],
   )
+  const recoveringReview = Boolean(recovery)
+  const reviewDraft = recovery?.draft ?? personalReview
   const archiveSuggestions = useMemo(() => {
     const unique = (values: Array<string | null>) => [...new Set(values
       .map((value) => value?.trim())
@@ -132,12 +136,13 @@ export function AddConcertDialog({
   }, [])
 
   useEffect(() => {
+    if (recoveringReview) return
     const controller = new AbortController()
     fetchDiscoveryStatus(controller.signal)
       .then((status) => setDiscovery(status))
       .catch(() => {})
     return () => controller.abort()
-  }, [])
+  }, [recoveringReview])
 
   useEffect(() => {
     if (!discovery.past) setSuggestMode('upcoming')
@@ -149,6 +154,11 @@ export function AddConcertDialog({
     let focusFrame: number | null = null
     if (open && !dialog.open) dialog.showModal()
     if (!open && dialog.open) dialog.close()
+    if (open && recoveringReview) {
+      const reason = formRef.current?.elements.namedItem('overrideReason')
+      if (reason instanceof HTMLInputElement) reason.focus()
+      return
+    }
     if (open) {
       statusTouched.current = false
       setImageUrl(concert?.image ?? '')
@@ -179,7 +189,7 @@ export function AddConcertDialog({
       artworkRequest.current?.abort()
       suggestionRequest.current?.abort()
     }
-  }, [concert, loadArtwork, open])
+  }, [concert, loadArtwork, open, recoveringReview])
 
   const loadSuggestions = useCallback(async (artistName: string, mode: ConcertSuggestionMode) => {
     const trimmed = artistName.trim()
@@ -272,18 +282,22 @@ export function AddConcertDialog({
       seat_score: toStoredConcertRating(numberOrNull(form.get('seatScore'))),
       performance_score: toStoredConcertRating(numberOrNull(form.get('performance'))),
     }
-    const hasReview = Boolean(personalReview)
+    const hasReview = Boolean(reviewDraft)
       || Object.values(reviewValues).some((value) => value !== null)
-      || numberOrNull(form.get('overrideRating')) !== null
+      || overrideRating !== null
       || Boolean(String(form.get('reviewNotes') ?? '').trim())
-    const review: ReviewWrite | null = hasReview ? {
-      id: personalReview?.id ?? crypto.randomUUID(),
-      expected_row_version: personalReview?.row_version ?? null,
+    const review: ReviewWrite = {
+      id: reviewDraft?.id ?? crypto.randomUUID(),
+      expected_row_version: recovery ? recovery.draft.expected_row_version : personalReview?.row_version ?? null,
       ...reviewValues,
       override_rating: toStoredConcertRating(overrideRating),
       override_reason: overrideReason || null,
       notes: String(form.get('reviewNotes') ?? '').trim() || null,
-    } : null
+    }
+    if (recovery) {
+      await recovery.onSave(review)
+      return
+    }
     await onSave({
       fields: {
         artist: String(form.get('artist') ?? '').trim(),
@@ -307,12 +321,12 @@ export function AddConcertDialog({
       attendee_user_ids: members
         .filter((member) => form.get(`attendee-${member.user_id}`) === 'on')
         .map((member) => member.user_id),
-      review,
+      review: hasReview ? review : null,
     })
   }
 
   return (
-    <dialog ref={dialogRef} className="concert-dialog stage-surface stage-concert-editor" onClose={onClose} onCancel={(event) => { event.preventDefault(); closeDialog() }}>
+    <dialog ref={dialogRef} className="concert-dialog stage-surface stage-concert-editor" aria-labelledby="concert-editor-title" onClose={onClose} onCancel={(event) => { event.preventDefault(); closeDialog() }}>
       <m.form
         key={concert?.id ?? 'new-concert'}
         ref={formRef}
@@ -325,13 +339,14 @@ export function AddConcertDialog({
         <div className="stage-editor-fields">
         <div className="dialog-head">
           <div>
-            <h2>{concert ? 'Edit concert' : 'Add concert'}</h2>
+            <h2 id="concert-editor-title">{recovery ? `Fix review for ${concert?.artist}` : concert ? 'Edit concert' : 'Add concert'}</h2>
           </div>
           <button className="icon-button" type="button" onClick={closeDialog} title="Close" aria-label="Close concert form">
             <X size={20} />
           </button>
         </div>
 
+        {recovery ? null : <>
         {concert ? null : <details className="form-disclosure show-finder">
           <summary><span><Sparkles size={15} aria-hidden="true" />Find a show and fill it in</span></summary>
           <div className="suggest-box">
@@ -504,27 +519,29 @@ export function AddConcertDialog({
           </fieldset>
         </details>
 
-        <details className="form-disclosure" open={Boolean(personalReview)}>
+        </>}
+
+        <details className="form-disclosure" open={Boolean(reviewDraft)}>
           <summary><span>Your review</span></summary>
           <fieldset className="disclosure-fieldset" id="concert-form-review">
           <legend className="sr-only">Your review</legend>
           <div className="score-grid">
-            <label className="field"><span>Enjoyment (60%)</span><input name="enjoyment" type="number" min="0" max="100" step="0.1" defaultValue={personalReview?.enjoyment_score == null ? '' : personalReview.enjoyment_score * 10} /></label>
-            <label className="field"><span>Stage (10%)</span><input name="stage" type="number" min="0" max="100" step="0.1" defaultValue={personalReview?.stage_score == null ? '' : personalReview.stage_score * 10} /></label>
-            <label className="field"><span>Setlist (10%)</span><input name="setlist" type="number" min="0" max="100" step="0.1" defaultValue={personalReview?.setlist_score == null ? '' : personalReview.setlist_score * 10} /></label>
-            <label className="field"><span>Seat (10%)</span><input name="seatScore" type="number" min="0" max="100" step="0.1" defaultValue={personalReview?.seat_score == null ? '' : personalReview.seat_score * 10} /></label>
-            <label className="field"><span>Performance (10%)</span><input name="performance" type="number" min="0" max="100" step="0.1" defaultValue={personalReview?.performance_score == null ? '' : personalReview.performance_score * 10} /></label>
+            <label className="field"><span>Enjoyment (60%)</span><input name="enjoyment" type="number" min="0" max="100" step="0.1" defaultValue={reviewDraft?.enjoyment_score == null ? '' : formatConcertRating100(reviewDraft.enjoyment_score)} /></label>
+            <label className="field"><span>Stage (10%)</span><input name="stage" type="number" min="0" max="100" step="0.1" defaultValue={reviewDraft?.stage_score == null ? '' : formatConcertRating100(reviewDraft.stage_score)} /></label>
+            <label className="field"><span>Setlist (10%)</span><input name="setlist" type="number" min="0" max="100" step="0.1" defaultValue={reviewDraft?.setlist_score == null ? '' : formatConcertRating100(reviewDraft.setlist_score)} /></label>
+            <label className="field"><span>Seat (10%)</span><input name="seatScore" type="number" min="0" max="100" step="0.1" defaultValue={reviewDraft?.seat_score == null ? '' : formatConcertRating100(reviewDraft.seat_score)} /></label>
+            <label className="field"><span>Performance (10%)</span><input name="performance" type="number" min="0" max="100" step="0.1" defaultValue={reviewDraft?.performance_score == null ? '' : formatConcertRating100(reviewDraft.performance_score)} /></label>
           </div>
           <div className="score-grid">
-            <label className="field"><span>Manual final rating (out of 100)</span><input name="overrideRating" type="number" min="0" max="100" step="0.1" defaultValue={personalReview?.override_rating == null ? '' : personalReview.override_rating * 10} onChange={() => setReviewValidationError('')} /></label>
-            <label className="field"><span>Override reason</span><input name="overrideReason" maxLength={500} defaultValue={personalReview?.override_reason ?? ''} onChange={() => setReviewValidationError('')} /></label>
+            <label className="field"><span>Manual final rating (out of 100)</span><input name="overrideRating" type="number" min="0" max="100" step="0.1" defaultValue={reviewDraft?.override_rating == null ? '' : formatConcertRating100(reviewDraft.override_rating)} onChange={() => setReviewValidationError('')} /></label>
+            <label className="field"><span>Override reason</span><input name="overrideReason" maxLength={500} defaultValue={reviewDraft?.override_reason ?? ''} onChange={() => setReviewValidationError('')} /></label>
           </div>
           {reviewValidationError ? <p className="form-error" role="alert">{reviewValidationError}</p> : null}
-          <label className="field"><span>Review notes</span><textarea name="reviewNotes" rows={3} defaultValue={personalReview?.notes ?? ''} /></label>
+          <label className="field"><span>Review notes</span><textarea name="reviewNotes" rows={3} defaultValue={reviewDraft?.notes ?? ''} /></label>
           </fieldset>
         </details>
 
-        <details className="form-disclosure" open={Boolean(concert?.image || concert?.setlist_url || concert?.spotify_url || concert?.notes)}>
+        {recovery ? null : <details className="form-disclosure" open={Boolean(concert?.image || concert?.setlist_url || concert?.spotify_url || concert?.notes)}>
           <summary><span>Artwork and notes</span></summary>
           <fieldset className="disclosure-fieldset" id="concert-form-details">
           <legend className="sr-only">Artwork and notes</legend>
@@ -554,12 +571,12 @@ export function AddConcertDialog({
             <label className="field field-wide"><span>Event notes</span><textarea name="notes" rows={3} defaultValue={concert?.notes ?? ''} /></label>
           </div>
           </fieldset>
-        </details>
+        </details>}
 
         {error ? <p className="form-error" role="alert">{error}</p> : null}
         <div className="dialog-actions">
           <button className="button button-secondary" type="button" onClick={closeDialog}>Cancel</button>
-          <button className="button button-primary" type="submit" disabled={saving}>{saving ? 'Saving...' : concert ? 'Save changes' : 'Save concert'}</button>
+          <button className="button button-primary" type="submit" disabled={saving}>{saving ? 'Saving...' : recovery ? 'Retry review' : concert ? 'Save changes' : 'Save concert'}</button>
         </div>
         </div>
         <aside className="stage-editor-poster" aria-label="Concert preview">
