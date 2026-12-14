@@ -14,7 +14,7 @@ import { ConcertStage } from './components/cinematic/ConcertStage'
 import { MemoryLane } from './components/MemoryLane'
 import { useConcertLibrary } from './hooks/useConcertLibrary'
 import { useAlbumLibrary } from './hooks/useAlbumLibrary'
-import { downloadCsv, saveAlbumReview } from './lib/api'
+import { downloadCsv, queuedReviewConcertId, saveAlbumReview } from './lib/api'
 import { downloadJsonBackup, downloadUpcomingCalendar } from './lib/exports'
 import { buildMemoryLane, buildMilestones } from './lib/archiveInsights'
 import { useCinematicMotion } from './hooks/useCinematicMotion'
@@ -346,20 +346,31 @@ export function Dashboard({ member }: DashboardProps) {
     noticeTimer.current = window.setTimeout(() => setNotice(null), 2600)
   }
 
-  const rejectedReview = cloud.rejectedMutation?.method === 'PUT' ? cloud.rejectedMutation : null
-  const rejectedReviewConcertId = rejectedReview?.path.match(/^\/v1\/concerts\/([^/]+)\/review$/)?.[1]
-  const rejectedReviewConcert = library?.concerts.find((concert) => concert.id === rejectedReviewConcertId)
-  const syncError = rejectedReviewConcert && cloud.error.includes('override_reason is required when override_rating is set')
-    ? `${rejectedReviewConcert.artist}’s review needs a reason for the manual rating.`
-    : cloud.error
-  const syncRecoveryAction = rejectedReview && rejectedReviewConcert
-    ? <button type="button" onClick={() => {
-      setEditing(rejectedReviewConcert)
-      setReviewRecovery(rejectedReview)
-      setFormError('')
-      setDialogOpen(true)
-    }}>Fix review</button>
-    : <button type="button" onClick={() => void cloud.flushOutbox()}>Retry sync</button>
+  const syncNotices = <>
+    {cloud.error ? <div className="sync-error-banner" role="status">{cloud.error}<button type="button" onClick={() => void cloud.flushOutbox()}>Retry sync</button></div> : null}
+    {cloud.reviewIssues.map((draft) => {
+      const concertId = queuedReviewConcertId(draft)
+      const concert = library?.concerts.find((row) => row.id === concertId) ?? null
+      const subject = concert ? `${concert.artist}’s queued review` : draft.label
+      const canRetry = concert && draft.reviewIssue?.kind === 'invalid'
+      const message = draft.reviewIssue?.kind === 'stale'
+        ? `${subject} is older than the saved review.`
+        : draft.reviewIssue?.kind === 'missing' || !concert
+          ? `${subject} is saved on this device. The concert is unavailable.`
+          : draft.reviewIssue?.message.includes('override_reason is required when override_rating is set')
+            ? `${subject} needs a reason for the manual rating.`
+            : `${subject} needs a correction.`
+      return <div key={draft.id} className="sync-error-banner" role="status">
+        {message}
+        <button type="button" onClick={() => {
+          setEditing(concert)
+          setReviewRecovery(draft)
+          setFormError('')
+          setDialogOpen(true)
+        }}>{canRetry ? 'Fix review' : 'View queued draft'}</button>
+      </div>
+    })}
+  </>
 
   const closeConcertEditor = () => {
     setDialogOpen(false)
@@ -376,6 +387,20 @@ export function Dashboard({ member }: DashboardProps) {
       closeConcertEditor()
     } catch (error) {
       setFormError(error instanceof Error ? error.message : 'Review could not be queued.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const discardRecoveredReview = async () => {
+    if (!reviewRecovery) return
+    setSaving(true)
+    setFormError('')
+    try {
+      await cloud.discardReviewDraft(reviewRecovery)
+      closeConcertEditor()
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : 'The queued draft could not be discarded.')
     } finally {
       setSaving(false)
     }
@@ -558,7 +583,7 @@ export function Dashboard({ member }: DashboardProps) {
         <main className="page-shell page-shell-feed encore-loading-shell" aria-label="Loading concert library" aria-busy="true">
           <h1 className="sr-only">{loadingHeading}</h1>
           <div className="dashboard-column">
-            {cloud.error ? <div className="sync-error-banner" role="alert">{syncError}{syncRecoveryAction}</div> : null}
+            {syncNotices}
             <section className="loading-stats-row" aria-hidden="true"><span className="skeleton" /><span className="skeleton" /><span className="skeleton" /></section>
             <div className="skeleton loading-filter" aria-hidden="true" />
             <section className="loading-card-grid" aria-hidden="true"><span className="skeleton" /><span className="skeleton" /><span className="skeleton" /></section>
@@ -599,7 +624,7 @@ export function Dashboard({ member }: DashboardProps) {
       <div id="encore-main" tabIndex={-1}>
       {stageView ? <Suspense fallback={<FeatureViewLoading />}><StageConcerts concerts={filteredConcerts} allConcerts={library.concerts} personalConcerts={personalConcerts} onOpen={openConcert} onAdd={openNew} onClearSearch={() => setSearch('')} search={search} onClassic={(event) => navigateFromLink(event, { kind: 'concerts' })}>
         {(yearFilter, yearActive) => <>
-          {cloud.error ? <div className="sync-error-banner" role="status">{syncError}{syncRecoveryAction}</div> : null}
+          {syncNotices}
           <FiltersBar genres={genres} genre={genre} search={search} sort={sort} status={status} onGenreChange={setGenre} onSearchChange={setSearch} onSortChange={setSort} onStatusChange={setStatus} footer={yearFilter} additionalActiveCount={yearActive ? 1 : 0} quickSorts={[{ value: 'date-desc', label: 'Most recent' }, { value: 'rating-desc', label: 'Highest score' }]} />
         </>}
       </StageConcerts></Suspense> : route.kind === 'concerts' || route.kind === 'detail' ? <main className="page-shell page-shell-feed stage-surface stage-classic">
@@ -613,7 +638,7 @@ export function Dashboard({ member }: DashboardProps) {
             const concert = attended[Math.floor(Math.random() * attended.length)]
             if (concert) openConcert(concert)
           }} />
-          {cloud.error ? <div className="sync-error-banner" role="status">{syncError}{syncRecoveryAction}</div> : null}
+          {syncNotices}
           <FiltersBar genres={genres} genre={genre} search={search} sort={sort} status={status} onGenreChange={setGenre} onSearchChange={setSearch} onSortChange={setSort} onStatusChange={setStatus} />
           <p className="list-meta">Showing {filteredConcerts.length} of {library.concerts.length} cloud concerts</p>
           {filteredConcerts.length ? <><h2 className="sr-only" id="concert-archive-title">Concert archive</h2><section className="concert-grid" aria-labelledby="concert-archive-title">{filteredConcerts.map((concert, index) => <ConcertCard key={concert.id} concert={concert} index={index} onArtwork={openArtwork} onDelete={(row) => void deleteConcert(row)} onEdit={(row) => { setEditing(row); setFormError(''); setDialogOpen(true) }} onOpen={openConcert} />)}</section></> : <section className="empty-state"><h2>{library.concerts.length ? 'No concerts match' : 'Add the first staging concert'}</h2><p>{library.concerts.length ? 'Clear a filter or try another artist or venue.' : 'The shared normalized library is empty and ready for testing.'}</p>{!library.concerts.length ? <button className="button button-primary" type="button" onClick={openNew}>Add concert</button> : null}</section>}
@@ -622,7 +647,7 @@ export function Dashboard({ member }: DashboardProps) {
       </main> : route.kind === 'albums' ? <Suspense fallback={<AlbumViewLoading />}><AlbumLibrary albums={albumCloud.albums} currentUserId={member.user_id} error={albumCloud.error} loading={albumCloud.loading} onAdd={() => setAlbumDialogOpen(true)} onOpen={openAlbum} /></Suspense> : route.kind === 'album-detail' ? selectedAlbum ? <Suspense fallback={<AlbumViewLoading />}>{route.editing ? <AlbumReviewStudio album={selectedAlbum} currentUserId={member.user_id} error={albumError} saving={albumSaving} onCancel={() => navigate({ kind: 'album-detail', albumId: selectedAlbum.id, editing: false }, true)} onSave={(review) => saveReview(selectedAlbum, review)} /> : <AlbumJournal album={selectedAlbum} currentUserId={member.user_id} members={library.members} onBack={(event) => navigateFromLink(event, { kind: 'albums' }, true)} onEdit={() => navigate({ kind: 'album-detail', albumId: selectedAlbum.id, editing: true })} />}</Suspense> : <main className="feature-shell"><section className="detail-not-found"><ArrowLeft size={22} aria-hidden="true" /><h1 data-view-heading tabIndex={-1}>Album not found</h1><p>This album may have been removed or is not available in the shared journal.</p><a className="button button-primary" href="/?view=albums" onClick={(event) => navigateFromLink(event, { kind: 'albums' }, true)}>Back to albums</a></section></main> : route.kind === 'stats' ? <main className="feature-shell companion-shell"><Suspense fallback={<FeatureViewLoading />}><StatsDashboard analytics={route.scope === 'personal' ? library.personal_analytics : library.analytics} concerts={route.scope === 'personal' ? personalConcerts : library.concerts} memberName={member.display_name} rankings={route.scope === 'personal' ? personalScopedRankings : combinedRankings} scope={route.scope} onEditConcert={(row) => { setEditing(row); setFormError(''); setDialogOpen(true) }} onScopeChange={(scope) => navigate({ kind: 'stats', scope }, true)} /></Suspense></main> : route.kind === 'wrapped' ? <main className="feature-shell companion-shell"><Suspense fallback={<FeatureViewLoading />}><LiveWrapped concerts={personalConcerts} analytics={library.personal_analytics} memberName={member.display_name} /></Suspense></main> : route.kind === 'not-found' ? <main className="feature-shell"><section className="detail-not-found"><span className="not-found-code">404</span><h1 data-view-heading tabIndex={-1}>This page missed the encore</h1><p>The link may be old, but your concert archive is still here.</p><a className="button button-primary" href="/" onClick={(event) => navigateFromLink(event, { kind: 'stage' }, true)}>Back to concerts</a></section></main> : null}
       {stageView ? concertOverlay : <AnimatePresence onExitComplete={restoreConcertFocus}>{concertOverlay}</AnimatePresence>}
       </div>
-      {dialogOpen ? <Suspense fallback={null}><AddConcertDialog concert={editing} concerts={library.concerts} currentUserId={member.user_id} error={formError} members={library.members} open saving={saving} onClose={closeConcertEditor} onSave={saveConcert} recovery={reviewRecovery ? { draft: reviewRecovery.body as ReviewWrite, onSave: saveRecoveredReview } : undefined} /></Suspense> : null}
+      {dialogOpen ? <Suspense fallback={null}><AddConcertDialog concert={editing} concerts={library.concerts} currentUserId={member.user_id} error={formError} members={library.members} open saving={saving} onClose={closeConcertEditor} onSave={saveConcert} recovery={reviewRecovery ? { draft: reviewRecovery.body as ReviewWrite, onSave: editing && reviewRecovery.reviewIssue?.kind === 'invalid' ? saveRecoveredReview : undefined, onDiscard: discardRecoveredReview } : undefined} /></Suspense> : null}
       {albumDialogOpen ? <Suspense fallback={null}><AlbumImportDialog open onClose={() => setAlbumDialogOpen(false)} onImported={(albumId, message) => void importedAlbum(albumId, message)} /></Suspense> : null}
       {artworkDialogOpen ? <Suspense fallback={null}><ArtworkDialog concert={artworkEditing} error={artworkError} open saving={artworkSaving} onClose={() => { setArtworkDialogOpen(false); setArtworkEditing(null) }} onSave={saveArtwork} /></Suspense> : null}
       {restoreOpen ? <Suspense fallback={null}><BackupRestoreDialog online={cloud.syncState !== 'offline'} pendingCount={cloud.pendingCount} onClose={() => setRestoreOpen(false)} onRestored={(message) => { setRestoreOpen(false); void cloud.refetch(); flashNotice(message) }} /></Suspense> : null}

@@ -165,6 +165,9 @@ export const fetchLyricBreakdown = (artist: string, track?: string, signal?: Abo
   return apiRequest<LyricBreakdown>(`/v1/lyrics/breakdown?${params.toString()}`, { signal })
 }
 
+export const queuedReviewConcertId = ({ method, path }: QueuedMutation) =>
+  method === 'PUT' ? path.match(/^\/v1\/concerts\/([^/]+)\/review$/)?.[1] : undefined
+
 export const sendQueuedMutation = (mutation: QueuedMutation) => {
   const query = mutation.method === 'DELETE' && mutation.body && typeof mutation.body === 'object'
     ? `?expected_row_version=${encodeURIComponent(String((mutation.body as { expected_row_version: number }).expected_row_version))}`
