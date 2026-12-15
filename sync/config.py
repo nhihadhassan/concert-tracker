@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import tempfile
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -48,7 +49,14 @@ class BackupConfig:
     supabase_secret_key: str = ""
     database_url: str = ""
     public_user_id: str = "11111111-1111-4111-8111-111111111111"
+    mirror_supabase: bool = False
+    google_spreadsheet_id: str = ""
+    google_credentials_file: str = ""
     version: int = CONFIG_VERSION
+
+    @property
+    def source_label(self) -> str:
+        return "neon" if self.data_provider == "neon" else self.supabase_url
 
     @property
     def root(self) -> Path:
@@ -81,6 +89,18 @@ class BackupConfig:
             raise ValueError(f"Unsupported data provider: {self.data_provider!r}")
         if self.data_provider == "neon" and not self.database_url:
             raise ValueError("database_url is required when data_provider is 'neon'")
+        if self.mirror_supabase and (
+            self.data_provider != "neon" or not self.supabase_secret_key
+        ):
+            raise ValueError("The Supabase mirror requires a Neon source and a Supabase secret key")
+        if self.google_spreadsheet_id:
+            if not re.fullmatch(r"[a-zA-Z0-9_-]+", self.google_spreadsheet_id):
+                raise ValueError("Invalid Google spreadsheet ID")
+            if self.data_provider != "neon" or not self.google_credentials_file:
+                raise ValueError("The Google Sheets mirror requires a Neon source and credentials")
+            credentials = Path(self.google_credentials_file)
+            if not credentials.is_absolute() or not credentials.is_file():
+                raise ValueError("Google Sheets credentials must point to an existing file")
         expected_owner = os.getenv("PUBLIC_USER_EMAIL", "").strip().lower()
         if expected_owner and self.owner_email.lower() != expected_owner:
             raise ValueError("The backup agent must authenticate as the configured owner")

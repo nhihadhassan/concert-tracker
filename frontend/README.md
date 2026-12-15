@@ -31,6 +31,7 @@ before interface or motion changes.
 | `/?view=albums` | Album library / Record Room |
 | `/?view=stats` | Concert statistics |
 | `/?view=wrapped` | Personal concert recap |
+| `/?view=scrapbook` | Seven-chapter yearly recap with browser-local personalization and print/PDF |
 
 `src/App.tsx` owns query-string navigation. Extend its semantic links and history behavior
 instead of adding a second router. Stage is lazy-loaded from `src/components/stage/`; the

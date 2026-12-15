@@ -45,6 +45,9 @@ swap is invisible above that dependency.
 `sync/cloud.py` (the local backup agent) has its own equivalent switch, `_rest_client()`, driven
 by the same `data_provider`/`database_url` fields on its persisted `BackupConfig`.
 
+The installed backup agent can publish a private Neon snapshot to Supabase and mirror it to
+Google Sheets. See [production backup sync](BACKUP_RESTORE.md#enable-production-sync-for-an-installed-agent).
+
 ## Rolling back
 
 1. In Vercel, set `DATA_PROVIDER=supabase` for the environment you're rolling back (or delete the

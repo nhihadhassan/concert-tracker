@@ -3,7 +3,7 @@ import type { Album, Concert } from '../types'
 
 const SITE_URL = 'https://concert-tracker-sepia.vercel.app'
 
-export type MetadataView = 'concerts' | 'stage' | 'albums' | 'album-detail' | 'stats' | 'wrapped' | 'detail' | 'not-found'
+export type MetadataView = 'concerts' | 'stage' | 'albums' | 'album-detail' | 'stats' | 'wrapped' | 'scrapbook' | 'detail' | 'not-found'
 
 interface MetadataInput {
   album?: Album | null
@@ -63,6 +63,7 @@ export function buildPageMetadata({ album, concert, missing = false, view }: Met
   if (view === 'stage') return { canonical: absoluteUrl('/'), description: 'Explore your concert archive, upcoming shows, and personal live recaps.', title: 'Encore | Concerts' }
   if (view === 'albums') return { canonical: absoluteUrl('/?view=albums'), description: 'Browse a shared album journal with personal reviews, scores, and track notes.', title: 'Encore | Albums' }
   if (view === 'stats') return { canonical: absoluteUrl('/?view=stats'), description: 'Explore concert attendance, ratings, venues, archive stories, and listening insights.', title: 'Encore | Stats' }
+  if (view === 'scrapbook') return { canonical: absoluteUrl('/?view=scrapbook'), noindex: true, description: 'Browse your yearly concert scrapbook.', title: 'Encore | Wrapped Scrapbook' }
   if (view === 'wrapped') return { canonical: absoluteUrl('/?view=wrapped'), description: 'Revisit attended concerts through a personal live-music recap.', title: 'Encore | Live Recap' }
   return { canonical: absoluteUrl('/?view=classic'), noindex: true, description: 'Encore turns a personal concert archive into memories, insights, and yearly live recaps.', title: 'Encore | Concerts Classic' }
 }

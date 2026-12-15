@@ -2,9 +2,10 @@
 
 ## Schedule And Authority
 
-Whichever database `DATA_PROVIDER` selects (Neon in production; see `docs/DATA_PROVIDERS.md`)
-remains authoritative. The Mac copies are read-only recovery artifacts and never write to cloud
-tables.
+Production Neon is the source for the synchronized backup. The LaunchAgent fetches one
+read-only snapshot and uses it for the Mac files, a private Supabase backup, and Google Sheets.
+Backup destinations never write into production or into each other. See
+[Data providers](DATA_PROVIDERS.md) for details on the existing Supabase fallback tables.
 
 The LaunchAgent label is `com.nhihad.concert-tracker-backup`. It runs at 2:00 AM in the Mac's
 local timezone, currently `America/Toronto`, and runs a catch-up check at login. Catch-up skips
@@ -29,7 +30,9 @@ cd "~/dev/Concert Tracker"
 .venv/bin/python -m sync.backup --now
 ```
 
-The command exits nonzero on failure and leaves the previous SQLite and Excel files unchanged.
+The command exits nonzero if a configured destination fails. Once the Mac copies are saved,
+an unavailable remote destination does not undo them or prevent another destination from being
+updated. The next scheduled catch-up retries incomplete runs with a fresh Neon snapshot.
 
 ## Status
 
@@ -40,6 +43,36 @@ tail -50 data/logs/backup.log
 
 A healthy idle agent reports `state = not running` and `last exit code = 0`; launchd starts it
 only for the calendar or login trigger.
+
+## Enable Production Sync For An Installed Agent
+
+Use the production Neon connection string as `DATABASE_URL` in the terminal environment.
+The command tests that the connection can read the configured owner's data before switching
+the installed agent. Its next run uses the new settings without needing a LaunchAgent reload.
+
+```bash
+.venv/bin/python -m pip install -e '.[sheets]'
+.venv/bin/python -m sync.launchd configure-sync \
+  --google-spreadsheet-id "YOUR_BACKUP_SPREADSHEET_ID" \
+  --google-credentials-file "/absolute/path/to/google-credentials.json"
+.venv/bin/python -m sync.backup --now
+```
+
+Authenticate with a service account whose Google Cloud project has the Sheets API enabled.
+Share the target backup spreadsheet with that account as an Editor and keep the credential
+JSON outside the repository. The spreadsheet ID is the value between `/d/` and `/edit` in its URL. An
+authorized-user credentials file with the Sheets scope also works. To enable just the
+Neon-to-Mac and Supabase paths initially, omit both Google arguments.
+
+- **Supabase.** Apply [the backup table SQL](../sync/supabase_snapshot.sql) once to the
+  linked Encore Supabase project. The job retains two verified snapshots in
+  `public.encore_neon_backup`. Retrieve the newest by ordering `captured_at` descending.
+  Switching production back to Supabase still requires importing and validating the snapshot
+  against the existing application tables before cutover.
+- **Google Sheets.** The job creates its own `Encore ...` tabs for concert and album data
+  and an `Encore Sync` tab with the source and capture time. It refreshes the managed tabs
+  in a single request. Other tabs are left in place. Do personal analysis in a separate tab
+  because the backup tabs are refreshed from Neon.
 
 ## Install Or Refresh
 

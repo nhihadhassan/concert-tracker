@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties } from 'react'
+import { useMemo, useState, type CSSProperties, type MouseEvent } from 'react'
 import { ChevronDown, Download, MapPin, Share2, Sparkles, Star, Ticket, Users } from 'lucide-react'
 import { m } from 'motion/react'
 import { useCinematicMotion } from '../hooks/useCinematicMotion'
@@ -15,6 +15,7 @@ interface LiveWrappedProps {
   concerts: Concert[]
   analytics: Analytics
   memberName: string
+  onOpenScrapbook: (event: MouseEvent<HTMLAnchorElement>) => void
 }
 
 const formatDate = (value: string) => new Intl.DateTimeFormat('en-CA', {
@@ -42,7 +43,7 @@ const countBy = (rows: Concert[], getKey: (row: Concert) => string | null) => {
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] || name
 
-export function LiveWrapped({ concerts, memberName }: LiveWrappedProps) {
+export function LiveWrapped({ concerts, memberName, onOpenScrapbook }: LiveWrappedProps) {
   const { disabled: reduceMotion } = useCinematicMotion()
   const years = useMemo(() => [...new Set(concerts.map((concert) => concert.date.slice(0, 4)))].sort((a, b) => Number(b) - Number(a)), [concerts])
   const latestAttendedYear = useMemo(() => concerts
@@ -142,6 +143,7 @@ export function LiveWrapped({ concerts, memberName }: LiveWrappedProps) {
           <p className="wrapped-range">{rangeLabel}</p>
         </div>
         <div className="wrapped-controls">
+          <a className="button wrapped-share" href="/?view=scrapbook" onClick={onOpenScrapbook}>Open Scrapbook</a>
           <label className="wrapped-period">
             <span>Show me</span>
             <select value={period} onChange={(event) => setPeriod(event.target.value === 'all' ? 'all' : Number(event.target.value))}>
