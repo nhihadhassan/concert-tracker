@@ -55,7 +55,7 @@ fill empty space. Artist names and actual show information provide the content.
 | Opening stage | Use the existing featured-concert selector and the personal library. Show the next eligible concert, falling back to the latest attended show. Keep huge type, drifting artwork/haze, moving spotlights, and the foreground ticket. Handle an empty library with an Add concert action. |
 | Poster hover | Spring tilt, artwork zoom/saturation, blurred colour spill, and one quick light sweep. Keyboard focus also reveals the treatment. Information must not depend on hover; touch remains fully usable. |
 | Show entrance | Expand the selected artwork through a shared view transition where supported, then reveal detail layers with a brief warm flare. Reuse the existing details and actions. Unsupported browsers get a working dialog with the normal entrance fallback. |
-| Concert strip | Repeat real artists and dates in a continuous ribbon. Pause on hover and keyboard focus. Clicking any visible entry opens its concert. Cloned entries are hidden from accessibility navigation without disabling pointer interaction. |
+| Concert strip | Repeat real artists and dates in a continuous desktop ribbon that pauses on hover. Use a static, horizontally scrollable strip on phones, with motion paused, and during keyboard navigation. Keep the focused concert visible. Any visible entry, including a repeated desktop entry, opens its concert. |
 | Replay | Show the current member's attended shows for the selected year, chronologically. Opening is silent and does not start playback. Provide Play/Pause, previous/next, sound, and close. Keep zero ratings visible. Disable launch when there are no eligible shows. |
 | Year atmosphere | Filter posters by year alongside the existing search/status/genre/sort filters. Change the accent and pass a large decorative year behind the artwork. Year also scopes Replay; the hero and ribbon continue using their own library selections. |
 | Ticket flip | Follow the pointer slightly; flip to real venue, seat, and attendee/companion values. Permit opening details from either side. The hidden face must not receive keyboard focus. |
@@ -194,8 +194,9 @@ the changed interactions; a successful build alone cannot establish the look or 
    local fixtures rather than changing real user records.
 5. Verify Replay starts paused and silent, manually navigates, plays/pauses, handles its final
    show, and returns focus on close. Check sound opt-in and unavailable-audio feedback.
-6. Check 320px and 390px widths: no horizontal overflow, clipped artist names, unreachable
-   ticket controls, or hover-only actions. Preserve native touch scrolling.
+6. Check 320px and 390px widths: no page-wide horizontal overflow, clipped artist names,
+   unreachable ticket controls, or hover-only actions. Confirm the archive shortcut is in the
+   mobile toolbar and the concert strip supports both native touch scrolling and visible keyboard focus.
 7. Repeat relevant checks with motion paused, OS reduced motion, and a hidden/background tab.
    Test the transition fallback. Controls and content remain usable.
 8. Check Stage and its detail overlay with Classic set to both light and dark. Inspect console

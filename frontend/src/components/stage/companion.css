@@ -108,8 +108,22 @@
 .app .companion-stats :is(.spotify-artist-chips a,.spotify-artist-chips li > span,.spotify-track-list a) { background: transparent; color: var(--text); border-color: var(--border); }
 .app .companion-stats :is(.stats-range,.genre-cloud > span,.stats-ranked-list li,.venue-list li) { background: transparent; border-color: var(--border); border-radius: 3px; }
 .app .companion-stats .stats-range button { color: var(--text-muted); }
-.app .companion-stats .heatmap-cell { background: color-mix(in srgb, #ffb58f calc(var(--heat) * 100%), #211c25); border-color: #ffffff16; color: #f5eee7; }
-.app .companion-stats .heatmap-cell[data-lit='true'] { color: #21141b; }
+.app .companion-stats .heatmap-cell { background: color-mix(in srgb, #ffb58f calc(var(--heat) * 100%), #211c25); border-color: #ffffff16; color: #fff; }
+.app .companion-stats .heatmap-row.active .heatmap-year { color: #ffc49e; }
+/* The 52% switch keeps white and black above 4.5:1 on this sRGB ramp. */
+.app .companion-stats .heatmap-cell[data-lit='true'] { color: #000; }
+.heatmap-data { margin-top: 12px; }
+.heatmap-data summary {
+  align-content: center;
+  width: fit-content;
+  min-height: 44px;
+  color: var(--text);
+  cursor: pointer;
+}
+.heatmap-data table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.heatmap-data :is(th, td) { padding: 8px; border-bottom: 1px solid var(--border); text-align: end; }
+.heatmap-data th:first-child { text-align: start; }
+.heatmap-data tbody th { font-weight: 400; }
 .app .companion-stats :is(#rankings-title,#your-spotify-title,#spotify-title,#lyrics-title,#activity-title) { scroll-margin-top: 165px; }
 /* Album collection */
 .app .companion-albums { width: 100%; max-width: none; margin: 0; padding: 28px 6vw 65px; }
@@ -157,7 +171,9 @@
 .app .companion-wrapped .wrapped-header h2 { font: 900 30px var(--stage-type); letter-spacing: 0; margin-top: 8px; text-transform: uppercase; }
 .app .companion-wrapped .wrapped-range { font-size: 11px; margin-top: 8px; }
 .app .companion-wrapped :is(.wrapped-period,.wrapped-share) { background: transparent; border: 1px solid var(--border-strong); border-radius: 3px; color: var(--text); }
-.app .companion-wrapped .wrapped-period select { color: var(--text); }
+.app .companion-wrapped .wrapped-period select { min-height: 44px; color: var(--text); }
+.app .companion-wrapped .wrapped-period:focus-within { outline: 2px solid var(--focus); outline-offset: 3px; }
+.app .companion-wrapped :is(.wrapped-share, .cinema-film-controls > button) { min-width: 44px; min-height: 44px; }
 .app .companion-wrapped .wrapped-stage-film { min-height: min(800px,calc(100svh - 160px)); border: 0; border-radius: 0; margin: 0 -6vw 45px; padding: 50px 6vw 30px; overflow: clip; background: #100d13; }
 .wrapped-stage-backdrop { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .23; filter: blur(18px) saturate(.6); transform: scale(1.08); }
 .wrapped-stage-shade { position: absolute; inset: 0; background: linear-gradient(90deg,#100d13f5,transparent 85%),linear-gradient(0deg,#0b0a0e,transparent 50%); }
@@ -176,7 +192,7 @@
 .wrapped-stage-score::after { content: ''; display: block; width: 35px; height: 3px; margin: 5px 0 0 auto; background: #ffae81; }
 .app .companion-wrapped .cinema-film-controls { justify-content: space-between; padding: 10px 0; }
 .wrapped-stage-progress { display: flex; gap: 8px; flex: 1; max-width: 420px; }
-.wrapped-stage-progress button { flex: 1; padding: 20px 0; min-width: 20px; border: 0; background: transparent; }
+.wrapped-stage-progress button { flex: 1; padding: 0; min-width: 44px; min-height: 44px; border: 0; background: transparent; cursor: pointer; }
 .wrapped-stage-progress button::after { content: ''; height: 3px; display: block; background: var(--border-strong); }
 .wrapped-stage-progress button[aria-pressed='true']::after { background: #ffc29a; }
 .app .companion-wrapped :is(.wrapped-panel,.wrapped-artwork-strip) { border: 0; border-top: 1px solid var(--border); border-radius: 0; background: transparent; box-shadow: none; }
@@ -245,6 +261,11 @@
   .wrapped-stage-score { font-size: 80px; right: -15px; }
   .app .companion-wrapped .wrapped-story-grid { grid-template-columns: minmax(0,1fr); }
   .app .companion-wrapped .wrapped-story-grid > * { grid-column: 1 / -1; }
+}
+@media (max-width: 480px) {
+  .app .companion-wrapped .cinema-film-controls { display: grid; grid-template-columns: 1fr 1fr; }
+  .wrapped-stage-progress { grid-column: 1 / -1; grid-row: 1; }
+  .app .companion-wrapped .cinema-film-controls > .button { justify-self: end; }
 }
 @media (prefers-reduced-motion: reduce) {
   .stage-companion .companion-atmosphere::after,

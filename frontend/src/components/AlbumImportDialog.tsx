@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Check, Disc3, LoaderCircle, Search, X } from 'lucide-react'
 import { importSpotifyAlbum, searchSpotifyAlbums } from '../lib/api'
 import type { SpotifyAlbumOption } from '../types'
@@ -17,6 +17,7 @@ export function AlbumImportDialog({
   onImported,
 }: AlbumImportDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
   const closeDialog = () => {
     dialogRef.current?.close()
     onClose()
@@ -83,11 +84,11 @@ export function AlbumImportDialog({
   }
 
   return (
-    <dialog ref={dialogRef} className="album-import-dialog stage-surface" onCancel={(event) => { event.preventDefault(); closeDialog() }} onClose={onClose}>
+    <dialog ref={dialogRef} className="album-import-dialog stage-surface" aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); closeDialog() }} onClose={onClose}>
       <div className="album-import-shell">
         <header>
           <div>
-            <h2>Find an album</h2>
+            <h2 id={titleId}>Find an album</h2>
             <p>Spotify supplies the artwork, release details, and original track order.</p>
           </div>
           <button className="icon-button" type="button" onClick={closeDialog} aria-label="Close album search">

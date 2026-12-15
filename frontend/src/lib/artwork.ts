@@ -21,3 +21,28 @@ export const artworkSrcSet = (source: string, sizes: number[]) => {
   }).filter((candidate): candidate is string => Boolean(candidate))
   return candidates.length ? candidates.join(', ') : undefined
 }
+
+const ticketmasterFeaturedVariants = [
+  [640, 'RETINA_PORTRAIT_16_9'],
+  [1024, 'TABLET_LANDSCAPE_16_9'],
+  [2048, 'TABLET_LANDSCAPE_LARGE_16_9'],
+] as const
+
+export const featuredArtworkSrcSet = (source: string) => {
+  let url: URL
+  try {
+    url = new URL(source)
+  } catch {
+    return undefined
+  }
+  if (url.origin === 'https://s1.ticketm.net') {
+    const match = /^(\/dam\/[ac]\/[a-f0-9]+\/[a-f0-9-]+(?:_\d+)?_)(SOURCE|RETINA_PORTRAIT_16_9|TABLET_LANDSCAPE(?:_LARGE)?_16_9)(?:\.jpg)?$/i.exec(url.pathname)
+    if (match) {
+      return ticketmasterFeaturedVariants.map(([width, variant]) => {
+        url.pathname = `${match[1]}${variant}.jpg`
+        return `${url.href} ${width}w`
+      }).join(', ')
+    }
+  }
+  return artworkSrcSet(source, [480, 640, 960])
+}

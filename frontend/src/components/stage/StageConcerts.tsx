@@ -17,7 +17,7 @@ import {
   RotateCcw,
 } from 'lucide-react'
 import type { Concert } from '../../types'
-import { artworkSrcSet, resizeArtwork } from '../../lib/artwork'
+import { artworkSrcSet, featuredArtworkSrcSet, resizeArtwork } from '../../lib/artwork'
 import { formatConcertRating100 } from '../../lib/concertRating'
 import { selectFeaturedConcert } from '../../lib/cinematic'
 import { parseGuests } from '../../lib/guests'
@@ -33,6 +33,38 @@ import { stageDate } from './stageDate'
 const venueName = (venue: string) =>
   venue.replace(/\s*\([^)]*\)\s*$/, '').trim()
 const palettes = ['#ff7149', '#ad8ff0', '#50cbb8', '#e8a559', '#e985b0']
+
+function FeaturedArtwork({ concert, backdrop = false }: { concert: Concert; backdrop?: boolean }) {
+  const [useOriginal, setUseOriginal] = useState(false)
+  const [unavailable, setUnavailable] = useState(false)
+
+  if (!concert.image || unavailable) {
+    return backdrop ? null : <span className="stage-art-fallback" aria-hidden="true"><Music2 size={70} /></span>
+  }
+
+  const srcSet = useOriginal ? undefined : featuredArtworkSrcSet(concert.image)
+  return <img
+    className={backdrop ? 'stage-backdrop' : undefined}
+    src={concert.image}
+    srcSet={srcSet}
+    sizes={backdrop ? '112vw' : '(max-width: 700px) min(210px, 70vw), clamp(230px, 28vw, 430px)'}
+    alt=""
+    data-stage-featured-art={backdrop ? undefined : ''}
+    data-concert-id={backdrop ? undefined : concert.id}
+    decoding="async"
+    draggable={false}
+    onError={(event) => {
+      if (srcSet && event.currentTarget.currentSrc !== event.currentTarget.src) setUseOriginal(true)
+      else setUnavailable(true)
+    }}
+  />
+}
+
+function ArchiveJump({ toolbar = false }: { toolbar?: boolean }) {
+  return <a className={toolbar ? 'stage-archive-jump-toolbar' : 'stage-archive-jump'} href="#stage-archive">
+    The archive <ArrowDown size={13} aria-hidden="true" />
+  </a>
+}
 
 function Tilt({
   children,
@@ -106,20 +138,7 @@ function Ticket({
               aria-hidden={flipped}
               inert={flipped}
             >
-              {concert.image ? (
-                <img
-                  src={resizeArtwork(concert.image, 640)}
-                  alt=""
-                  data-stage-featured-art
-                  data-concert-id={concert.id}
-                  decoding="async"
-                  draggable={false}
-                />
-              ) : (
-                <span className="stage-art-fallback">
-                  <Music2 size={70} />
-                </span>
-              )}
+              <FeaturedArtwork key={concert.image} concert={concert} />
               <span className="stage-ticket-label">
                 <strong>{concert.tour || concert.artist}</strong>
                 <small>{stageDate(concert.date)}</small>
@@ -197,11 +216,7 @@ function StageHero({
       aria-label="Featured concert"
     >
       {concert?.image ? (
-        <img
-          className="stage-backdrop"
-          src={resizeArtwork(concert.image, 960)}
-          alt=""
-        />
+        <FeaturedArtwork key={concert.image} concert={concert} backdrop />
       ) : null}
       <div className="stage-haze" aria-hidden="true" />
       <div className="stage-beam" aria-hidden="true" />
@@ -263,9 +278,7 @@ function StageHero({
       <span className="stage-hero-year" aria-hidden="true">
         {concert?.date.slice(0, 4)}
       </span>
-      <a className="stage-archive-jump" href="#stage-archive">
-        The archive <ArrowDown size={13} />
-      </a>
+      <ArchiveJump />
     </section>
   )
 }
@@ -291,27 +304,42 @@ function ConcertRibbon({
       data-playing={playing}
       aria-label="Concert strip"
     >
-      <div className="stage-ribbon">
-        {[false, true].map((duplicate) => (
-          <div
-            key={String(duplicate)}
-            className="stage-ribbon-group"
-            aria-hidden={duplicate}
-          >
-            {rows.map((concert) => (
-              <button
-                type="button"
-                key={concert.id}
-                onClick={() => onOpen(concert)}
-                tabIndex={duplicate ? -1 : 0}
-              >
-                <span>{concert.artist}</span>
-                <small>{stageDate(concert.date)}</small>
-                <i aria-hidden="true">✦</i>
-              </button>
-            ))}
-          </div>
-        ))}
+      <div className="stage-ribbon-viewport">
+        <div className="stage-ribbon">
+          {[false, true].map((duplicate) => (
+            <div
+              key={String(duplicate)}
+              className="stage-ribbon-group"
+              aria-hidden={duplicate}
+            >
+              {rows.map((concert) => (
+                <button
+                  type="button"
+                  key={concert.id}
+                  onClick={() => onOpen(concert)}
+                  tabIndex={duplicate ? -1 : 0}
+                  onFocus={(event) => {
+                    const button = event.currentTarget
+                    requestAnimationFrame(() => {
+                      const viewport = button.closest<HTMLElement>('.stage-ribbon-viewport')
+                      if (!viewport || document.activeElement !== button || getComputedStyle(viewport).overflowX !== 'auto') return
+                      const visible = viewport.getBoundingClientRect()
+                      const item = button.getBoundingClientRect()
+                      const left = Math.max(0, visible.left) + 8
+                      const right = Math.min(window.innerWidth, visible.right) - 8
+                      if (item.left < left) viewport.scrollLeft += item.left - left
+                      else if (item.right > right) viewport.scrollLeft += item.right - right
+                    })
+                  }}
+                >
+                  <span>{concert.artist}</span>
+                  <small>{stageDate(concert.date)}</small>
+                  <i aria-hidden="true">✦</i>
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
       </div>
     </section>
   )
@@ -388,6 +416,7 @@ export function StageConcerts({
           <ArrowLeft size={15} />
           Classic view
         </a>
+        <ArchiveJump toolbar />
         <MotionToggle />
       </div>
       <StageHero concert={featured} onOpen={onOpen} onAdd={onAdd} />
@@ -395,6 +424,7 @@ export function StageConcerts({
       <section
         className="stage-archive"
         id="stage-archive"
+        tabIndex={-1}
         aria-labelledby="stage-archive-title"
       >
         <div className="stage-archive-head">

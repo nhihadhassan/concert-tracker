@@ -152,7 +152,7 @@
   .encore-header .encore-symbol { width: 21px; height: 26px; }
   .app .encore-header .header-status { grid-row: 2; font-size: 9px; }
   .app .encore-header .header-actions { grid-row: 2; gap: 5px; }
-  .app .encore-header .header-actions .button { min-height: 40px; }
+  .app .encore-header .header-actions .button { min-height: 44px; min-width: 44px; }
   .app .encore-header .header-actions .button span { display: inline; }
   .app .encore-header .header-actions .button-icon .button-label { display: none; }
   .app .encore-header .header-actions .export-menu { width: auto; position: static; }
@@ -164,6 +164,6 @@
 @media (max-width: 380px) {
   .app .encore-header .header-inner { width: calc(100% - 24px); }
   .app .encore-header .header-actions .button { padding: 0 8px; font-size: 11px; gap: 4px; }
-  .app .encore-header .header-actions .button-icon { width: 36px; padding: 0; }
+  .app .encore-header .header-actions .button-icon { width: 44px; padding: 0; }
   .encore-header .header-member { display: none; }
 }

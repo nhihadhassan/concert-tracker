@@ -499,11 +499,25 @@ export function StatsDashboard({ analytics, concerts, memberName, rankings, scop
                 <span className="heatmap-year">{activityRow.year}</span>
                 <div className="heatmap-cells">{activityRow.months.map((row) => {
                   const intensity = row.concerts ? Math.max(0.18, row.concerts / monthlyMax) : 0
-                  return <span key={`${activityRow.year}-${row.label}`} className="heatmap-cell" data-lit={intensity > 0.45} style={{ '--heat': intensity } as CSSProperties} title={`${row.label} ${activityRow.year}: ${row.concerts} records, ${row.attended} attended`}><span>{row.concerts || ''}</span></span>
+                  return <span key={row.label} className="heatmap-cell" data-lit={intensity >= 0.52} style={{ '--heat': intensity } as CSSProperties} title={`${row.label} ${activityRow.year}: ${row.concerts} records, ${row.attended} attended`}><span>{row.concerts || ''}</span></span>
                 })}</div>
               </div>)}
               <div className="heatmap-legend" aria-hidden="true"><span>Quiet</span><i /><span>Loud</span></div>
             </div>
+            {activityRows.length > 0 && <details className="heatmap-data">
+              <summary>View monthly data</summary>
+              <table>
+                <caption className="sr-only">Monthly concert activity</caption>
+                <thead><tr><th scope="col">Month</th><th scope="col">Records</th><th scope="col">Attended</th></tr></thead>
+                <tbody>
+                  {activityRows.flatMap(({ year, months }) => months.map(({ label, concerts, attended }) => (
+                    <tr key={`${year}-${label}`}>
+                      <th scope="row">{label} {year}</th><td>{concerts}</td><td>{attended}</td>
+                    </tr>
+                  )))}
+                </tbody>
+              </table>
+            </details>}
           </section>
 
           <section className="stats-panel stats-venues" aria-labelledby="venues-title">

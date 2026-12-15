@@ -88,7 +88,8 @@
   background: var(--surface);
   color: var(--text-muted);
   font-size: 10px;
-  min-height: 34px;
+  min-height: 44px;
+  min-width: 44px;
   cursor: pointer;
 }
 .cinema-motion-toggle:focus-visible,
@@ -571,7 +572,6 @@
     display: none;
   }
   .cinema-motion-toggle {
-    min-width: 34px;
     justify-content: center;
   }
   .cinema-ticket-space {

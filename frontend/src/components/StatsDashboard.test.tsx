@@ -98,6 +98,12 @@ it('preserves Spotify listening, range switching, lyrics and archive information
   for (const name of ['Top venues', 'Top genres', 'Monthly heatmap', 'Archive stories', "Today's lyric breakdowns", 'New from your artists']) {
     expect(screen.getByRole('heading', { name })).toBeInTheDocument()
   }
+  const monthlyData = screen.getByText('View monthly data', { selector: 'summary' })
+  expect(monthlyData.closest('details')).not.toHaveAttribute('open')
+  fireEvent.click(monthlyData)
+  const table = within(screen.getByRole('table', { name: 'Monthly concert activity' }))
+  expect(table.getByRole('row', { name: 'Sep 2025 1 1' })).toBeInTheDocument()
+  expect(table.getByRole('row', { name: 'Jan 2025 0 0' })).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Update record' }))
   expect(props.onEditConcert).toHaveBeenCalledWith(concert)
 })
