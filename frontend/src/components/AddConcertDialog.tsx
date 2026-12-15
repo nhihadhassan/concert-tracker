@@ -31,6 +31,7 @@ interface ConcertDialogProps {
   open: boolean
   saving: boolean
   recovery?: { draft: ReviewWrite; onSave?: (review: ReviewWrite) => Promise<void>; onDiscard: () => Promise<void> }
+  onSaveReview?: (review: ReviewWrite) => Promise<void>
   onClose: () => void
   onSave: (submission: ConcertFormSubmission) => Promise<void>
 }
@@ -64,6 +65,7 @@ export function AddConcertDialog({
   open,
   saving,
   recovery,
+  onSaveReview,
   onClose,
   onSave,
 }: ConcertDialogProps) {
@@ -95,8 +97,9 @@ export function AddConcertDialog({
     () => concert?.reviews.find((review) => review.reviewer_user_id === currentUserId) ?? null,
     [concert, currentUserId],
   )
-  const recoveringReview = Boolean(recovery)
-  const readOnlyDraft = recoveringReview && !recovery?.onSave
+  const ratingConcert = Boolean(onSaveReview)
+  const reviewOnly = Boolean(recovery) || ratingConcert
+  const readOnlyDraft = Boolean(recovery && !recovery.onSave)
   const reviewDraft = recovery?.draft ?? personalReview
   const archiveSuggestions = useMemo(() => {
     const unique = (values: Array<string | null>) => [...new Set(values
@@ -137,13 +140,13 @@ export function AddConcertDialog({
   }, [])
 
   useEffect(() => {
-    if (recoveringReview) return
+    if (reviewOnly) return
     const controller = new AbortController()
     fetchDiscoveryStatus(controller.signal)
       .then((status) => setDiscovery(status))
       .catch(() => {})
     return () => controller.abort()
-  }, [recoveringReview])
+  }, [reviewOnly])
 
   useEffect(() => {
     if (!discovery.past) setSuggestMode('upcoming')
@@ -155,10 +158,10 @@ export function AddConcertDialog({
     let focusFrame: number | null = null
     if (open && !dialog.open) dialog.showModal()
     if (!open && dialog.open) dialog.close()
-    if (open && recoveringReview) {
+    if (open && reviewOnly) {
       if (readOnlyDraft) return
-      const reason = formRef.current?.elements.namedItem('overrideReason')
-      if (reason instanceof HTMLInputElement) reason.focus()
+      const field = formRef.current?.elements.namedItem(ratingConcert ? 'enjoyment' : 'overrideReason')
+      if (field instanceof HTMLInputElement) field.focus()
       return
     }
     if (open) {
@@ -191,7 +194,7 @@ export function AddConcertDialog({
       artworkRequest.current?.abort()
       suggestionRequest.current?.abort()
     }
-  }, [concert, loadArtwork, open, readOnlyDraft, recoveringReview])
+  }, [concert, loadArtwork, open, ratingConcert, readOnlyDraft, reviewOnly])
 
   const loadSuggestions = useCallback(async (artistName: string, mode: ConcertSuggestionMode) => {
     const trimmed = artistName.trim()
@@ -288,6 +291,13 @@ export function AddConcertDialog({
       override_reason: overrideReason || null,
       notes: String(form.get('reviewNotes') ?? '').trim() || null,
     }
+    if (ratingConcert && overrideRating === null && [
+      reviewValues.enjoyment_score, reviewValues.stage_score, reviewValues.setlist_score,
+      reviewValues.seat_score, reviewValues.performance_score,
+    ].every((score) => score === null)) {
+      setReviewValidationError('Enter at least one score to rate this concert.')
+      return
+    }
     const changedReview = (Object.keys(reviewValues) as (keyof typeof reviewValues)[])
       .some((field) => reviewValues[field] !== (personalReview?.[field] ?? null))
     const review: ReviewWrite = {
@@ -297,6 +307,10 @@ export function AddConcertDialog({
     }
     if (recovery?.onSave) {
       await recovery.onSave(review)
+      return
+    }
+    if (onSaveReview) {
+      await onSaveReview(review)
       return
     }
     await onSave({
@@ -340,7 +354,7 @@ export function AddConcertDialog({
         <div className="stage-editor-fields">
         <div className="dialog-head">
           <div>
-            <h2 id="concert-editor-title">{recovery?.onSave ? `Fix review for ${concert?.artist}` : readOnlyDraft ? 'Queued review draft' : concert ? 'Edit concert' : 'Add concert'}</h2>
+            <h2 id="concert-editor-title">{recovery?.onSave ? `Fix review for ${concert?.artist}` : readOnlyDraft ? 'Queued review draft' : ratingConcert ? `Review ${concert?.artist}` : concert ? 'Edit concert' : 'Add concert'}</h2>
           </div>
           <button className="icon-button" type="button" onClick={closeDialog} title="Close" aria-label="Close concert form">
             <X size={20} />
@@ -348,7 +362,7 @@ export function AddConcertDialog({
         </div>
 
         {readOnlyDraft ? <p className="conflict-detail">This draft is saved on this device. To apply any of its details, edit the current concert review.</p> : null}
-        {recovery ? null : <>
+        {reviewOnly ? null : <>
         {concert ? null : <details className="form-disclosure show-finder">
           <summary><span><Sparkles size={15} aria-hidden="true" />Find a show and fill it in</span></summary>
           <div className="suggest-box">
@@ -523,7 +537,7 @@ export function AddConcertDialog({
 
         </>}
 
-        <details className="form-disclosure" open={Boolean(reviewDraft)}>
+        <details className="form-disclosure" open={ratingConcert || Boolean(reviewDraft)}>
           <summary><span>Your review</span></summary>
           <fieldset className="disclosure-fieldset" id="concert-form-review">
           <legend className="sr-only">Your review</legend>
@@ -543,7 +557,7 @@ export function AddConcertDialog({
           </fieldset>
         </details>
 
-        {recovery ? null : <details className="form-disclosure" open={Boolean(concert?.image || concert?.setlist_url || concert?.spotify_url || concert?.notes)}>
+        {reviewOnly ? null : <details className="form-disclosure" open={Boolean(concert?.image || concert?.setlist_url || concert?.spotify_url || concert?.notes)}>
           <summary><span>Artwork and notes</span></summary>
           <fieldset className="disclosure-fieldset" id="concert-form-details">
           <legend className="sr-only">Artwork and notes</legend>
@@ -580,7 +594,7 @@ export function AddConcertDialog({
           <button className="button button-secondary" type="button" onClick={closeDialog}>{readOnlyDraft ? 'Close' : 'Cancel'}</button>
           {readOnlyDraft
             ? <button className="button button-secondary" type="button" disabled={saving} onClick={() => void recovery?.onDiscard()}>Discard queued draft</button>
-            : <button className="button button-primary" type="submit" disabled={saving}>{saving ? 'Saving...' : recovery ? 'Retry review' : concert ? 'Save changes' : 'Save concert'}</button>}
+            : <button className="button button-primary" type="submit" disabled={saving}>{saving ? 'Saving...' : recovery ? 'Retry review' : ratingConcert ? 'Save review' : concert ? 'Save changes' : 'Save concert'}</button>}
         </div>
         </div>
         <aside className="stage-editor-poster" aria-label="Concert preview">

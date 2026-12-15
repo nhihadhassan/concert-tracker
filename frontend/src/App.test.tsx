@@ -5,6 +5,8 @@ import type { Album, Analytics, LibraryResponse, QueuedMutation } from './types'
 const cloudState = vi.hoisted(() => ({
   error: '',
   reviewIssues: [] as QueuedMutation[],
+  queuedReviewIds: new Set<string>(),
+  library: null as LibraryResponse | null,
   discardReviewDraft: vi.fn().mockResolvedValue(undefined),
   replaceRejectedReview: vi.fn().mockResolvedValue(undefined),
   executeMutation: vi.fn(),
@@ -108,7 +110,8 @@ vi.mock('./hooks/useConcertLibrary', () => ({
     error: cloudState.error,
     executeMutation: cloudState.executeMutation,
     flushOutbox: vi.fn(),
-    library,
+    library: cloudState.library ?? library,
+    queuedReviewIds: cloudState.queuedReviewIds,
     pendingCount: 0,
     reviewIssues: cloudState.reviewIssues,
     replaceRejectedReview: cloudState.replaceRejectedReview,
@@ -197,6 +200,8 @@ describe('Concert Tracker cloud shell', () => {
     vi.restoreAllMocks()
     cloudState.error = ''
     cloudState.reviewIssues = []
+    cloudState.queuedReviewIds = new Set()
+    cloudState.library = null
     cloudState.executeMutation.mockClear()
     cloudState.replaceRejectedReview.mockClear()
     window.history.replaceState({}, '', '/?view=classic')
@@ -231,6 +236,54 @@ describe('Concert Tracker cloud shell', () => {
     fireEvent.change(screen.getByPlaceholderText('e.g. Kendrick, Scotiabank...'), { target: { value: 'No match' } })
     expect(screen.queryByRole('heading', { name: 'Kali Uchis' })).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'No concerts match' })).toBeInTheDocument()
+  })
+
+  it('queues only a personal rating for an attended show and removes it after sync', async () => {
+    window.history.replaceState({}, '', '/')
+    const [base, upcoming] = library.concerts
+    const pending = { ...base, id: 'unrated', artist: 'Unrated show', personal_rating: null, reviews: [] }
+    cloudState.library = {
+      ...library,
+      concerts: [
+        pending,
+        upcoming,
+        { ...base, id: 'zero', artist: 'Zero score', personal_rating: 0 },
+        { ...pending, id: 'other', artist: 'Rachel only', attendees: [{ ...base.attendees[0], user_id: library.members[1].user_id }] },
+        { ...pending, id: 'skipped', artist: 'Skipped show', attendees: [{ ...base.attendees[0], attendance_status: 'Did Not Attend' }] },
+      ],
+    }
+    const view = render(<Dashboard member={member} />)
+    const summary = await screen.findByText('Needs review')
+    const queue = summary.closest('details')!
+    fireEvent.click(summary)
+    const opener = within(queue).getByRole('button', { name: /^Review: Unrated show/ })
+    expect(within(queue).getAllByRole('button')).toHaveLength(1)
+    fireEvent.click(opener)
+    const dialog = await screen.findByRole('dialog', { name: 'Review Unrated show' })
+    const score = within(dialog).getByLabelText('Enjoyment (60%)')
+    expect(score).toHaveFocus()
+    expect(within(dialog).queryByLabelText('Artist')).not.toBeInTheDocument()
+    const submit = within(dialog).getByRole('button', { name: 'Save review' })
+    fireEvent.submit(submit.closest('form')!)
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Enter at least one score')
+    expect(cloudState.executeMutation).not.toHaveBeenCalled()
+    fireEvent.change(score, { target: { value: '0' } })
+    fireEvent.submit(submit.closest('form')!)
+    await waitFor(() => expect(dialog).not.toBeInTheDocument())
+    expect(cloudState.executeMutation).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      method: 'PUT',
+      path: '/v1/concerts/unrated/review',
+      body: expect.objectContaining({ enjoyment_score: 0, expected_row_version: null }),
+    }), expect.any(Function))
+
+    cloudState.queuedReviewIds = new Set([pending.id])
+    view.rerender(<Dashboard member={member} />)
+    expect(within(queue).getByRole('button', { name: /^Pending sync: Unrated show/ })).toHaveAttribute('aria-disabled', 'true')
+
+    cloudState.library = { ...library, concerts: [{ ...pending, personal_rating: 0 }] }
+    cloudState.queuedReviewIds = new Set()
+    view.rerender(<Dashboard member={member} />)
+    expect(screen.queryByText('Needs review')).not.toBeInTheDocument()
   })
 
   it('clears an unmatched Stage search in one action', async () => {

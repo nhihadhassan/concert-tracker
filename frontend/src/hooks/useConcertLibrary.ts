@@ -211,6 +211,10 @@ export function useConcertLibrary() {
   }, [conflict, refreshPending])
 
   const reviewIssues = useMemo(() => outbox.filter((mutation) => mutation.reviewIssue), [outbox])
+  const queuedReviewIds = useMemo(() => new Set(outbox.flatMap((mutation) => {
+    const concertId = queuedReviewConcertId(mutation)
+    return concertId ? [concertId] : []
+  })), [outbox])
   const pendingCount = outbox.length
   const syncState = useMemo<SyncState>(() => {
     if (conflict) return 'conflict'
@@ -232,6 +236,7 @@ export function useConcertLibrary() {
     flushOutbox,
     library: query.data ?? null,
     pendingCount,
+    queuedReviewIds,
     reviewIssues,
     replaceRejectedReview,
     refetch: query.refetch,

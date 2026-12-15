@@ -196,7 +196,8 @@
 
 @media print {
   .app:has(.scrapbook) { display: block; min-height: 0; background: #fff !important; }
-  .app:has(.scrapbook) > :not(.scrapbook) { display: none !important; }
+  .app:has(.scrapbook) > :not(#encore-main),
+  #encore-main:has(> .scrapbook) > :not(.scrapbook) { display: none !important; }
   .scrapbook { width: 100%; margin: 0; }
   .scrapbook > :not(.scrap-book) { display: none !important; }
   .scrap-book { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
