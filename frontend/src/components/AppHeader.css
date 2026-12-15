@@ -37,10 +37,11 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 10px;
-  font: 10px var(--font-data);
+  font: 0.75rem/1.35 var(--font-data);
+  overflow-wrap: anywhere;
 }
 .encore-header .header-member { color: #bcb0b7; }
-.app .encore-header .sync-label { color: #b3cbbb; }
+.app .encore-header .sync-label { color: #b3cbbb; max-width: 100%; }
 .app .encore-header .sync-error,
 .app .encore-header .sync-conflict { color: #ff9d9d; }
 .app .encore-header .sync-pending,
@@ -150,7 +151,7 @@
   .app .encore-header .brand-lockup { grid-column: 1 / -1; grid-row: 1; }
   .app .encore-header .brand-title { font-size: 36px; }
   .encore-header .encore-symbol { width: 21px; height: 26px; }
-  .app .encore-header .header-status { grid-row: 2; font-size: 9px; }
+  .app .encore-header .header-status { grid-row: 2; }
   .app .encore-header .header-actions { grid-row: 2; gap: 5px; }
   .app .encore-header .header-actions .button { min-height: 44px; min-width: 44px; }
   .app .encore-header .header-actions .button span { display: inline; }

@@ -167,8 +167,8 @@
   max-width: 790px;
 }
 .stage-eyebrow {
-  font: 10px var(--font-data);
-  letter-spacing: 3px;
+  font: 0.75rem/1.4 var(--font-data);
+  letter-spacing: 0.14em;
   color: #e7c7b5;
   display: flex;
   align-items: center;
@@ -301,10 +301,9 @@
   overflow-wrap: anywhere;
 }
 .stage-ticket-label small {
-  font: 9px var(--font-data);
+  font: 0.75rem/1.4 var(--font-data);
   text-align: right;
-  line-height: 1.6;
-  max-width: 70px;
+  max-width: min(8ch, 45%);
   flex-shrink: 0;
 }
 .stage-ticket-stub {
@@ -313,7 +312,7 @@
   justify-content: space-between;
   align-items: center;
   padding: 13px 20px;
-  font: 9px var(--font-data);
+  font: 0.75rem/1.4 var(--font-data);
   letter-spacing: 1px;
   text-transform: uppercase;
 }
@@ -352,7 +351,6 @@
 .stage-ticket-back .stage-eyebrow {
   color: #574452;
   letter-spacing: 1px;
-  font-size: 9px;
 }
 .stage-ticket-back h2 {
   font: 900 34px/1 var(--stage-type);
@@ -367,7 +365,7 @@
   border-bottom: 1px solid #2c152322;
 }
 .stage-ticket-back dt {
-  font: 9px var(--font-data);
+  font: 0.75rem/1.4 var(--font-data);
   text-transform: uppercase;
   color: #6e5460;
   margin-bottom: 5px;
@@ -440,7 +438,7 @@
 .stage-ribbon button > span { white-space: var(--stage-ribbon-wrap, normal); overflow-wrap: anywhere; }
 .stage-ribbon button:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
 .stage-ribbon small {
-  font: 9px var(--font-data);
+  font: 0.75rem/1.35 var(--font-data);
   letter-spacing: 0;
 }
 .stage-ribbon i {
@@ -789,19 +787,17 @@
   padding: 6px 8px;
   background: #090a0dcc;
   color: #f5eee7;
-  font: 10px var(--font-data);
+  font: 0.75rem/1.35 var(--font-data);
 }
 .stage-poster-meta {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 15px;
+  gap: 4px 15px;
   margin-top: 16px;
   color: #c0b2c7;
-  font: 10px var(--font-data);
-  line-height: 1.5;
-}
-.stage-poster-meta > span:last-child {
-  flex-shrink: 0;
+  font: 0.75rem/1.5 var(--font-data);
+  overflow-wrap: anywhere;
 }
 .stage-empty {
   padding: 60px 0;
@@ -1194,10 +1190,6 @@
   .stage-hero h1.stage-title-long {
     font-size: clamp(50px, 13vw, 90px);
   }
-  .stage-eyebrow {
-    font-size: 9px;
-    letter-spacing: 2px;
-  }
   .stage-hero-copy p {
     font-size: 12px;
   }
@@ -1222,12 +1214,8 @@
   .stage-ticket-label strong {
     font-size: 24px;
   }
-  .stage-ticket-label small {
-    font-size: 8px;
-  }
   .stage-ticket-stub {
     padding: 9px 12px;
-    font-size: 8px;
   }
   .stage-ticket-back {
     padding: 17px;
@@ -1240,7 +1228,7 @@
     padding: 6px 0;
   }
   .stage-ticket-back dd {
-    font-size: 11px;
+    font-size: 0.8125rem;
   }
   .stage-ticket-back .stage-action {
     font-size: 10px;
@@ -1259,9 +1247,6 @@
     font-size: 22px;
     gap: 12px;
     padding-inline: 17px;
-  }
-  .stage-ribbon small {
-    font-size: 8px;
   }
   .stage-archive {
     padding: 48px 6vw 30px;
@@ -1296,7 +1281,6 @@
     letter-spacing: -0.5px;
   }
   .stage-poster-meta {
-    font-size: 9px;
     display: grid;
     gap: 5px;
     margin-top: 12px;
@@ -1307,7 +1291,6 @@
     top: 12px;
   }
   .stage-poster-status {
-    font-size: 9px;
     right: 8px;
     top: 9px;
     max-width: 85%;
