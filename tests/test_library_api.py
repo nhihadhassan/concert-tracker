@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi.testclient import TestClient
 
@@ -305,6 +305,44 @@ def test_review_and_attendance_updates_keep_personal_scores_separate() -> None:
     assert concert["combined_rating"] == 9.3
     rachel = next(row for row in concert["attendees"] if row["user_id"] == RACHEL_ID)
     assert rachel["attendance_status"] == "Did Not Attend"
+
+
+def test_queued_review_cannot_overwrite_a_newer_or_replaced_review() -> None:
+    rest = InMemoryRest()
+    client = client_for(rest)
+    payload = {"id": REVIEW_ID, "performance_score": 8}
+    path = f"/v1/concerts/{CONCERT_ID}/review"
+    try:
+        create_concert(client)
+        missing = client.put(
+            path,
+            headers={"Idempotency-Key": str(uuid4())},
+            json={**payload, "expected_row_version": 1},
+        )
+        created = client.put(path, headers={"Idempotency-Key": str(uuid4())}, json=payload)
+        latest = client.put(
+            path,
+            headers={"Idempotency-Key": str(uuid4())},
+            json={**payload, "expected_row_version": 1, "performance_score": 9},
+        )
+        stale = client.put(
+            path,
+            headers={"Idempotency-Key": str(uuid4())},
+            json={**payload, "expected_row_version": 1},
+        )
+        wrong_review = client.put(
+            path,
+            headers={"Idempotency-Key": str(uuid4())},
+            json={**payload, "id": str(uuid4()), "expected_row_version": 2},
+        )
+    finally:
+        clear_overrides()
+
+    assert missing.status_code == 409
+    assert created.status_code == latest.status_code == 200
+    assert stale.status_code == wrong_review.status_code == 409
+    assert rest.data["concert_reviews"][0]["performance_score"] == 9
+    assert rest.data["concert_reviews"][0]["row_version"] == 2
 
 
 def test_csv_and_soft_delete_use_cloud_state() -> None:

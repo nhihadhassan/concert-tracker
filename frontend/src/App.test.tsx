@@ -1,10 +1,13 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Album, Analytics, LibraryResponse } from './types'
+import type { Album, Analytics, LibraryResponse, QueuedMutation } from './types'
 
 const cloudState = vi.hoisted(() => ({
   error: '',
-  rejectedMutation: null as { method: string; path: string } | null,
+  reviewIssues: [] as QueuedMutation[],
+  discardReviewDraft: vi.fn().mockResolvedValue(undefined),
+  replaceRejectedReview: vi.fn().mockResolvedValue(undefined),
+  executeMutation: vi.fn(),
 }))
 
 vi.mock('./lib/api', async (importOriginal) => {
@@ -101,12 +104,14 @@ vi.mock('./hooks/useConcertLibrary', () => ({
   useConcertLibrary: () => ({
     conflict: null,
     discardConflict: vi.fn(),
+    discardReviewDraft: cloudState.discardReviewDraft,
     error: cloudState.error,
-    executeMutation: vi.fn(),
+    executeMutation: cloudState.executeMutation,
     flushOutbox: vi.fn(),
     library,
     pendingCount: 0,
-    rejectedMutation: cloudState.rejectedMutation,
+    reviewIssues: cloudState.reviewIssues,
+    replaceRejectedReview: cloudState.replaceRejectedReview,
     refetch: vi.fn(),
     retryConflict: vi.fn(),
     syncState: 'synced',
@@ -191,7 +196,9 @@ describe('Concert Tracker cloud shell', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
     cloudState.error = ''
-    cloudState.rejectedMutation = null
+    cloudState.reviewIssues = []
+    cloudState.executeMutation.mockClear()
+    cloudState.replaceRejectedReview.mockClear()
     window.history.replaceState({}, '', '/?view=classic')
     document.head.querySelector('link[rel="canonical"]')?.remove()
     document.head.querySelector('meta[name="robots"]')?.remove()
@@ -261,18 +268,85 @@ describe('Concert Tracker cloud shell', () => {
     expect(screen.getAllByText('Your review').length).toBeGreaterThan(0)
   })
 
-  it('opens the concert editor from a rejected review sync banner', async () => {
-    cloudState.error = 'override_reason: override_reason is required when override_rating is set'
-    cloudState.rejectedMutation = {
+  it('repairs only the queued review using its original draft and row version', async () => {
+    const draft = {
+      id: library.concerts[0].reviews[0].id,
+      expected_row_version: 7,
+      enjoyment_score: 9.3,
+      stage_score: 8,
+      setlist_score: 8.5,
+      seat_score: 7.5,
+      performance_score: 9,
+      override_rating: 0,
+      override_reason: null,
+      notes: 'Pending review note',
+    }
+    const rejected: QueuedMutation = {
+      id: 'pending-review',
+      idempotencyKey: 'original-request',
       method: 'PUT',
       path: '/v1/concerts/33333333-3333-4333-8333-333333333333/review',
+      body: draft,
+      label: 'Review Kali Uchis',
+      createdAt: '2026-10-01T00:00:00Z',
+      reviewIssue: { kind: 'invalid', message: 'Value error, override_reason is required when override_rating is set' },
     }
+    cloudState.reviewIssues = [rejected]
     render(<Dashboard member={member} />)
 
+    expect(screen.getByText('Kali Uchis’s queued review needs a reason for the manual rating.')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Fix review' }))
 
-    expect(await screen.findByRole('heading', { name: 'Edit concert' })).toBeInTheDocument()
-    expect(screen.getByLabelText('Manual final rating (out of 100)')).toHaveValue(null)
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('heading', { name: 'Fix review for Kali Uchis' })).toBeInTheDocument()
+    expect(within(dialog).getByLabelText('Manual final rating (out of 100)')).toHaveValue(0)
+    expect(within(dialog).getByLabelText('Review notes')).toHaveValue(draft.notes)
+    expect(within(dialog).queryByRole('combobox', { name: 'Artist' })).not.toBeInTheDocument()
+    fireEvent.change(within(dialog).getByLabelText('Override reason'), { target: { value: 'Manual adjustment' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Retry review' }))
+
+    await waitFor(() => expect(cloudState.replaceRejectedReview).toHaveBeenCalledWith(
+      rejected,
+      { ...draft, override_reason: 'Manual adjustment' },
+    ))
+    expect(cloudState.executeMutation).not.toHaveBeenCalled()
+  })
+
+  it('opens a stale review as a read-only draft without a force retry', async () => {
+    const stale: QueuedMutation = {
+      id: 'stale-review',
+      idempotencyKey: 'original-request',
+      method: 'PUT',
+      path: '/v1/concerts/33333333-3333-4333-8333-333333333333/review',
+      body: { notes: 'Older offline notes', performance_score: 7 },
+      label: 'Review Kali Uchis',
+      createdAt: '2026-10-01T00:00:00Z',
+      reviewIssue: { kind: 'stale', message: 'Review changed' },
+    }
+    cloudState.reviewIssues = [stale]
+    render(<Dashboard member={member} />)
+
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'View queued draft' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Queued review draft' })
+    expect(within(dialog).getByLabelText('Review notes')).toHaveAttribute('readonly')
+    expect(within(dialog).getByLabelText('Review notes')).toHaveValue('Older offline notes')
+    expect(within(dialog).queryByRole('button', { name: 'Retry review' })).not.toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Discard queued draft' }))
+    await waitFor(() => expect(cloudState.discardReviewDraft).toHaveBeenCalledWith(stale))
+    expect(cloudState.executeMutation).not.toHaveBeenCalled()
+  })
+
+  it('does not queue an unchanged review when editing concert details', async () => {
+    render(<Dashboard member={member} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Kali Uchis' }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(dialog).not.toBeInTheDocument())
+    expect(cloudState.executeMutation.mock.calls.map(([mutation]) => mutation.path)).toEqual([
+      '/v1/concerts/33333333-3333-4333-8333-333333333333',
+      '/v1/concerts/33333333-3333-4333-8333-333333333333/attendees',
+    ])
   })
 
   it('prevents a manual final rating without a reason from being queued', async () => {

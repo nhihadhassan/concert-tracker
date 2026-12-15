@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ApiError, fetchLibrary, sendQueuedMutation } from '../lib/api'
+import { ApiError, fetchLibrary, queuedReviewConcertId, sendQueuedMutation } from '../lib/api'
 import {
   listOutbox,
   queueMutation as persistMutation,
   readSnapshot,
   removeMutation,
   replaceMutation,
+  updateQueuedMutation,
   writeSnapshot,
 } from '../lib/offline'
-import type { ConflictState, LibraryResponse, QueuedMutation, SyncState } from '../types'
+import type { ConflictState, LibraryResponse, QueuedMutation, ReviewWrite, SyncState } from '../types'
 
 const LIBRARY_KEY = ['concert-library'] as const
 // Realtime needed a signed-in Supabase client; without one the library polls instead.
@@ -28,13 +29,13 @@ const conflictFromError = (mutation: QueuedMutation, error: ApiError): ConflictS
 
 export function useConcertLibrary() {
   const queryClient = useQueryClient()
-  const [pendingCount, setPendingCount] = useState(0)
+  const [outbox, setOutbox] = useState<QueuedMutation[]>([])
   const [online, setOnline] = useState(() => navigator.onLine)
   const [flushing, setFlushing] = useState(false)
   const [conflict, setConflict] = useState<ConflictState | null>(null)
-  const [rejectedMutation, setRejectedMutation] = useState<QueuedMutation | null>(null)
   const [syncError, setSyncError] = useState('')
-  const rejectedMutationRef = useRef<QueuedMutation | null>(null)
+  const flushingRef = useRef(false)
+  const flushRequested = useRef(false)
   const flushRef = useRef<() => Promise<void>>(async () => undefined)
 
   const query = useQuery({
@@ -56,43 +57,64 @@ export function useConcertLibrary() {
   })
 
   const refreshPending = useCallback(async () => {
-    setPendingCount((await listOutbox()).length)
+    setOutbox(await listOutbox())
   }, [])
 
   const flushOutbox = useCallback(async () => {
-    if (!navigator.onLine || flushing || conflict) return
+    if (!navigator.onLine || conflict) return
+    if (flushingRef.current) {
+      flushRequested.current = true
+      return
+    }
+    flushingRef.current = true
     setFlushing(true)
     setSyncError('')
+    let refreshLibrary = false
     try {
-      const queued = await listOutbox()
-      for (const mutation of queued) {
-        try {
-          await sendQueuedMutation(mutation)
-          await removeMutation(mutation.id)
-          if (rejectedMutationRef.current?.id === mutation.id) {
-            rejectedMutationRef.current = null
-            setRejectedMutation(null)
-          }
-          await refreshPending()
-        } catch (error) {
-          if (error instanceof ApiError && error.status === 409) {
-            setConflict(conflictFromError(mutation, error))
+      do {
+        flushRequested.current = false
+        const queued = await listOutbox()
+        for (const mutation of queued) {
+          if (mutation.reviewIssue) continue
+          try {
+            await sendQueuedMutation(mutation)
+            await updateQueuedMutation(mutation)
+            refreshLibrary = true
+            await refreshPending()
+          } catch (error) {
+            if (error instanceof ApiError) {
+              const kind = error.status === 409 ? 'stale'
+                : error.status === 422 ? 'invalid'
+                  : error.status === 404 ? 'missing' : null
+              if (kind && queuedReviewConcertId(mutation)) {
+                // Keep the exact draft and its original row version. Retrying a
+                // stale review against the latest version would overwrite it.
+                await updateQueuedMutation(mutation, { ...mutation, reviewIssue: { kind, message: error.message } })
+                refreshLibrary = true
+                await refreshPending()
+                continue
+              }
+              if (error.status === 409) {
+                setConflict(conflictFromError(mutation, error))
+                return
+              }
+            }
+            if (!(error instanceof ApiError)) setOnline(false)
+            setSyncError(error instanceof Error ? error.message : 'Pending changes could not sync.')
             return
           }
-          if (error instanceof ApiError && error.status === 422) {
-            rejectedMutationRef.current = mutation
-            setRejectedMutation(mutation)
-          }
-          if (!(error instanceof ApiError)) setOnline(false)
-          setSyncError(error instanceof Error ? error.message : 'Pending changes could not sync.')
-          return
         }
-      }
-      if (queued.length) await queryClient.invalidateQueries({ queryKey: LIBRARY_KEY })
+        if (refreshLibrary) {
+          refreshLibrary = false
+          await queryClient.invalidateQueries({ queryKey: LIBRARY_KEY })
+        }
+      } while (flushRequested.current)
     } finally {
+      if (refreshLibrary) await queryClient.invalidateQueries({ queryKey: LIBRARY_KEY })
+      flushingRef.current = false
       setFlushing(false)
     }
-  }, [conflict, flushing, queryClient, refreshPending])
+  }, [conflict, queryClient, refreshPending])
 
   flushRef.current = flushOutbox
 
@@ -117,15 +139,7 @@ export function useConcertLibrary() {
     mutation: QueuedMutation,
     optimisticUpdate: (library: LibraryResponse) => LibraryResponse,
   ) => {
-    const rejected = rejectedMutationRef.current
-    if (rejected && rejected.method === mutation.method && rejected.path === mutation.path) {
-      await replaceMutation({ ...mutation, id: rejected.id, createdAt: rejected.createdAt })
-      rejectedMutationRef.current = null
-      setRejectedMutation(null)
-      setSyncError('')
-    } else {
-      await persistMutation(mutation)
-    }
+    await persistMutation(mutation)
     queryClient.setQueryData<LibraryResponse>(LIBRARY_KEY, (current) => {
       if (!current) return current
       const updated = optimisticUpdate(current)
@@ -135,6 +149,28 @@ export function useConcertLibrary() {
     await refreshPending()
     if (navigator.onLine) await flushRef.current()
   }, [queryClient, refreshPending])
+
+  const replaceRejectedReview = useCallback(async (rejected: QueuedMutation, review: ReviewWrite) => {
+    const original = rejected.body as ReviewWrite
+    if (!queuedReviewConcertId(rejected) || rejected.reviewIssue?.kind !== 'invalid'
+        || !await updateQueuedMutation(rejected, {
+          ...rejected,
+          idempotencyKey: crypto.randomUUID(),
+          body: { ...review, id: original.id, expected_row_version: original.expected_row_version },
+          reviewIssue: undefined,
+        })) {
+      throw new Error('This pending review changed. Close the editor and check sync again.')
+    }
+    await refreshPending()
+    await flushRef.current()
+  }, [refreshPending])
+
+  const discardReviewDraft = useCallback(async (draft: QueuedMutation) => {
+    if (!draft.reviewIssue || !queuedReviewConcertId(draft) || !await updateQueuedMutation(draft)) {
+      throw new Error('This pending review changed. Close the editor and check sync again.')
+    }
+    await refreshPending()
+  }, [refreshPending])
 
   const discardConflict = useCallback(async () => {
     if (!conflict) return
@@ -146,7 +182,7 @@ export function useConcertLibrary() {
   }, [conflict, queryClient, refreshPending])
 
   const retryConflict = useCallback(async () => {
-    if (!conflict?.current) return
+    if (!conflict?.current || queuedReviewConcertId(conflict.mutation)) return
     const rowVersion = Number(conflict.current.row_version)
     const body = conflict.mutation.body && typeof conflict.mutation.body === 'object'
       ? { ...conflict.mutation.body as Record<string, unknown> }
@@ -174,25 +210,30 @@ export function useConcertLibrary() {
     void flushRef.current()
   }, [conflict, refreshPending])
 
+  const reviewIssues = useMemo(() => outbox.filter((mutation) => mutation.reviewIssue), [outbox])
+  const pendingCount = outbox.length
   const syncState = useMemo<SyncState>(() => {
     if (conflict) return 'conflict'
     if (!online) return 'offline'
     if (flushing) return 'syncing'
     if (syncError || query.isError) return 'error'
-    if (pendingCount) return 'pending'
+    if (pendingCount > reviewIssues.length) return 'pending'
+    if (reviewIssues.length) return 'conflict'
     if (query.isLoading) return 'loading'
     return 'synced'
-  }, [conflict, flushing, online, pendingCount, query.isError, query.isLoading, syncError])
+  }, [conflict, flushing, online, pendingCount, query.isError, query.isLoading, reviewIssues.length, syncError])
 
   return {
     conflict,
     discardConflict,
+    discardReviewDraft,
     error: syncError || (query.error instanceof Error ? query.error.message : ''),
     executeMutation,
     flushOutbox,
     library: query.data ?? null,
     pendingCount,
-    rejectedMutation,
+    reviewIssues,
+    replaceRejectedReview,
     refetch: query.refetch,
     retryConflict,
     syncState,
