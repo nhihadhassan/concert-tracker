@@ -12,11 +12,14 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUpRight,
+  ChevronDown,
   Music2,
+  PencilLine,
   Play,
   RotateCcw,
 } from 'lucide-react'
-import type { Concert } from '../../types'
+import type { Concert, QueuedMutation } from '../../types'
+import { queuedReviewConcertId } from '../../lib/api'
 import { artworkSrcSet, featuredArtworkSrcSet, resizeArtwork } from '../../lib/artwork'
 import { formatConcertRating100 } from '../../lib/concertRating'
 import { selectFeaturedConcert } from '../../lib/cinematic'
@@ -349,6 +352,10 @@ export function StageConcerts({
   concerts,
   allConcerts,
   personalConcerts,
+  memberId,
+  queuedReviewIds,
+  reviewIssues,
+  onReview,
   onOpen,
   onClassic,
   onAdd,
@@ -359,6 +366,10 @@ export function StageConcerts({
   concerts: Concert[]
   allConcerts: Concert[]
   personalConcerts: Concert[]
+  memberId: string
+  queuedReviewIds: ReadonlySet<string>
+  reviewIssues: QueuedMutation[]
+  onReview: (concert: Concert, opener: HTMLButtonElement) => void
   onOpen: (concert: Concert) => void
   onClassic: (event: MouseEvent<HTMLAnchorElement>) => void
   onAdd: () => void
@@ -386,6 +397,11 @@ export function StageConcerts({
         (selectedYear === 'all' || c.date.startsWith(selectedYear)),
     )
     .sort((a, b) => a.date.localeCompare(b.date))
+  const needsReview = personalConcerts.filter((concert) =>
+    concert.status === 'Attended' && concert.personal_rating == null
+    && concert.attendees.some((attendee) => attendee.user_id === memberId && attendee.attendance_status === 'Attended'),
+  ).sort((a, b) => b.date.localeCompare(a.date))
+  const reviewIssuesByConcert = new Set(reviewIssues.map(queuedReviewConcertId))
   const today = new Date()
   const localDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
   const featured = selectFeaturedConcert(personalConcerts, localDate)
@@ -430,7 +446,7 @@ export function StageConcerts({
         <div className="stage-archive-head">
           <div>
             <span className="stage-eyebrow">Concert archive</span>
-            <h2 id="stage-archive-title">Your shows.</h2>
+            <h2 id="stage-archive-title" tabIndex={-1}>Your shows.</h2>
           </div>
           <button
             ref={replayButton}
@@ -443,7 +459,39 @@ export function StageConcerts({
             Replay{selectedYear === 'all' ? '' : ` ${selectedYear}`}
           </button>
         </div>
-      {children(yearFilter, selectedYear !== 'all')}
+        {needsReview.length > 0 && (
+          <details className="stage-review-queue">
+            <summary id="stage-needs-review-toggle">
+              <PencilLine size={18} aria-hidden="true" />
+              <span>Needs review</span>
+              <span className="stage-review-count">{needsReview.length}</span>
+              <ChevronDown className="stage-review-chevron" size={17} aria-hidden="true" />
+            </summary>
+            <ul>
+              {needsReview.map((concert) => {
+                const queued = queuedReviewIds.has(concert.id)
+                const action = reviewIssuesByConcert.has(concert.id) ? 'Check sync' : queued ? 'Pending sync' : 'Review'
+                return (
+                  <li key={concert.id}>
+                    <div>
+                      <strong>{concert.artist}</strong>
+                      <small>{stageDate(concert.date)} · {venueName(concert.venue)}</small>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label={`${action}: ${concert.artist}, ${stageDate(concert.date)}`}
+                      aria-disabled={queued}
+                      onClick={(event) => { if (!queued) onReview(concert, event.currentTarget) }}
+                    >
+                      {action}
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          </details>
+        )}
+        {children(yearFilter, selectedYear !== 'all')}
         <p className="stage-result-count" role="status">
           {filtered.length} {filtered.length === 1 ? 'show' : 'shows'}
         </p>
