@@ -125,7 +125,7 @@ def run_monitor(now: datetime | None = None) -> dict[str, Any]:
     dataset = build_dataset(
         library,
         fetched_at=captured_at,
-        source_url=config.supabase_url,
+        source_url=config.source_label,
         owner_email=config.owner_email,
     )
     state = read_state()

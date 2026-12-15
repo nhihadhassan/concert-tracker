@@ -2,6 +2,30 @@
 
 ## Current Production
 
+React/Vite serves the application at `/`; FastAPI serves `/api/v1`. The selected Postgres
+provider is authoritative, and IndexedDB supports cached reads and temporary offline writes.
+See the data flow and authority boundaries below. The numbered stages document how this
+architecture evolved; their descriptions of intermediate states are historical.
+
+### Concerts presentation
+
+Default Stage (`/`, with `/?view=stage` as an alias) and Classic (`/?view=classic`) share the same library and mutation
+flows. `frontend/src/App.tsx` retains the lightweight query-string router and lazy-loads
+`components/stage/StageConcerts.tsx`. Stage details use the concert ID alone; Classic details add `view=classic`
+and render the shared `ConcertDetail`/`ConcertDetailOverlay` with a cinematic presentation.
+
+Stage owns scoped CSS, ticket/poster effects, year selection, and
+Replay. Shared motion state comes from `useCinematicMotion`; native artwork transitions are
+feature-detected in `lib/stageTransition.ts`. No new API, rating implementation, or persisted
+concert model is introduced. Stage is the default. The shared centered header owns the bundled
+display-font declaration and navigation back to Stage.
+
+For the design contract, source map, fallbacks, and browser acceptance checks, read
+[Stage design guide](docs/STAGE_DESIGN.md). “Stage view” is distinct from the numbered migration
+phases below.
+
+## Legacy Architecture (before the rebuild)
+
 ```text
 Browser
   -> index.html (UI, validation, calculations, seed data)
@@ -15,7 +39,7 @@ The browser owns business rules and talks directly to Supabase. PIN access is in
 
 The Stage 0 authorized export found 46 cloud concerts versus 45 in the fresh browser snapshot. The cloud contains one additional J Cole concert and newer values for two upcoming concerts. Supabase is the migration authority; normalized artist and date will be used to reconcile legacy records because cloud and browser UUIDs do not match.
 
-## Target Architecture
+## Application Data Flow
 
 ```text
 React + TypeScript
@@ -31,7 +55,9 @@ Mac launchd -> Python backup agent -> SQLite + XLSX
 
 ## Stage 1 Foundation
 
-Vercel Services currently mounts the Vite frontend at `/` and the FastAPI service at `/api`. The only API route is the read-only `/api/v1/health` contract. React uses in-memory fixtures and has no Supabase client or write path.
+At this checkpoint, Vercel Services mounted the Vite frontend at `/` and the FastAPI service
+at `/api`. The only API route was the read-only `/api/v1/health` contract, and React used
+in-memory fixtures. Later checkpoints added the current cloud read/write paths.
 
 ## Stage 2 Authentication Boundary (removed)
 
@@ -51,9 +77,10 @@ legacy table and deployment for rollback.
 ## Stage 3 Calculation Boundary
 
 Stage 3 adds a pure Python domain layer under `backend/domain/`. Rating calculations use
-Decimal arithmetic, exact `3:1:1:1` relative weights, missing-score renormalization,
-half-up rounding, a 10-point cap, documented overrides, and explicit rule versions. Analytics
-consume final personal ratings and never recalculate review formulas.
+Decimal arithmetic, versioned 60/10/10/10/10 weights, missing-score renormalization,
+half-up rounding, a 10-point cap, documented overrides, and explicit rule versions. Reviews can
+set an optional manual final rating with a required reason, which takes precedence over the
+weighted result. Analytics consume final personal ratings and never recalculate review formulas.
 
 Authenticated FastAPI endpoints expose the current rule, personal and combined ratings,
 spending, yearly trends, projection error and bias, grouped summaries, repeat artists, and

@@ -215,9 +215,12 @@ def test_rest_client_builds_a_neon_client_when_configured(tmp_path: Path) -> Non
     assert type(rest).__name__ == "NeonRestClient"
 
 
-def test_sqlite_backup_matches_snapshot_counts_and_checksums(tmp_path: Path) -> None:
+@pytest.mark.parametrize("price", [60.0, 60])
+def test_sqlite_backup_matches_snapshot_counts_and_checksums(tmp_path: Path, price: float) -> None:
+    library = library_fixture()
+    library["concerts"][0]["price"] = price
     dataset = build_dataset(
-        library_fixture(),
+        library,
         fetched_at=datetime(2026, 7, 3, 6, 0, tzinfo=timezone.utc),
         source_url="https://project.supabase.co",
         owner_email=OWNER_EMAIL,
@@ -295,3 +298,83 @@ def test_launchd_config_preserves_virtual_environment_entry_path(tmp_path: Path)
 
     assert configured_executable(venv_python).endswith("/.venv/bin/python")
     assert venv_python.resolve() == Path("/usr/bin/python3")
+
+
+def test_google_sync_keeps_existing_tabs_and_writes_literals() -> None:
+    from sync.destinations import MANAGED_KEY, sheet_requests
+
+    library = library_fixture()
+    library["concerts"][0]["notes"] = "=literal note"
+    dataset = build_dataset(
+        library, fetched_at=datetime.now(timezone.utc), source_url="neon", owner_email=OWNER_EMAIL
+    )
+    metadata = {
+        "sheets": [
+            {"properties": {"title": "Encore Concerts", "sheetId": 0}},
+            {
+                "properties": {
+                    "title": "Concerts managed copy",
+                    "sheetId": 10,
+                    "gridProperties": {"rowCount": 15, "columnCount": 22},
+                },
+                "developerMetadata": [{"metadataKey": MANAGED_KEY, "metadataValue": "Concerts"}],
+            },
+        ]
+    }
+    requests = sheet_requests(metadata, dataset)
+    updates = [item["updateCells"] for item in requests if "updateCells" in item]
+    assert {item["range"]["sheetId"] for item in updates}.isdisjoint({0})
+    concert_update = next(item for item in updates if item["range"]["sheetId"] == 10)
+    assert concert_update["range"]["endRowIndex"] == 15
+    assert concert_update["range"]["endColumnIndex"] == 22
+    assert {"userEnteredValue": {"stringValue": "=literal note"}} in (
+        concert_update["rows"][1]["values"]
+    )
+    assert len(updates) == 10
+
+
+@pytest.mark.parametrize("corrupt_snapshot", [False, True])
+def test_supabase_is_written_from_same_dataset_and_verified(
+    monkeypatch, tmp_path: Path, corrupt_snapshot: bool
+) -> None:
+    from sync import destinations
+
+    library = library_fixture()
+    dataset = build_dataset(
+        library, fetched_at=datetime.now(timezone.utc), source_url="neon", owner_email=OWNER_EMAIL
+    )
+    calls = []
+
+    class FakeRest:
+        def __init__(self, *_args):
+            self.saved = None
+
+        def request(self, method, table, **kwargs):
+            calls.append((method, table))
+            if method == "POST":
+                self.saved = kwargs["json"]
+
+        def select(self, table, *, params):
+            calls.append(("GET", table))
+            if params["select"] == "library,checksums":
+                assert self.saved["library"] == library
+                assert self.saved["captured_at"] == dataset.metadata["fetched_at"]
+                stored = {**library, "concerts": []} if corrupt_snapshot else library
+                return [{"checksums": self.saved["checksums"], "library": stored}]
+            return [{"captured_at": dataset.metadata["fetched_at"]}]
+
+    monkeypatch.setattr(destinations, "SupabaseRestClient", FakeRest)
+    if corrupt_snapshot:
+        with pytest.raises(RuntimeError, match="could not verify the uploaded snapshot"):
+            destinations.mirror_to_supabase(config(tmp_path), library, dataset)
+        assert calls == [
+            ("POST", destinations.SNAPSHOT_TABLE),
+            ("GET", destinations.SNAPSHOT_TABLE),
+        ]
+        return
+    destinations.mirror_to_supabase(config(tmp_path), library, dataset)
+    assert calls == [
+        ("POST", destinations.SNAPSHOT_TABLE),
+        ("GET", destinations.SNAPSHOT_TABLE),
+        ("GET", destinations.SNAPSHOT_TABLE),
+    ]

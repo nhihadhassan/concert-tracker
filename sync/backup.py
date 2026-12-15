@@ -11,6 +11,7 @@ from pathlib import Path
 
 from sync.cloud import fetch_library
 from sync.config import atomic_write_text, backup_home, load_config, state_path
+from sync.destinations import mirror_to_google, mirror_to_supabase
 from sync.storage import build_dataset, write_backup_artifacts
 
 LOGGER = logging.getLogger("concert_tracker_backup")
@@ -66,30 +67,41 @@ def run_backup(*, scheduled: bool, render_dir: Path | None = None) -> int:
     config = load_config()
     configure_logging(config.log_dir / "backup.log")
     now = datetime.now(timezone.utc)
-    if scheduled and not backup_is_due(read_state(), now):
-        LOGGER.info("Backup is current; scheduled catch-up skipped")
-        return 0
-
     with exclusive_backup_lock():
+        state = read_state()
+        mirrors = {}
+        if config.mirror_supabase:
+            mirrors["supabase"] = config.supabase_url
+        if config.google_spreadsheet_id:
+            mirrors["google_sheets"] = config.google_spreadsheet_id
+        if (
+            scheduled
+            and state.get("source") == config.source_label
+            and state.get("mirrors", {}) == mirrors
+            and not backup_is_due(state, now)
+        ):
+            LOGGER.info("Backup is current; scheduled catch-up skipped")
+            return 0
         LOGGER.info("Starting %s backup", "scheduled" if scheduled else "manual")
         library = fetch_library(config)
         fetched_at = datetime.now(timezone.utc)
         dataset = build_dataset(
             library,
             fetched_at=fetched_at,
-            source_url=config.supabase_url,
+            source_url=config.source_label,
             owner_email=config.owner_email,
         )
         artifacts = write_backup_artifacts(dataset, config, render_dir=render_dir)
         state = {
-            "last_success_at": fetched_at.isoformat(),
+            "last_local_success_at": fetched_at.isoformat(),
+            "source": config.source_label,
+            "mirrors": mirrors,
             "sqlite_path": str(artifacts.sqlite_path),
             "workbook_path": str(artifacts.workbook_path),
             "archive_path": str(artifacts.archive_path),
             "counts": artifacts.counts,
             "checksums": artifacts.checksums,
         }
-        atomic_write_text(state_path(), json.dumps(state, indent=2, sort_keys=True) + "\n")
         LOGGER.info(
             "Backup complete: %s concerts, %s attendees, %s reviews, %s albums",
             artifacts.counts["concerts"],
@@ -97,7 +109,23 @@ def run_backup(*, scheduled: bool, render_dir: Path | None = None) -> int:
             artifacts.counts["reviews"],
             artifacts.counts["albums"],
         )
-    return 0
+        errors = []
+        for name in mirrors:
+            try:
+                if name == "supabase":
+                    mirror_to_supabase(config, library, dataset)
+                else:
+                    mirror_to_google(config, dataset)
+            except Exception as exc:
+                errors.append(name)
+                LOGGER.error("%s sync failed (%s)", name, type(exc).__name__)
+            else:
+                LOGGER.info("%s sync complete", name)
+        state["failed_mirrors"] = errors
+        if not errors:
+            state["last_success_at"] = fetched_at.isoformat()
+        atomic_write_text(state_path(), json.dumps(state, indent=2, sort_keys=True) + "\n")
+        return int(bool(errors))
 
 
 def main() -> None:
@@ -120,7 +148,7 @@ def main() -> None:
     except Exception:
         if not LOGGER.handlers:
             logging.basicConfig(level=logging.ERROR)
-        LOGGER.exception("Backup failed; previous recovery copies were left unchanged")
+        LOGGER.exception("Backup run failed")
         exit_code = 1
     raise SystemExit(exit_code)
 

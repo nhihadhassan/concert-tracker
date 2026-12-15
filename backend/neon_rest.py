@@ -23,6 +23,8 @@ where auth.uid() took priority when present).
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
@@ -166,12 +168,37 @@ class NeonRestClient:
             raise SupabaseRestError(503, "Neon database is not configured")
         self._database_url = database_url
         self._actor_id = str(actor_id)
+        self._snapshot_connection: psycopg.Connection | None = None
 
     def _connect(self) -> psycopg.Connection:
         try:
-            return psycopg.connect(self._database_url, row_factory=dict_row, autocommit=True)
+            return psycopg.connect(
+                self._database_url, row_factory=dict_row, autocommit=True, connect_timeout=10
+            )
         except psycopg.Error as exc:
             raise _translate_pg_error(exc) from exc
+
+    @contextmanager
+    def read_snapshot(self) -> Iterator[NeonRestClient]:
+        """Pin backup reads to one read-only, repeatable snapshot."""
+        with self._connect() as conn, conn.transaction():
+            conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+            conn.execute("SET LOCAL statement_timeout = '30s'")
+            reader = NeonRestClient(self._database_url, UUID(self._actor_id))
+            reader._snapshot_connection = conn
+            try:
+                yield reader
+            finally:
+                reader._snapshot_connection = None
+
+    @contextmanager
+    def _read_cursor(self) -> Iterator[psycopg.Cursor]:
+        if self._snapshot_connection is not None:
+            with self._snapshot_connection.cursor() as cur:
+                yield cur
+        else:
+            with self._connect() as conn, conn.cursor() as cur:
+                yield cur
 
     def _with_created_defaults(self, resource: str, row: dict[str, Any]) -> dict[str, Any]:
         if resource not in _AUDITED_TABLES:
@@ -204,7 +231,7 @@ class NeonRestClient:
             sql += " LIMIT %s"
             values = [*values, int(parts["limit"])]
         try:
-            with self._connect() as conn, conn.cursor() as cur:
+            with self._read_cursor() as cur:
                 cur.execute(sql, values)
                 return [_json_safe_row(row) for row in cur.fetchall()]
         except psycopg.Error as exc:

@@ -1,6 +1,7 @@
 import { Armchair, CalendarDays, Image, MapPin, Music2, Pencil, Plus, Star, Trash2, Users } from 'lucide-react'
 import { AnimatePresence, m, useReducedMotion } from 'motion/react'
 import { artworkSrcSet, resizeArtwork } from '../lib/artwork'
+import { formatConcertRating100 } from '../lib/concertRating'
 import { downloadConcertCalendar } from '../lib/exports'
 import type { Concert } from '../types'
 
@@ -41,7 +42,7 @@ export function ConcertCard({ concert, index, onArtwork, onDelete, onEdit, onOpe
       whileHover={reduceMotion ? undefined : { y: -2 }}
     >
       <button id={`concert-open-${concert.id}`} className={`concert-visual${concert.image ? '' : ' concert-visual-empty'}`} type="button" onClick={() => onOpen(concert)} aria-label={`View ${concert.artist} details`}>
-        <AnimatePresence mode="wait" initial={false}>{concert.image ? <m.img key={concert.image} className="concert-art" src={resizeArtwork(concert.image, 480)} srcSet={artworkSrcSet(concert.image, [320, 480, 640])} sizes="(max-width: 720px) calc(100vw - 32px), (max-width: 1240px) 50vw, 320px" alt={`${concert.artist} artwork`} loading={index === 0 ? 'eager' : 'lazy'} fetchPriority={index === 0 ? 'high' : 'auto'} decoding="async" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} /> : <m.span key="empty-art" className="concert-art concert-art-empty" aria-hidden="true" initial={{ opacity: 0 }} animate={{ opacity: 1 }}><Image size={34} /></m.span>}</AnimatePresence>
+        <AnimatePresence mode="wait" initial={false}>{concert.image ? <m.img key={concert.image} layoutId={reduceMotion ? undefined : `concert-art-${concert.id}`} className="concert-art" src={resizeArtwork(concert.image, 480)} srcSet={artworkSrcSet(concert.image, [320, 480, 640])} sizes="(max-width: 720px) calc(100vw - 32px), (max-width: 1240px) 50vw, 320px" alt={`${concert.artist} artwork`} loading={index === 0 ? 'eager' : 'lazy'} fetchPriority={index === 0 ? 'high' : 'auto'} decoding="async" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} /> : <m.span key="empty-art" className="concert-art concert-art-empty" aria-hidden="true" initial={{ opacity: 0 }} animate={{ opacity: 1 }}><Image size={34} /></m.span>}</AnimatePresence>
       </button>
       <div className="concert-card-body">
         <div className="concert-visual-top">
@@ -50,7 +51,7 @@ export function ConcertCard({ concert, index, onArtwork, onDelete, onEdit, onOpe
         </div>
         <div className="concert-card-head">
           <div className="concert-title"><h3>{concert.artist}</h3>{concert.tour ? <p title={concert.tour}>{concert.tour}</p> : null}<span className="concert-venue"><MapPin size={14} />{venueName(concert.venue)}</span></div>
-          <AnimatePresence mode="popLayout" initial={false}><m.div key={concert.personal_rating ?? 'unrated'} className={`rating-badge ${ratingTone(concert.personal_rating)}`} title="Your rating" initial={reduceMotion ? false : { opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.94 }} transition={{ type: 'spring', stiffness: 380, damping: 30, mass: 0.8 }}><Star size={16} fill="currentColor" aria-hidden="true" /><strong>{concert.personal_rating ?? 'N/A'}</strong><span>{concert.personal_rating === null ? 'unrated' : '/10'}</span>{concert.projected !== null ? <small>Proj {concert.projected}</small> : null}</m.div></AnimatePresence>
+          <AnimatePresence mode="popLayout" initial={false}><m.div key={concert.personal_rating ?? 'unrated'} className={`rating-badge ${ratingTone(concert.personal_rating)}`} title="Your rating" initial={reduceMotion ? false : { opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.94 }} transition={{ type: 'spring', stiffness: 380, damping: 30, mass: 0.8 }}><Star size={16} fill="currentColor" aria-hidden="true" /><strong>{concert.personal_rating === null ? 'N/A' : formatConcertRating100(concert.personal_rating)}</strong><span>{concert.personal_rating === null ? 'unrated' : '/100'}</span>{concert.projected !== null ? <small>Proj {formatConcertRating100(concert.projected)}</small> : null}</m.div></AnimatePresence>
         </div>
         <div className="concert-meta"><span><CalendarDays size={16} />{formatDate(concert.date)}</span>{concert.price !== null ? <strong className="concert-price">{formatMoney(concert.price)}</strong> : null}</div>
         <div className="chips">

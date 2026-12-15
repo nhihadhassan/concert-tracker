@@ -1,20 +1,24 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
-import { ArrowLeft, CheckCircle2, RefreshCw, Sparkles } from 'lucide-react'
+import { ArrowLeft, ArrowUp, CheckCircle2, Sparkles } from 'lucide-react'
 import { AnimatePresence, m } from 'motion/react'
 import { EncoreLoading, SessionError } from './session/SessionScreens'
 import { useSession } from './session/useSession'
 import type { SessionMember } from './session/useSession'
 import { AppHeader } from './components/AppHeader'
 import { ConcertCard } from './components/ConcertCard'
+import { ConcertDetailOverlay } from './components/ConcertDetailOverlay'
 import { FiltersBar } from './components/FiltersBar'
 import { RankedSummary } from './components/RankedSummary'
 import { StatsStrip } from './components/StatsStrip'
+import { ConcertStage } from './components/cinematic/ConcertStage'
 import { MemoryLane } from './components/MemoryLane'
 import { useConcertLibrary } from './hooks/useConcertLibrary'
 import { useAlbumLibrary } from './hooks/useAlbumLibrary'
 import { downloadCsv, saveAlbumReview } from './lib/api'
 import { downloadJsonBackup, downloadUpcomingCalendar } from './lib/exports'
 import { buildMemoryLane, buildMilestones } from './lib/archiveInsights'
+import { useCinematicMotion } from './hooks/useCinematicMotion'
+import { stageTransition } from './lib/stageTransition'
 import { buildPageMetadata, usePageMetadata } from './lib/metadata'
 import type {
   Album,
@@ -28,6 +32,11 @@ import type {
   Review,
 } from './types'
 import './App.css'
+import './components/cinematic/cinematic.css'
+import './components/AppHeader.css'
+import './components/stage/stage-surfaces.css'
+
+const StageConcerts = lazy(() => import('./components/stage/StageConcerts').then((module) => ({ default: module.StageConcerts })))
 
 const AlbumJournal = lazy(() => import('./components/AlbumJournal').then((module) => ({
   default: module.AlbumJournal,
@@ -59,6 +68,8 @@ const BackupRestoreDialog = lazy(() => import('./components/BackupRestoreDialog'
 const StatsDashboard = lazy(() => import('./components/StatsDashboard').then((module) => ({
   default: module.StatsDashboard,
 })))
+const WrappedScrapbook = lazy(() => import('./components/scrapbook/WrappedScrapbook').then((module) => ({ default: module.WrappedScrapbook })))
+
 const LiveWrapped = lazy(() => import('./components/LiveWrapped').then((module) => ({
   default: module.LiveWrapped,
 })))
@@ -89,11 +100,13 @@ const sortConcerts = (rows: Concert[], sort: string) => [...rows].sort((left, ri
 
 type DashboardRoute =
   | { kind: 'concerts' }
+  | { kind: 'stage' }
   | { kind: 'albums' }
   | { kind: 'album-detail'; albumId: string; editing: boolean }
   | { kind: 'stats'; scope: 'personal' | 'shared' }
   | { kind: 'wrapped' }
-  | { kind: 'detail'; concertId: string }
+  | { kind: 'scrapbook' }
+  | { kind: 'detail'; concertId: string; stage?: boolean }
   | { kind: 'not-found' }
 
 const readDashboardRoute = (): DashboardRoute => {
@@ -102,13 +115,15 @@ const readDashboardRoute = (): DashboardRoute => {
   const albumId = params.get('album')
   if (albumId) return { kind: 'album-detail', albumId, editing: params.get('mode') === 'edit' }
   const concertId = params.get('concert')
-  if (concertId) return { kind: 'detail', concertId }
+  if (concertId) return { kind: 'detail', concertId, stage: params.get('view') !== 'classic' }
+  if (params.get('view') === 'stage') return { kind: 'stage' }
   if (params.get('view') === 'stats') {
     return { kind: 'stats', scope: params.get('scope') === 'shared' ? 'shared' : 'personal' }
   }
+  if (params.get('view') === 'scrapbook') return { kind: 'scrapbook' }
   if (params.get('view') === 'wrapped') return { kind: 'wrapped' }
   if (params.get('view') === 'albums') return { kind: 'albums' }
-  return { kind: 'concerts' }
+  return { kind: params.get('view') === 'classic' ? 'concerts' : 'stage' }
 }
 
 const routeUrl = (route: DashboardRoute) => {
@@ -118,12 +133,16 @@ const routeUrl = (route: DashboardRoute) => {
     params.set('album', route.albumId)
     if (route.editing) params.set('mode', 'edit')
   }
-  if (route.kind === 'detail') params.set('concert', route.concertId)
+  if (route.kind === 'detail') {
+    params.set('concert', route.concertId)
+    if (!route.stage) params.set('view', 'classic')
+  }
+  if (route.kind === 'concerts') params.set('view', 'classic')
   if (route.kind === 'stats') {
     params.set('view', 'stats')
     if (route.scope === 'shared') params.set('scope', 'shared')
   }
-  if (route.kind === 'wrapped') params.set('view', 'wrapped')
+  if (route.kind === 'wrapped' || route.kind === 'scrapbook') params.set('view', route.kind)
   const query = params.toString()
   return `/${query ? `?${query}` : ''}`
 }
@@ -153,6 +172,7 @@ const optimisticReview = (submission: ConcertFormSubmission, member: SessionMemb
     stage_score: submission.review.stage_score,
     setlist_score: submission.review.setlist_score,
     seat_score: submission.review.seat_score,
+    performance_score: submission.review.performance_score,
     override_rating: submission.review.override_rating,
     override_reason: submission.review.override_reason,
     notes: submission.review.notes,
@@ -170,9 +190,18 @@ interface DashboardProps {
 export function Dashboard({ member }: DashboardProps) {
   const cloud = useConcertLibrary()
   const [route, setRoute] = useState<DashboardRoute>(readDashboardRoute)
+  const stageView = route.kind === 'stage' || (route.kind === 'detail' && Boolean(route.stage))
+  const { disabled: stageMotionDisabled } = useCinematicMotion()
+  const [showBackToTop, setShowBackToTop] = useState(false)
+  useEffect(() => {
+    const updateVisibility = () => setShowBackToTop(window.scrollY > 480)
+    updateVisibility()
+    window.addEventListener('scroll', updateVisibility, { passive: true })
+    return () => window.removeEventListener('scroll', updateVisibility)
+  }, [])
   const activeView = route.kind === 'stats'
     ? 'stats'
-    : route.kind === 'wrapped'
+    : route.kind === 'wrapped' || route.kind === 'scrapbook'
       ? 'wrapped'
       : route.kind === 'albums' || route.kind === 'album-detail'
         ? 'albums'
@@ -198,26 +227,39 @@ export function Dashboard({ member }: DashboardProps) {
   const [notice, setNotice] = useState<{ message: string; celebratory: boolean } | null>(null)
   const noticeTimer = useRef<number | null>(null)
   const returnFocusConcertId = useRef<string | null>(null)
+  const concertOpener = useRef<HTMLElement | null>(null)
   const returnFocusAlbumId = useRef<string | null>(null)
+  const previousRoute = useRef(route)
+  const stageSourceArt = useRef<HTMLImageElement | null>(null)
 
   useEffect(() => () => {
     if (noticeTimer.current !== null) window.clearTimeout(noticeTimer.current)
   }, [])
 
   useEffect(() => {
-    const onPopState = () => setRoute(readDashboardRoute())
+    const onPopState = () => {
+      const next = readDashboardRoute()
+      const previous = previousRoute.current
+      // Native section anchors must not reset the page scroll or heading focus.
+      if (routeUrl(next) === routeUrl(previous)) return
+      const closingStage = previous.kind === 'detail' && previous.stage && next.kind === 'stage'
+      const openingStage = next.kind === 'detail' && next.stage
+      if (closingStage || openingStage) stageTransition(() => setRoute(next), stageMotionDisabled, openingStage ? stageSourceArt.current : null, closingStage ? stageSourceArt.current : null)
+      else setRoute(next)
+    }
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
-  }, [])
+  }, [stageMotionDisabled])
 
   useEffect(() => {
+    const previous = previousRoute.current
+    previousRoute.current = route
+    const concertOverlayTransition = route.kind === 'detail'
+      || (previous.kind === 'detail' && (route.kind === 'concerts' || route.kind === 'stage'))
+    if (concertOverlayTransition) return
+
     window.scrollTo({ top: 0, behavior: 'auto' })
     const frame = window.requestAnimationFrame(() => {
-      if (route.kind === 'concerts' && returnFocusConcertId.current) {
-        document.getElementById(`concert-open-${returnFocusConcertId.current}`)?.focus()
-        returnFocusConcertId.current = null
-        return
-      }
       if (route.kind === 'albums' && returnFocusAlbumId.current) {
         document.getElementById(`album-open-${returnFocusAlbumId.current}`)?.focus()
         returnFocusAlbumId.current = null
@@ -228,11 +270,38 @@ export function Dashboard({ member }: DashboardProps) {
     return () => window.cancelAnimationFrame(frame)
   }, [route])
 
-  const navigate = useCallback((nextRoute: DashboardRoute, replace = false) => {
+  const navigate = useCallback((
+    nextRoute: DashboardRoute,
+    replace = false,
+    historyState: Record<string, unknown> = { concertTracker: true },
+  ) => {
     const method = replace ? 'replaceState' : 'pushState'
-    window.history[method]({ concertTracker: true }, '', routeUrl(nextRoute))
+    window.history[method](historyState, '', routeUrl(nextRoute))
     setRoute(nextRoute)
   }, [])
+  const closeConcertOverlay = useCallback(() => {
+    if (window.history.state?.concertOverlay === true) {
+      window.history.back()
+      return
+    }
+    if (stageView) stageTransition(() => navigate({ kind: 'stage' }, true), stageMotionDisabled, null, stageSourceArt.current)
+    else navigate({ kind: 'concerts' }, true)
+  }, [navigate, stageView, stageMotionDisabled])
+  const restoreConcertFocus = useCallback(() => {
+    const concertId = returnFocusConcertId.current
+    window.requestAnimationFrame(() => {
+      if (previousRoute.current.kind !== 'concerts' && previousRoute.current.kind !== 'stage') return
+      const opener = concertOpener.current?.isConnected ? concertOpener.current : concertId ? document.getElementById(`concert-open-${concertId}`) : null
+      concertOpener.current = null
+      if (opener) opener.focus({ preventScroll: true })
+      else document.querySelector<HTMLElement>('[data-view-heading]')?.focus({ preventScroll: true })
+      if (returnFocusConcertId.current === concertId) returnFocusConcertId.current = null
+    })
+  }, [])
+
+  useEffect(() => {
+    if (route.kind === 'stage' && (returnFocusConcertId.current || document.activeElement === document.body)) restoreConcertFocus()
+  }, [route, restoreConcertFocus])
 
   const navigateFromLink = useCallback((event: MouseEvent<HTMLAnchorElement>, nextRoute: DashboardRoute, replace = false) => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.currentTarget.target) return
@@ -252,7 +321,7 @@ export function Dashboard({ member }: DashboardProps) {
     view: route.kind,
   }), [albumCloud.error, albumCloud.loading, route.kind, selectedAlbum, selectedConcert, library])
   usePageMetadata(pageMetadata)
-  const loadingHeading = activeView === 'albums' ? 'Album Journal' : activeView === 'stats' ? 'Concert Stats' : activeView === 'wrapped' ? 'Live Recap' : 'Concert Archive'
+  const loadingHeading = route.kind === 'scrapbook' ? 'Wrapped Scrapbook' : activeView === 'albums' ? 'Album Journal' : activeView === 'stats' ? 'Concert Stats' : activeView === 'wrapped' ? 'Live Recap' : 'Concert Archive'
   const personalConcerts = useMemo(() => library?.concerts.filter((concert) =>
     concert.attendees.some((attendee) => attendee.user_id === member.user_id && attendee.attendance_status !== 'Did Not Attend')
     || concert.reviews.some((review) => review.reviewer_user_id === member.user_id),
@@ -278,6 +347,20 @@ export function Dashboard({ member }: DashboardProps) {
     setNotice({ message, celebratory })
     noticeTimer.current = window.setTimeout(() => setNotice(null), 2600)
   }
+
+  const rejectedReviewConcertId = cloud.rejectedMutation?.path.match(/^\/v1\/concerts\/([^/]+)\/review$/)?.[1]
+  const openRejectedReview = () => {
+    const concert = rejectedReviewConcertId
+      ? library?.concerts.find((row) => row.id === rejectedReviewConcertId)
+      : null
+    if (!concert) return
+    setEditing(concert)
+    setFormError('')
+    setDialogOpen(true)
+  }
+  const syncRecoveryAction = rejectedReviewConcertId
+    ? <button type="button" onClick={openRejectedReview}>Fix review</button>
+    : <button type="button" onClick={() => void cloud.flushOutbox()}>Retry sync</button>
 
   const openNew = () => {
     setEditing(null)
@@ -385,7 +468,6 @@ export function Dashboard({ member }: DashboardProps) {
       )
       setArtworkDialogOpen(false)
       setArtworkEditing(null)
-      navigate({ kind: 'concerts' }, true)
       flashNotice(`${concert.artist} image queued for cloud sync`)
     } catch (error) {
       setArtworkError(error instanceof Error ? error.message : 'Artwork could not be saved.')
@@ -452,12 +534,12 @@ export function Dashboard({ member }: DashboardProps) {
   if (!library) {
     return <div className={darkMode ? 'app theme-dark' : 'app theme-light'}>
       <a className="skip-link" href="#encore-main">Skip to content</a>
-      <AppHeader activeView={activeView} darkMode={darkMode} loading memberName={member.display_name} pendingCount={cloud.pendingCount} syncState={cloud.syncState} onHome={(event) => navigateFromLink(event, { kind: 'concerts' })} onViewNavigate={(event, view) => navigateFromLink(event, view === 'stats' ? { kind: 'stats', scope: 'personal' } : view === 'wrapped' ? { kind: 'wrapped' } : view === 'albums' ? { kind: 'albums' } : { kind: 'concerts' })} />
+      <AppHeader activeView={activeView} darkMode={darkMode} loading memberName={member.display_name} pendingCount={cloud.pendingCount} syncState={cloud.syncState} onHome={(event) => navigateFromLink(event, { kind: 'stage' })} onViewNavigate={(event, view) => navigateFromLink(event, view === 'stats' ? { kind: 'stats', scope: 'personal' } : view === 'wrapped' ? { kind: 'wrapped' } : view === 'albums' ? { kind: 'albums' } : { kind: 'stage' })} />
       <div id="encore-main">
         <main className="page-shell page-shell-feed encore-loading-shell" aria-label="Loading concert library" aria-busy="true">
           <h1 className="sr-only">{loadingHeading}</h1>
           <div className="dashboard-column">
-            {cloud.error ? <div className="sync-error-banner" role="alert">{cloud.error}<button type="button" onClick={() => void cloud.refetch()}><RefreshCw size={17} aria-hidden="true" />Retry</button></div> : null}
+            {cloud.error ? <div className="sync-error-banner" role="alert">{cloud.error}{syncRecoveryAction}</div> : null}
             <section className="loading-stats-row" aria-hidden="true"><span className="skeleton" /><span className="skeleton" /><span className="skeleton" /></section>
             <div className="skeleton loading-filter" aria-hidden="true" />
             <section className="loading-card-grid" aria-hidden="true"><span className="skeleton" /><span className="skeleton" /><span className="skeleton" /></section>
@@ -472,19 +554,39 @@ export function Dashboard({ member }: DashboardProps) {
   const personalScopedRankings = library.personal_analytics.rankings[member.user_id] ?? []
   const openConcert = (concert: Concert) => {
     returnFocusConcertId.current = concert.id
-    navigate({ kind: 'detail', concertId: concert.id })
+    concertOpener.current = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null
+    const show = () => navigate({ kind: 'detail', concertId: concert.id, stage: stageView }, false, { concertTracker: true, concertOverlay: true })
+    if (stageView) {
+      const opener = concertOpener.current
+      const featuredArt = document.querySelector<HTMLImageElement>('[data-stage-featured-art]')
+      stageSourceArt.current = opener?.querySelector<HTMLImageElement>('img') ?? (featuredArt?.dataset.concertId === concert.id ? featuredArt : document.getElementById(`stage-open-${concert.id}`)?.querySelector<HTMLImageElement>('img') ?? null)
+      const requestedFrom = route
+      void import('./components/ConcertDetail').then(() => {
+        if (previousRoute.current === requestedFrom) stageTransition(show, stageMotionDisabled, stageSourceArt.current)
+      }).catch(() => { if (previousRoute.current === requestedFrom) show() })
+    } else show()
   }
   const openAlbum = (album: Album) => {
     returnFocusAlbumId.current = album.id
     navigate({ kind: 'album-detail', albumId: album.id, editing: false })
   }
+  const concertOverlay = route.kind === 'detail' ? <ConcertDetailOverlay key={route.concertId} onClose={closeConcertOverlay} cinematic={stageView}>
+    {selectedConcert ? <Suspense fallback={<FeatureViewLoading />}><ConcertDetail cinematic={stageView} concert={selectedConcert} member={member} milestones={milestones.get(selectedConcert.id) ?? []} onArtwork={openArtwork} onClose={closeConcertOverlay} onEdit={(row) => { setEditing(row); setFormError(''); setDialogOpen(true) }} onDelete={(row) => { void deleteConcert(row).then((deleted) => { if (deleted) navigate({ kind: stageView ? 'stage' : 'concerts' }, true) }) }} /></Suspense> : <section className="detail-not-found"><ArrowLeft size={22} aria-hidden="true" /><h1 id="detail-title" tabIndex={-1}>Concert not found</h1><p>This concert may have been deleted or is not available in your library.</p><button className="button button-primary" type="button" onClick={closeConcertOverlay}>Back to concerts</button></section>}
+  </ConcertDetailOverlay> : null
   return (
-    <div className={darkMode ? 'app theme-dark' : 'app theme-light'}>
+    <div className={darkMode ? 'app stage-site theme-dark' : 'app stage-site theme-light'}>
       <a className="skip-link" href="#encore-main">Skip to content</a>
-      <AppHeader activeView={activeView} addLabel={activeView === 'albums' ? 'Find album' : 'Add concert'} darkMode={darkMode} memberName={member.display_name} pendingCount={cloud.pendingCount} syncState={cloud.syncState} onAdd={activeView === 'albums' ? () => setAlbumDialogOpen(true) : openNew} onExportCalendar={exportCalendar} onExportCsv={() => void exportCsv()} onExportJson={exportJson} onHome={(event) => navigateFromLink(event, { kind: 'concerts' })} onRestoreBackup={() => setRestoreOpen(true)} onThemeToggle={toggleTheme} onViewNavigate={(event, view) => navigateFromLink(event, view === 'stats' ? { kind: 'stats', scope: 'personal' } : view === 'wrapped' ? { kind: 'wrapped' } : view === 'albums' ? { kind: 'albums' } : { kind: 'concerts' })} />
+      <AppHeader activeView={activeView} addLabel={activeView === 'albums' ? 'Find album' : 'Add concert'} darkMode={darkMode} memberName={member.display_name} pendingCount={cloud.pendingCount} syncState={cloud.syncState} onAdd={activeView === 'albums' ? () => setAlbumDialogOpen(true) : openNew} onExportCalendar={exportCalendar} onExportCsv={() => void exportCsv()} onExportJson={exportJson} onHome={(event) => navigateFromLink(event, { kind: 'stage' })} onRestoreBackup={() => setRestoreOpen(true)} onThemeToggle={toggleTheme} onViewNavigate={(event, view) => navigateFromLink(event, view === 'stats' ? { kind: 'stats', scope: 'personal' } : view === 'wrapped' ? { kind: 'wrapped' } : view === 'albums' ? { kind: 'albums' } : { kind: 'stage' })} />
       <div id="encore-main" tabIndex={-1}>
-      {route.kind === 'concerts' ? <main className="page-shell page-shell-feed">
+      {stageView ? <Suspense fallback={<FeatureViewLoading />}><StageConcerts concerts={filteredConcerts} allConcerts={library.concerts} personalConcerts={personalConcerts} onOpen={openConcert} onAdd={openNew} onClearSearch={() => setSearch('')} search={search} onClassic={(event) => navigateFromLink(event, { kind: 'concerts' })}>
+        {(yearFilter, yearActive) => <>
+          {cloud.error ? <div className="sync-error-banner" role="status">{cloud.error}{syncRecoveryAction}</div> : null}
+          <FiltersBar genres={genres} genre={genre} search={search} sort={sort} status={status} onGenreChange={setGenre} onSearchChange={setSearch} onSortChange={setSort} onStatusChange={setStatus} footer={yearFilter} additionalActiveCount={yearActive ? 1 : 0} quickSorts={[{ value: 'date-desc', label: 'Most recent' }, { value: 'rating-desc', label: 'Highest score' }]} />
+        </>}
+      </StageConcerts></Suspense> : route.kind === 'concerts' || route.kind === 'detail' ? <main className="page-shell page-shell-feed stage-surface stage-classic">
         <h1 className="sr-only" data-view-heading tabIndex={-1}>Concert Archive</h1>
+        <a className="stage-view-link" href="/" onClick={(event) => navigateFromLink(event, { kind: 'stage' })}>Stage view <span aria-hidden="true">↗</span></a>
+        <ConcertStage concerts={personalConcerts} onOpen={openConcert} />
         <div className="dashboard-column">
           <StatsStrip concerts={library.concerts} />
           <MemoryLane memory={memory} onOpen={(concert) => openConcert(concert)} onRandom={() => {
@@ -492,19 +594,22 @@ export function Dashboard({ member }: DashboardProps) {
             const concert = attended[Math.floor(Math.random() * attended.length)]
             if (concert) openConcert(concert)
           }} />
-          {cloud.error ? <div className="sync-error-banner" role="status">{cloud.error}<button type="button" onClick={() => void cloud.flushOutbox()}>Retry sync</button></div> : null}
+          {cloud.error ? <div className="sync-error-banner" role="status">{cloud.error}{syncRecoveryAction}</div> : null}
           <FiltersBar genres={genres} genre={genre} search={search} sort={sort} status={status} onGenreChange={setGenre} onSearchChange={setSearch} onSortChange={setSort} onStatusChange={setStatus} />
           <p className="list-meta">Showing {filteredConcerts.length} of {library.concerts.length} cloud concerts</p>
           {filteredConcerts.length ? <><h2 className="sr-only" id="concert-archive-title">Concert archive</h2><section className="concert-grid" aria-labelledby="concert-archive-title">{filteredConcerts.map((concert, index) => <ConcertCard key={concert.id} concert={concert} index={index} onArtwork={openArtwork} onDelete={(row) => void deleteConcert(row)} onEdit={(row) => { setEditing(row); setFormError(''); setDialogOpen(true) }} onOpen={openConcert} />)}</section></> : <section className="empty-state"><h2>{library.concerts.length ? 'No concerts match' : 'Add the first staging concert'}</h2><p>{library.concerts.length ? 'Clear a filter or try another artist or venue.' : 'The shared normalized library is empty and ready for testing.'}</p>{!library.concerts.length ? <button className="button button-primary" type="button" onClick={openNew}>Add concert</button> : null}</section>}
         </div>
         <div className="ranking-column"><RankedSummary personal={personalScopedRankings} /></div>
-      </main> : route.kind === 'albums' ? <Suspense fallback={<AlbumViewLoading />}><AlbumLibrary albums={albumCloud.albums} currentUserId={member.user_id} error={albumCloud.error} loading={albumCloud.loading} onAdd={() => setAlbumDialogOpen(true)} onOpen={openAlbum} /></Suspense> : route.kind === 'album-detail' ? selectedAlbum ? <Suspense fallback={<AlbumViewLoading />}>{route.editing ? <AlbumReviewStudio album={selectedAlbum} currentUserId={member.user_id} error={albumError} saving={albumSaving} onCancel={() => navigate({ kind: 'album-detail', albumId: selectedAlbum.id, editing: false }, true)} onSave={(review) => saveReview(selectedAlbum, review)} /> : <AlbumJournal album={selectedAlbum} currentUserId={member.user_id} members={library.members} onBack={(event) => navigateFromLink(event, { kind: 'albums' }, true)} onEdit={() => navigate({ kind: 'album-detail', albumId: selectedAlbum.id, editing: true })} />}</Suspense> : <main className="feature-shell"><section className="detail-not-found"><ArrowLeft size={22} aria-hidden="true" /><h1 data-view-heading tabIndex={-1}>Album not found</h1><p>This album may have been removed or is not available in the shared journal.</p><a className="button button-primary" href="/?view=albums" onClick={(event) => navigateFromLink(event, { kind: 'albums' }, true)}>Back to albums</a></section></main> : route.kind === 'stats' ? <main className="feature-shell"><Suspense fallback={<FeatureViewLoading />}><StatsDashboard analytics={route.scope === 'personal' ? library.personal_analytics : library.analytics} concerts={route.scope === 'personal' ? personalConcerts : library.concerts} memberName={member.display_name} rankings={route.scope === 'personal' ? personalScopedRankings : combinedRankings} scope={route.scope} onEditConcert={(row) => { setEditing(row); setFormError(''); setDialogOpen(true) }} onScopeChange={(scope) => navigate({ kind: 'stats', scope }, true)} /></Suspense></main> : route.kind === 'wrapped' ? <main className="feature-shell"><Suspense fallback={<FeatureViewLoading />}><LiveWrapped concerts={personalConcerts} analytics={library.personal_analytics} memberName={member.display_name} /></Suspense></main> : route.kind === 'not-found' ? <main className="feature-shell"><section className="detail-not-found"><span className="not-found-code">404</span><h1 data-view-heading tabIndex={-1}>This page missed the encore</h1><p>The link may be old, but your concert archive is still here.</p><a className="button button-primary" href="/" onClick={(event) => navigateFromLink(event, { kind: 'concerts' }, true)}>Back to concerts</a></section></main> : <main className="feature-shell">{selectedConcert ? <Suspense fallback={<FeatureViewLoading />}><ConcertDetail concert={selectedConcert} member={member} milestones={milestones.get(selectedConcert.id) ?? []} onArtwork={openArtwork} onBack={(event) => navigateFromLink(event, { kind: 'concerts' }, true)} onEdit={(row) => { setEditing(row); setFormError(''); setDialogOpen(true) }} onDelete={(row) => { void deleteConcert(row).then((deleted) => { if (deleted) navigate({ kind: 'concerts' }, true) }) }} /></Suspense> : <section className="detail-not-found"><ArrowLeft size={22} aria-hidden="true" /><h1 data-view-heading tabIndex={-1}>Concert not found</h1><p>This concert may have been deleted or is not available in your library.</p><a className="button button-primary" href="/" onClick={(event) => navigateFromLink(event, { kind: 'concerts' }, true)}>Back to concerts</a></section>}</main>}
+      </main> : route.kind === 'albums' ? <Suspense fallback={<AlbumViewLoading />}><AlbumLibrary albums={albumCloud.albums} currentUserId={member.user_id} error={albumCloud.error} loading={albumCloud.loading} onAdd={() => setAlbumDialogOpen(true)} onOpen={openAlbum} /></Suspense> : route.kind === 'album-detail' ? selectedAlbum ? <Suspense fallback={<AlbumViewLoading />}>{route.editing ? <AlbumReviewStudio album={selectedAlbum} currentUserId={member.user_id} error={albumError} saving={albumSaving} onCancel={() => navigate({ kind: 'album-detail', albumId: selectedAlbum.id, editing: false }, true)} onSave={(review) => saveReview(selectedAlbum, review)} /> : <AlbumJournal album={selectedAlbum} currentUserId={member.user_id} members={library.members} onBack={(event) => navigateFromLink(event, { kind: 'albums' }, true)} onEdit={() => navigate({ kind: 'album-detail', albumId: selectedAlbum.id, editing: true })} />}</Suspense> : <main className="feature-shell"><section className="detail-not-found"><ArrowLeft size={22} aria-hidden="true" /><h1 data-view-heading tabIndex={-1}>Album not found</h1><p>This album may have been removed or is not available in the shared journal.</p><a className="button button-primary" href="/?view=albums" onClick={(event) => navigateFromLink(event, { kind: 'albums' }, true)}>Back to albums</a></section></main> : route.kind === 'stats' ? <main className="feature-shell companion-shell"><Suspense fallback={<FeatureViewLoading />}><StatsDashboard analytics={route.scope === 'personal' ? library.personal_analytics : library.analytics} concerts={route.scope === 'personal' ? personalConcerts : library.concerts} memberName={member.display_name} rankings={route.scope === 'personal' ? personalScopedRankings : combinedRankings} scope={route.scope} onEditConcert={(row) => { setEditing(row); setFormError(''); setDialogOpen(true) }} onScopeChange={(scope) => navigate({ kind: 'stats', scope }, true)} /></Suspense></main> : route.kind === 'wrapped' ? <main className="feature-shell companion-shell"><Suspense fallback={<FeatureViewLoading />}><LiveWrapped concerts={personalConcerts} analytics={library.personal_analytics} memberName={member.display_name} onOpenScrapbook={(event) => navigateFromLink(event, { kind: 'scrapbook' })} /></Suspense></main>
+      : route.kind === 'scrapbook' ? <Suspense fallback={<FeatureViewLoading />}><WrappedScrapbook concerts={personalConcerts} memberId={member.user_id} memberName={member.display_name} onBack={(event) => navigateFromLink(event, { kind: 'wrapped' })} /></Suspense> : route.kind === 'not-found' ? <main className="feature-shell"><section className="detail-not-found"><span className="not-found-code">404</span><h1 data-view-heading tabIndex={-1}>This page missed the encore</h1><p>The link may be old, but your concert archive is still here.</p><a className="button button-primary" href="/" onClick={(event) => navigateFromLink(event, { kind: 'stage' }, true)}>Back to concerts</a></section></main> : null}
+      {stageView ? concertOverlay : <AnimatePresence onExitComplete={restoreConcertFocus}>{concertOverlay}</AnimatePresence>}
       </div>
       {dialogOpen ? <Suspense fallback={null}><AddConcertDialog concert={editing} concerts={library.concerts} currentUserId={member.user_id} error={formError} members={library.members} open saving={saving} onClose={() => { setDialogOpen(false); setEditing(null) }} onSave={saveConcert} /></Suspense> : null}
       {albumDialogOpen ? <Suspense fallback={null}><AlbumImportDialog open onClose={() => setAlbumDialogOpen(false)} onImported={(albumId, message) => void importedAlbum(albumId, message)} /></Suspense> : null}
       {artworkDialogOpen ? <Suspense fallback={null}><ArtworkDialog concert={artworkEditing} error={artworkError} open saving={artworkSaving} onClose={() => { setArtworkDialogOpen(false); setArtworkEditing(null) }} onSave={saveArtwork} /></Suspense> : null}
       {restoreOpen ? <Suspense fallback={null}><BackupRestoreDialog online={cloud.syncState !== 'offline'} pendingCount={cloud.pendingCount} onClose={() => setRestoreOpen(false)} onRestored={(message) => { setRestoreOpen(false); void cloud.refetch(); flashNotice(message) }} /></Suspense> : null}
       {cloud.conflict ? <Suspense fallback={null}><ConflictDialog conflict={cloud.conflict} onDiscard={() => void cloud.discardConflict()} onRetry={() => void cloud.retryConflict()} /></Suspense> : null}
+      {showBackToTop ? <button className="site-back-to-top" type="button" aria-label="Back to top" onClick={() => window.scrollTo({ top: 0, behavior: stageMotionDisabled ? 'auto' : 'smooth' })}><ArrowUp size={15} aria-hidden="true" /><span>Top</span></button> : null}
       <AnimatePresence>{notice ? <m.div className={`toast${notice.celebratory ? ' toast-celebration' : ''}`} role="status" initial={{ opacity: 0, y: 12, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8 }} transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}>{notice.celebratory ? <Sparkles size={18} /> : <CheckCircle2 size={18} />}{notice.message}</m.div> : null}</AnimatePresence>
     </div>
   )

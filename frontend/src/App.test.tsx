@@ -2,6 +2,11 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Album, Analytics, LibraryResponse } from './types'
 
+const cloudState = vi.hoisted(() => ({
+  error: '',
+  rejectedMutation: null as { method: string; path: string } | null,
+}))
+
 vi.mock('./lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./lib/api')>()
   return {
@@ -62,7 +67,7 @@ const library: LibraryResponse = {
     companions: 'Rachel',
     row_version: 1,
     attendees: [{ user_id: '11111111-1111-4111-8111-111111111111', display_name: 'Nhihad', attendance_status: 'Attended', row_version: 1 }],
-    reviews: [{ id: '44444444-4444-4444-8444-444444444444', reviewer_user_id: '11111111-1111-4111-8111-111111111111', reviewer_name: 'Nhihad', enjoyment_score: 9, stage_score: 8, setlist_score: 8.5, seat_score: 7.5, override_rating: null, override_reason: null, notes: 'Personal memory', calculated_rating: 8.5, final_rating: 8.5, is_overridden: false, row_version: 1 }],
+    reviews: [{ id: '44444444-4444-4444-8444-444444444444', reviewer_user_id: '11111111-1111-4111-8111-111111111111', reviewer_name: 'Nhihad', enjoyment_score: 9, stage_score: 8, setlist_score: 8.5, seat_score: 7.5, performance_score: 9, override_rating: null, override_reason: null, notes: 'Personal memory', calculated_rating: 8.7, final_rating: 8.7, is_overridden: false, row_version: 1 }],
     personal_rating: 8.5,
     combined_rating: 8.5,
   }, {
@@ -96,11 +101,12 @@ vi.mock('./hooks/useConcertLibrary', () => ({
   useConcertLibrary: () => ({
     conflict: null,
     discardConflict: vi.fn(),
-    error: '',
+    error: cloudState.error,
     executeMutation: vi.fn(),
     flushOutbox: vi.fn(),
     library,
     pendingCount: 0,
+    rejectedMutation: cloudState.rejectedMutation,
     refetch: vi.fn(),
     retryConflict: vi.fn(),
     syncState: 'synced',
@@ -184,14 +190,16 @@ const member = {
 describe('Concert Tracker cloud shell', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
-    window.history.replaceState({}, '', '/')
+    cloudState.error = ''
+    cloudState.rejectedMutation = null
+    window.history.replaceState({}, '', '/?view=classic')
     document.head.querySelector('link[rel="canonical"]')?.remove()
     document.head.querySelector('meta[name="robots"]')?.remove()
   })
 
   it('renders cloud totals and concert cards with a complete heading hierarchy', () => {
     render(<Dashboard member={member} />)
-    expect(screen.getByRole('link', { name: "Nhihad's Concerts, return to Concert Archive" })).toHaveAttribute('href', '/')
+    expect(screen.getByRole('link', { name: "Encore, return to Concerts" })).toHaveAttribute('href', '/')
     expect(screen.getByRole('heading', { name: 'Concert Archive', level: 1 })).toBeInTheDocument()
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
     expect(screen.getByText('Total concerts')).toBeInTheDocument()
@@ -199,7 +207,7 @@ describe('Concert Tracker cloud shell', () => {
     expect(screen.getByRole('heading', { name: 'Concert archive', level: 2 })).toBeInTheDocument()
     expect(screen.getAllByText('Scotiabank Arena').length).toBeGreaterThan(0)
     expect(screen.queryByText(/40 Bay St/)).not.toBeInTheDocument()
-    expect(screen.getByText('Proj 8')).toBeInTheDocument()
+    expect(screen.getByText('Proj 80')).toBeInTheDocument()
     expect(screen.queryByText(/combined 8\.5/i)).not.toBeInTheDocument()
     expect(screen.queryByText('Past shows')).not.toBeInTheDocument()
     expect(screen.queryByText('Concert memory journal')).not.toBeInTheDocument()
@@ -218,6 +226,21 @@ describe('Concert Tracker cloud shell', () => {
     expect(screen.getByRole('heading', { name: 'No concerts match' })).toBeInTheDocument()
   })
 
+  it('clears an unmatched Stage search in one action', async () => {
+    render(<Dashboard member={member} />)
+    fireEvent.click(await screen.findByRole('link', { name: 'Stage view' }))
+    await screen.findByRole('link', { name: 'Classic view' })
+    const search = screen.getByPlaceholderText('e.g. Kendrick, Scotiabank...')
+    fireEvent.change(search, { target: { value: 'No matching artist' } })
+
+    expect(await screen.findByRole('heading', { name: 'No matching shows.' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }))
+
+    expect(search).toHaveValue('')
+    expect(await screen.findByText('2 shows')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Clear search' })).not.toBeInTheDocument()
+  })
+
   it('shows next concert timing without total spend on the main page', () => {
     render(<Dashboard member={member} />)
     expect(screen.getByText('Next concert')).toBeInTheDocument()
@@ -232,10 +255,34 @@ describe('Concert Tracker cloud shell', () => {
     expect(
       await screen.findByRole('heading', { name: 'Add concert' }, { timeout: 5_000 }),
     ).toBeInTheDocument()
-    expect(screen.getByText('Artist, date, and venue are enough. Everything else can wait.')).toBeInTheDocument()
+    expect(screen.queryByText('Artist, date, and venue are enough. Everything else can wait.')).not.toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: 'Artist' })).toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: 'Venue' })).toBeInTheDocument()
     expect(screen.getAllByText('Your review').length).toBeGreaterThan(0)
+  })
+
+  it('opens the concert editor from a rejected review sync banner', async () => {
+    cloudState.error = 'override_reason: override_reason is required when override_rating is set'
+    cloudState.rejectedMutation = {
+      method: 'PUT',
+      path: '/v1/concerts/33333333-3333-4333-8333-333333333333/review',
+    }
+    render(<Dashboard member={member} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fix review' }))
+
+    expect(await screen.findByRole('heading', { name: 'Edit concert' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Manual final rating (out of 100)')).toHaveValue(null)
+  })
+
+  it('prevents a manual final rating without a reason from being queued', async () => {
+    render(<Dashboard member={member} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Kali Uchis' }))
+    fireEvent.change(screen.getByLabelText('Manual final rating (out of 100)'), { target: { value: '84' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Add a reason for the manual final rating.')
+    expect(screen.getByRole('heading', { name: 'Edit concert' })).toBeInTheDocument()
   })
 
   it('defaults a newly entered past concert to attended', async () => {
@@ -252,8 +299,7 @@ describe('Concert Tracker cloud shell', () => {
 
   it('preloads and selects artwork while editing a concert', async () => {
     render(<Dashboard member={member} />)
-    fireEvent.click(screen.getByRole('button', { name: 'View Kali Uchis details' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit Kali Uchis' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Kali Uchis' }))
     const artworkOption = await screen.findByRole('button', { name: 'Use Sincerely artwork' })
     fireEvent.click(artworkOption)
     expect(artworkOption).toHaveAttribute('aria-pressed', 'true')
@@ -286,6 +332,18 @@ describe('Concert Tracker cloud shell', () => {
     expect(await screen.findByRole('heading', { name: 'Rankings' })).toBeInTheDocument()
   })
 
+  it('does not reset Stats scroll on native section-anchor navigation', async () => {
+    window.history.replaceState({}, '', '/?view=stats')
+    render(<Dashboard member={member} />)
+    await screen.findByRole('heading', { name: 'Concert Stats' })
+    const scroll = vi.spyOn(window, 'scrollTo').mockClear()
+    window.history.pushState({}, '', '/?view=stats#rankings-title')
+    fireEvent(window, new PopStateEvent('popstate'))
+    expect(scroll).not.toHaveBeenCalled()
+    expect(screen.getByRole('heading', { name: 'Rankings' })).toBeInTheDocument()
+    scroll.mockRestore()
+  })
+
   it('opens the live-show rewind visualizer', async () => {
     window.history.replaceState({}, '', '/?view=wrapped')
     render(<Dashboard member={member} />)
@@ -295,9 +353,9 @@ describe('Concert Tracker cloud shell', () => {
       'page',
     )
     expect(await screen.findByRole('heading', { name: 'Live Recap', level: 1 })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Nhihad, your year in the crowd.', level: 2 })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Nhihad’s recap', level: 2 })).toBeInTheDocument()
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
-    expect(screen.getByText('Your main character moment')).toBeInTheDocument()
+    expect(screen.getByText('Highest rated show')).toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: 'Show me' })).toHaveValue('2025')
     expect(screen.getByRole('button', { name: 'Save recap card' })).toBeInTheDocument()
   })
@@ -330,15 +388,132 @@ describe('Concert Tracker cloud shell', () => {
 
   it('opens a concert detail and restores focus when returning to concerts', async () => {
     render(<Dashboard member={member} />)
-    fireEvent.click(screen.getByRole('button', { name: 'View Kali Uchis details' }))
-    expect(window.location.search).toBe('?concert=33333333-3333-4333-8333-333333333333')
-    expect(await screen.findByRole('heading', { name: 'Kali Uchis', level: 1 })).toBeInTheDocument()
-    expect(screen.getByText('Personal memory')).toBeInTheDocument()
-    expect(screen.getByText('Shared event note')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('link', { name: 'Back to concerts' }))
-    expect(window.location.search).toBe('')
+    const opener = screen.getByRole('button', { name: 'View Kali Uchis details' })
+    fireEvent.click(opener)
+    expect(window.location.search).toBe('?concert=33333333-3333-4333-8333-333333333333&view=classic')
+    const dialog = await screen.findByRole('dialog', { name: 'Kali Uchis' })
+    expect(within(dialog).getByRole('heading', { name: 'Kali Uchis', level: 1 })).toBeInTheDocument()
+    expect(within(dialog).getByText('Personal memory')).toBeInTheDocument()
+    expect(within(dialog).getByText('Shared event note')).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Concert totals' })).toBeInTheDocument()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'View Kali Uchis details' })).toHaveFocus())
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close concert details' }))
+    await waitFor(() => expect(window.location.search).toBe('?view=classic'))
+    expect(screen.getByRole('region', { name: 'Concert totals' })).toBeInTheDocument()
+    await waitFor(() => expect(opener).toHaveFocus())
+  })
+
+  it('returns focus to the featured concert button after closing details', async () => {
+    render(<Dashboard member={member} />)
+    const opener = screen.getByRole('button', { name: 'View concert' })
+    opener.focus()
+    fireEvent.click(opener)
+    const close = await screen.findByRole('button', { name: 'Close concert details' })
+    fireEvent.click(close)
+    await waitFor(() => expect(window.location.search).toBe('?view=classic'))
+    await waitFor(() => expect(opener).toHaveFocus())
+  })
+
+  it('keeps Stage separate from Classic and returns to Stage from concert details', async () => {
+    window.history.replaceState({}, '', '/?view=stage')
+    render(<Dashboard member={member} />)
+    expect(await screen.findByRole('link', { name: 'Classic view' })).toHaveAttribute('href', '/?view=classic')
+    expect(screen.queryByRole('region', { name: 'Concert totals' })).not.toBeInTheDocument()
+    const opener = screen.getByRole('button', { name: 'Open Kali Uchis concert' })
+    opener.focus()
+    fireEvent.click(opener)
+    const close = await screen.findByRole('button', { name: 'Close concert details' })
+    expect(window.location.search).toBe('?concert=33333333-3333-4333-8333-333333333333')
+    fireEvent.click(close)
+    await waitFor(() => expect(window.location.search).toBe('?view=stage'))
+    await waitFor(() => expect(opener).toHaveFocus())
+    fireEvent.click(screen.getByRole('link', { name: 'Classic view' }))
+    expect(screen.getByRole('region', { name: 'Concert totals' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Stage view' })).toHaveAttribute('href', '/')
+    expect(window.location.search).toBe('?view=classic')
+  })
+
+  it('opens Stage by default and returns there through the logo and Concerts tab', async () => {
+    window.history.replaceState({}, '', '/')
+    render(<Dashboard member={member} />)
+    expect(await screen.findByRole('link', { name: 'Classic view' })).toHaveAttribute('href', '/?view=classic')
+    expect(document.head.querySelector('link[rel="canonical"]')).toHaveAttribute('href', 'https://concert-tracker-sepia.vercel.app/')
+    expect(document.head.querySelector('meta[name="robots"]')).not.toBeInTheDocument()
+    const poster = screen.getByRole('button', { name: 'Open Kali Uchis concert' })
+    expect(within(poster).getByLabelText('Rating: 85/100')).toHaveTextContent('85')
+    expect(within(poster).getByText('85')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('link', { name: 'Classic view' }))
+    expect(screen.getByRole('region', { name: 'Concert totals' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('link', { name: 'Encore, return to Concerts' }))
+    expect(await screen.findByRole('link', { name: 'Classic view' })).toBeInTheDocument()
+    expect(window.location.search).toBe('')
+    fireEvent.click(screen.getByRole('link', { name: 'Stats' }))
+    expect(window.location.search).toBe('?view=stats')
+    fireEvent.click(screen.getByRole('link', { name: 'Concerts' }))
+    expect(await screen.findByRole('link', { name: 'Classic view' })).toBeInTheDocument()
+    expect(window.location.search).toBe('')
+  })
+
+  it('shows the site-wide Back to top button only after scrolling and returns to the top', async () => {
+    const originalScrollY = Object.getOwnPropertyDescriptor(window, 'scrollY')
+    render(<Dashboard member={member} />)
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    expect(screen.queryByRole('button', { name: 'Back to top' })).not.toBeInTheDocument()
+
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 600 })
+    fireEvent.scroll(window)
+    const backToTop = await screen.findByRole('button', { name: 'Back to top' })
+    fireEvent.click(backToTop)
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 0 }))
+
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 })
+    fireEvent.scroll(window)
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Back to top' })).not.toBeInTheDocument())
+    if (originalScrollY) Object.defineProperty(window, 'scrollY', originalScrollY)
+    else Reflect.deleteProperty(window, 'scrollY')
+  })
+
+  it('filters Stage years, flips the ticket, and replays only attended personal shows', async () => {
+    window.history.replaceState({}, '', '/?view=stage')
+    render(<Dashboard member={member} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Flip ticket' }))
+    expect(screen.getByRole('button', { name: 'Show artwork' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText('Going with')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '2025' }))
+    expect(screen.queryByRole('button', { name: 'Open J. Cole concert' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Open Kali Uchis concert' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Replay 2025' }))
+    const replay = await screen.findByRole('dialog', { name: 'Concert Replay' })
+    expect(within(replay).getByRole('heading', { name: 'Kali Uchis' })).toBeInTheDocument()
+    expect(within(replay).getByRole('button', { name: 'Turn sound on' })).toHaveAttribute('aria-pressed', 'false')
+    expect(within(replay).getByRole('button', { name: 'Next show' })).toBeDisabled()
+    fireEvent.click(within(replay).getByRole('button', { name: 'Close Replay' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Replay 2025' })).toHaveFocus())
+    fireEvent.click(screen.getByRole('button', { name: '2099' }))
+    expect(screen.getByRole('button', { name: 'Replay 2099' })).toBeDisabled()
+  })
+
+  it('closes a directly linked Stage concert back to the Stage page', async () => {
+    window.history.replaceState({}, '', '/?concert=33333333-3333-4333-8333-333333333333')
+    render(<Dashboard member={member} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Close concert details' }))
+    await waitFor(() => expect(window.location.search).toBe(''))
+    expect(await screen.findByRole('link', { name: 'Classic view' })).toBeInTheDocument()
+  })
+
+  it('reopens and closes concert details through browser history', async () => {
+    render(<Dashboard member={member} />)
+    fireEvent.click(screen.getByRole('button', { name: 'View Kali Uchis details' }))
+    await screen.findByRole('dialog', { name: 'Kali Uchis' })
+
+    window.history.back()
+    fireEvent(window, new PopStateEvent('popstate'))
+    await waitFor(() => expect(window.location.search).toBe('?view=classic'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    window.history.forward()
+    fireEvent(window, new PopStateEvent('popstate'))
+    await waitFor(() => expect(window.location.search).toContain('concert='))
+    expect(await screen.findByRole('dialog', { name: 'Kali Uchis' })).toBeInTheDocument()
   })
 
   it('honors a shared stats deep link and scope switching', async () => {
@@ -357,9 +532,10 @@ describe('Concert Tracker cloud shell', () => {
     fireEvent(window, new PopStateEvent('popstate'))
     expect(await screen.findByText('Shared archive')).toBeInTheDocument()
 
-    window.history.pushState({}, '', '/?concert=deleted-concert')
+    window.history.pushState({}, '', '/?concert=deleted-concert&view=classic')
     fireEvent(window, new PopStateEvent('popstate'))
     expect(screen.getByRole('heading', { name: 'Concert not found' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Concert totals' })).toBeInTheDocument()
   })
 
   it('shows a branded not-found view for unknown paths', () => {
@@ -377,11 +553,11 @@ describe('Concert Tracker cloud shell', () => {
     window.history.replaceState({}, '', `/?concert=${row.id}`)
 
     const view = render(<Dashboard member={member} />)
-    await screen.findByRole('heading', { name: 'Kali Uchis' })
+    const dialog = await screen.findByRole('dialog', { name: 'Kali Uchis' })
     expect(screen.queryByText('Not rated yet')).not.toBeInTheDocument()
-    expect(screen.queryByRole('img', { name: 'Kali Uchis concert artwork' })).not.toBeInTheDocument()
-    expect(screen.queryByText('No personal memory recorded yet.')).not.toBeInTheDocument()
-    expect(screen.queryByText('No shared event notes recorded.')).not.toBeInTheDocument()
+    expect(within(dialog).queryByRole('img', { name: 'Kali Uchis concert artwork' })).not.toBeInTheDocument()
+    expect(within(dialog).queryByText('No personal memory recorded yet.')).not.toBeInTheDocument()
+    expect(within(dialog).queryByText('No shared event notes recorded.')).not.toBeInTheDocument()
 
     view.unmount()
     Object.assign(row, original)
@@ -411,7 +587,7 @@ describe('Concert Tracker cloud shell', () => {
     vi.spyOn(api, 'apiRequest').mockResolvedValue(member)
     render(<App />)
     expect(await screen.findByRole('heading', { name: 'Concert Archive' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: "Nhihad's Concerts, return to Concert Archive" })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: "Encore, return to Concerts" })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Sign in' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument()
   })
@@ -419,7 +595,7 @@ describe('Concert Tracker cloud shell', () => {
   it('opens with an Encore-native shell while the session is loading', () => {
     vi.spyOn(api, 'apiRequest').mockImplementation(() => new Promise(() => undefined))
     const view = render(<App />)
-    expect(screen.getByRole('link', { name: "Nhihad's Concerts, return to Concert Archive" })).toHaveAttribute('href', '/')
+    expect(screen.getByRole('link', { name: "Encore, return to Concerts" })).toHaveAttribute('href', '/')
     expect(screen.getByRole('heading', { name: 'Opening Encore', level: 1 })).toBeInTheDocument()
     expect(screen.getByRole('main', { name: 'Opening Encore' })).toHaveAttribute('aria-busy', 'true')
     expect(view.container.querySelector('.auth-page, .auth-panel, .auth-skeleton')).not.toBeInTheDocument()
@@ -442,7 +618,7 @@ describe('Concert Tracker cloud shell', () => {
     const view = render(<Dashboard member={member} />)
     await screen.findByText('Shared archive')
     expect(document.head.querySelector('link[rel="canonical"]')).toHaveAttribute('href', 'https://concert-tracker-sepia.vercel.app/?view=stats')
-    expect(document.title).toBe('Concert Stats | Encore')
+    expect(document.title).toBe('Encore | Stats')
 
     view.unmount()
     window.history.replaceState({}, '', '/?album=aaaaaaaa-1111-4111-8111-111111111111&mode=edit')
@@ -453,10 +629,10 @@ describe('Concert Tracker cloud shell', () => {
   })
 
   it('removes canonicals and adds noindex for missing records', () => {
-    window.history.replaceState({}, '', '/?concert=deleted-concert')
+    window.history.replaceState({}, '', '/?concert=deleted-concert&view=classic')
     render(<Dashboard member={member} />)
     expect(screen.getByRole('heading', { name: 'Concert not found' })).toBeInTheDocument()
-    expect(document.title).toBe('Concert Not Found | Encore')
+    expect(document.title).toBe('Encore | Concert Not Found')
     expect(document.head.querySelector('link[rel="canonical"]')).not.toBeInTheDocument()
     expect(document.head.querySelector('meta[name="robots"]')).toHaveAttribute('content', 'noindex')
   })
