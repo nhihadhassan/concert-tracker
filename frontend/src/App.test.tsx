@@ -347,6 +347,28 @@ describe('Concert Tracker cloud shell', () => {
     expect(screen.queryByText('Needs review')).not.toBeInTheDocument()
   })
 
+  it('shows archive year separators only when date sorting spans multiple years', async () => {
+    window.history.replaceState({}, '', '/')
+    render(<Dashboard member={member} />)
+    const archive = await screen.findByRole('region', { name: 'Your shows.' })
+    const yearHeadings = () => within(archive).queryAllByRole('heading', { level: 3, name: /^\d{4}$/ })
+      .map((heading) => heading.textContent)
+    expect(yearHeadings()).toEqual(['2099', '2025'])
+    expect(within(archive).getByRole('region', { name: '2025' })).toContainElement(
+      within(archive).getByRole('button', { name: 'Open Kali Uchis concert' }),
+    )
+    fireEvent.click(within(archive).getByRole('button', { name: 'Highest score' }))
+    expect(yearHeadings()).toEqual([])
+    expect(within(archive).getAllByRole('button', { name: /^Open .* concert$/ }).map((button) => button.getAttribute('aria-label')))
+      .toEqual(['Open Kali Uchis concert', 'Open J. Cole concert'])
+
+    fireEvent.click(within(archive).getByRole('button', { name: 'Most recent' }))
+    fireEvent.click(within(archive).getByRole('button', { name: '2025' }))
+    expect(yearHeadings()).toEqual([])
+    expect(within(archive).getByRole('button', { name: 'Open Kali Uchis concert' })).toBeInTheDocument()
+    expect(within(archive).queryByRole('button', { name: 'Open J. Cole concert' })).not.toBeInTheDocument()
+  })
+
   it('clears an unmatched Stage search in one action', async () => {
     render(<Dashboard member={member} />)
     fireEvent.click(await screen.findByRole('link', { name: 'Stage view' }))

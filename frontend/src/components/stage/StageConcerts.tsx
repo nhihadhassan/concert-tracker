@@ -350,6 +350,7 @@ function ConcertRibbon({
 }
 
 export function StageConcerts({
+  chronological,
   concerts,
   allConcerts,
   personalConcerts,
@@ -365,6 +366,7 @@ export function StageConcerts({
   onClearSearch,
   children,
 }: {
+  chronological: boolean
   concerts: Concert[]
   allConcerts: Concert[]
   personalConcerts: Concert[]
@@ -393,6 +395,16 @@ export function StageConcerts({
   const filtered = concerts.filter(
     (c) => selectedYear === 'all' || c.date.startsWith(selectedYear),
   )
+  const byYear = new Map<string, Concert[]>()
+  if (chronological && selectedYear === 'all') {
+    for (const concert of filtered) {
+      const archiveYear = concert.date.slice(0, 4)
+      const group = byYear.get(archiveYear)
+      if (group) group.push(concert)
+      else byYear.set(archiveYear, [concert])
+    }
+  }
+  const groups = byYear.size > 1 ? [...byYear] : [['', filtered] as const]
   const attended = personalConcerts
     .filter(
       (c) =>
@@ -530,74 +542,81 @@ export function StageConcerts({
           {filtered.length} {filtered.length === 1 ? 'show' : 'shows'}
         </p>
         <div className="stage-poster-area">
-          <span
+          {groups.length === 1 && <span
             key={selectedYear}
             className="stage-year-ghost"
             aria-hidden="true"
           >
             {selectedYear === 'all' ? 'ENCORE' : selectedYear}
-          </span>
-          {filtered.length ? (
-            <div className="stage-posters">
-              {filtered.map((concert) => (
-                <div className="stage-poster" key={concert.id}>
-                  {concert.image ? (
-                    <img
-                      className="stage-poster-glow"
-                      alt=""
-                      src={resizeArtwork(concert.image, 300)}
-                      loading="lazy"
-                    />
-                  ) : null}
-                  <Tilt className="stage-poster-tilt">
-                    <button
-                      type="button"
-                      className="stage-poster-open"
-                      id={`stage-open-${concert.id}`}
-                      aria-label={`Open ${concert.artist} concert`}
-                      onClick={() => onOpen(concert)}
-                    >
-                      <span className="stage-poster-image">
-                        {concert.image ? (
-                          <img
-                            src={resizeArtwork(concert.image, 640)}
-                            srcSet={artworkSrcSet(
-                              concert.image,
-                              [300, 640, 960],
-                            )}
-                            sizes="(max-width: 700px) 44vw, 28vw"
-                            alt=""
-                            loading="lazy"
-                            decoding="async"
-                            draggable={false}
-                          />
-                        ) : (
-                          <span className="stage-art-fallback">
-                            <Music2 size={64} />
-                          </span>
-                        )}
-                        <span className="stage-poster-shade" />
-                        {concert.personal_rating != null ? (
-                          <span className="stage-poster-rating" aria-label={`Rating: ${formatConcertRating100(concert.personal_rating)}/100`}>
-                            {formatConcertRating100(concert.personal_rating)}
-                          </span>
-                        ) : (
-                          <span className="stage-poster-status">{concert.status}</span>
-                        )}
-                        <strong className="stage-poster-title">
-                          {concert.artist}
-                        </strong>
-                      </span>
-                      <span className="stage-poster-meta">
-                        <span>{venueName(concert.venue)}</span>
-                        <span>{stageDate(concert.date)}</span>
-                      </span>
-                    </button>
-                  </Tilt>
+          </span>}
+          {filtered.length ? groups.map(([archiveYear, group]) => (
+            <section key={archiveYear} className={archiveYear ? 'stage-archive-year' : undefined} aria-labelledby={archiveYear ? `stage-year-header-${archiveYear}` : undefined}>
+              {archiveYear && (
+                <div className="stage-archive-year-rule">
+                  <h3 id={`stage-year-header-${archiveYear}`}>{archiveYear}</h3>
                 </div>
-              ))}
-            </div>
-          ) : (
+              )}
+              <div className="stage-posters">
+                {group.map((concert) => (
+                  <div className="stage-poster" key={concert.id}>
+                    {concert.image ? (
+                      <img
+                        className="stage-poster-glow"
+                        alt=""
+                        src={resizeArtwork(concert.image, 300)}
+                        loading="lazy"
+                      />
+                    ) : null}
+                    <Tilt className="stage-poster-tilt">
+                      <button
+                        type="button"
+                        className="stage-poster-open"
+                        id={`stage-open-${concert.id}`}
+                        aria-label={`Open ${concert.artist} concert`}
+                        onClick={() => onOpen(concert)}
+                      >
+                        <span className="stage-poster-image">
+                          {concert.image ? (
+                            <img
+                              src={resizeArtwork(concert.image, 640)}
+                              srcSet={artworkSrcSet(
+                                concert.image,
+                                [300, 640, 960],
+                              )}
+                              sizes="(max-width: 700px) 44vw, 28vw"
+                              alt=""
+                              loading="lazy"
+                              decoding="async"
+                              draggable={false}
+                            />
+                          ) : (
+                            <span className="stage-art-fallback">
+                              <Music2 size={64} />
+                            </span>
+                          )}
+                          <span className="stage-poster-shade" />
+                          {concert.personal_rating != null ? (
+                            <span className="stage-poster-rating" aria-label={`Rating: ${formatConcertRating100(concert.personal_rating)}/100`}>
+                              {formatConcertRating100(concert.personal_rating)}
+                            </span>
+                          ) : (
+                            <span className="stage-poster-status">{concert.status}</span>
+                          )}
+                          <strong className="stage-poster-title">
+                            {concert.artist}
+                          </strong>
+                        </span>
+                        <span className="stage-poster-meta">
+                          <span>{venueName(concert.venue)}</span>
+                          <span>{stageDate(concert.date)}</span>
+                        </span>
+                      </button>
+                    </Tilt>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )) : (
             <div className="stage-empty">
               <h3>
                 {allConcerts.length
