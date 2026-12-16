@@ -1,6 +1,7 @@
 import { useContext, useState, type ReactNode } from 'react'
 import { ConcertRatingContext, defaultConcertRatingPreferences, type ConcertRatingPreferences } from '../hooks/useConcertRating'
-import { concertRatingScale, concertRatingVerdict, positiveConcertRating } from '../lib/concertRating'
+import { concertRatingScale, concertRatingTiers } from '../lib/concertRating'
+import { ConcertRatingBadge } from './ConcertRatingBadge'
 import './ConcertRatingSettings.css'
 
 const scaleOptions = [{ value: 100, label: 'Out of 100' }, { value: 10, label: 'Out of 10' }, { value: 5, label: '5 stars' }] as const
@@ -31,11 +32,6 @@ export function ConcertRatingProvider({ memberId, children }: { memberId: string
   </ConcertRatingContext.Provider>
 }
 
-export function ConcertRatingVerdict({ score }: { score: number }) {
-  const verdict = concertRatingVerdict(score)
-  return <span className="concert-rating-verdict" data-verdict={verdict}>{verdict}</span>
-}
-
 export function ConcertRatingSettings() {
   const context = useContext(ConcertRatingContext)
   if (!context) throw new Error('Settings requires concert rating preferences.')
@@ -61,7 +57,15 @@ export function ConcertRatingSettings() {
           onChange={(event) => changePreferences({ ...preferences, showGuide: event.target.checked })} />
         <strong>Show rating guide</strong>
       </label>
-      <p id="rating-guide-description">Positive at {rating.full(positiveConcertRating)} or higher. Negative below that score.</p>
+      <p id="rating-guide-description">Stage lights mark each tier on concert scores.</p>
+      {preferences.showGuide && <dl className="encore-rating-tiers">
+        {concertRatingTiers.map((tier, index) => <div key={tier.id}>
+          <dt><ConcertRatingBadge score={tier.minimum} /></dt>
+          <dd>{index === 0 ? `Below ${rating.full(concertRatingTiers[1].minimum)}`
+            : index === concertRatingTiers.length - 1 ? `${rating.full(tier.minimum)} and up`
+              : `${rating.full(tier.minimum)} to below ${rating.full(concertRatingTiers[index + 1].minimum)}`}</dd>
+        </div>)}
+      </dl>}
     </div>
     <p className="encore-settings-note">Saved in this browser.</p>
   </main>

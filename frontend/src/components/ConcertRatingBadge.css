@@ -1,0 +1,136 @@
+.concert-rating-badge {
+  --badge-light: #9e9aab;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: inherit;
+  font: 650 12px / 1.2 system-ui, sans-serif;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.concert-rating-badge[data-tier='mixed'] { --badge-light: #e9af85; }
+.concert-rating-badge[data-tier='worth'] { --badge-light: #8ed9c8; }
+.concert-rating-badge[data-tier='great'] { --badge-light: #ccb0f7; }
+.concert-rating-badge[data-tier='encore'] { --badge-light: #ffcb79; }
+
+.concert-rating-badge .concert-rating-badge-label {
+  color: inherit;
+  font: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+}
+.concert-rating-badge .concert-rating-lights {
+  position: relative;
+  isolation: isolate;
+  display: inline-block;
+  width: 2.55em;
+  height: 1.8em;
+  flex: none;
+}
+.concert-rating-light {
+  position: absolute;
+  inset: 13% 13% 10%;
+}
+.concert-rating-light::before,
+.concert-rating-light::after {
+  content: '';
+  position: absolute;
+}
+.concert-rating-light::before {
+  inset: 13% 0 0;
+  clip-path: polygon(43% 0, 57% 0, 100% 100%, 0 100%);
+  background: linear-gradient(color-mix(in srgb, var(--badge-light) 87%, transparent), color-mix(in srgb, var(--badge-light) 16%, transparent));
+  transform-origin: 50% 0;
+}
+.concert-rating-light::after {
+  width: 18%;
+  height: 17%;
+  left: 41%;
+  top: 1%;
+  border-radius: 2px;
+  background: var(--badge-light);
+}
+.concert-rating-light-secondary {
+  display: none;
+}
+[data-tier='miss'] .concert-rating-light {
+  inset: 13% 31% 39%;
+  opacity: 0.75;
+}
+[data-tier='mixed'] .concert-rating-light,
+[data-tier='great'] .concert-rating-light,
+[data-tier='encore'] .concert-rating-light {
+  display: block;
+  left: 3%;
+  right: 44%;
+}
+[data-tier='mixed'] .concert-rating-light-secondary,
+[data-tier='great'] .concert-rating-light-secondary,
+[data-tier='encore'] .concert-rating-light-secondary {
+  left: 44%;
+  right: 3%;
+}
+[data-tier='mixed'] .concert-rating-light::before { transform: skewX(-16deg); }
+[data-tier='mixed'] .concert-rating-light-secondary::before {
+  transform: skewX(20deg);
+  bottom: 35%;
+  opacity: 0.65;
+}
+[data-tier='great'] .concert-rating-light::before,
+[data-tier='encore'] .concert-rating-light::before { transform: skewX(27deg); }
+[data-tier='great'] .concert-rating-light-secondary::before,
+[data-tier='encore'] .concert-rating-light-secondary::before { transform: skewX(-27deg); }
+[data-tier='encore'] .concert-rating-lights::after {
+  content: '';
+  position: absolute;
+  top: 35%;
+  left: 40%;
+  width: 20%;
+  height: 28%;
+  background: #fff0c2;
+  clip-path: polygon(50% 0, 61% 38%, 100% 50%, 61% 62%, 50% 100%, 39% 62%, 0 50%, 39% 38%);
+}
+
+.stage-poster-rating .concert-rating-badge {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+.stats-spotlight-show .concert-rating-badge { display: flex; justify-content: flex-end; }
+.detail-rating-primary > .concert-rating-badge {
+  font: 650 13px / 1.2 system-ui, sans-serif;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.concert-rating-preview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 7px 12px;
+  min-height: 54px;
+  margin: 12px 0;
+  padding: 8px 0;
+  border-block: 1px solid #ffffff24;
+  color: inherit;
+}
+.concert-rating-preview > span:first-child,
+.concert-rating-preview small {
+  font-size: 13px;
+  color: var(--text-muted, #c9b9bb);
+}
+.concert-rating-preview-value {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.concert-rating-preview-value .concert-rating-badge {
+  font-size: 14px;
+}
+.concert-rating-preview-value .concert-rating-lights {
+  width: 3.2em;
+  height: 2.2em;
+}

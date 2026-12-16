@@ -23,7 +23,7 @@ import {
 import type { Concert, QueuedMutation } from '../../types'
 import { queuedReviewConcertId } from '../../lib/api'
 import { artworkSrcSet, featuredArtworkSrcSet, resizeArtwork } from '../../lib/artwork'
-import { ConcertRatingVerdict } from '../ConcertRatingSettings'
+import { ConcertRatingBadge } from '../ConcertRatingBadge'
 import { selectFeaturedConcert } from '../../lib/cinematic'
 import { parseGuests } from '../../lib/guests'
 import { MotionToggle } from '../cinematic/CinematicMotion'
@@ -600,7 +600,7 @@ export function StageConcerts({
                           {concert.personal_rating != null ? (
                             <span className="stage-poster-rating" aria-label={`Rating: ${rating.scale === 100 ? rating.full(concert.personal_rating) : rating.accessible(concert.personal_rating)}`}>
                               {rating.format(concert.personal_rating)}{rating.scale !== 100 && <small className="stage-rating-unit">{rating.suffix}</small>}
-                              {rating.showGuide && <ConcertRatingVerdict score={concert.personal_rating} />}
+                              {rating.showGuide && <ConcertRatingBadge score={concert.personal_rating} />}
                             </span>
                           ) : (
                             <span className="stage-poster-status">{concert.status}</span>

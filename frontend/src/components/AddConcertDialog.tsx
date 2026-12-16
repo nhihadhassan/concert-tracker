@@ -7,7 +7,7 @@ import { DatePicker } from './DatePicker'
 import { Dropdown, type DropdownOption } from './Dropdown'
 import { addGuests, parseGuests, serializeGuests } from '../lib/guests'
 import { useConcertRating } from '../hooks/useConcertRating'
-import { positiveConcertRating } from '../lib/concertRating'
+import { ConcertRatingPreview, type ConcertRatingDraft } from './ConcertRatingPreview'
 import { artworkSrcSet, resizeArtwork } from '../lib/artwork'
 import { stageDate } from './stage/stageDate'
 import { formatPriceRange, formatShowTime, statusLabel, suggestionVenueValue } from '../lib/suggestions'
@@ -43,6 +43,14 @@ const numberOrNull = (value: FormDataEntryValue | null) => {
   return text ? Number(text) : null
 }
 
+const readComponentScores = (form: FormData, store: (score: number | null) => number | null) => ({
+  enjoyment_score: store(numberOrNull(form.get('enjoyment'))),
+  stage_score: store(numberOrNull(form.get('stage'))),
+  setlist_score: store(numberOrNull(form.get('setlist'))),
+  seat_score: store(numberOrNull(form.get('seatScore'))),
+  performance_score: store(numberOrNull(form.get('performance'))),
+})
+
 const cleanArtistName = (value: string) => value
   .replace(/\b(19|20)\d{2}\b/g, ' ')
   .split(/\s+(?:ft\.?|feat\.?|x|&|,|\/)\s+/i)[0]
@@ -73,6 +81,7 @@ export function AddConcertDialog({
   onSave,
 }: ConcertDialogProps) {
   const rating = useConcertRating()
+  const [ratingDraft, setRatingDraft] = useState<ConcertRatingDraft | null>(null)
   const dialogRef = useRef<HTMLDialogElement>(null)
   const closeDialog = () => {
     dialogRef.current?.close()
@@ -292,11 +301,7 @@ export function AddConcertDialog({
     }
     setReviewValidationError('')
     const reviewValues = {
-      enjoyment_score: rating.store(numberOrNull(form.get('enjoyment'))),
-      stage_score: rating.store(numberOrNull(form.get('stage'))),
-      setlist_score: rating.store(numberOrNull(form.get('setlist'))),
-      seat_score: rating.store(numberOrNull(form.get('seatScore'))),
-      performance_score: rating.store(numberOrNull(form.get('performance'))),
+      ...readComponentScores(form, rating.store),
       override_rating: rating.store(overrideRating),
       override_reason: overrideReason || null,
       notes: String(form.get('reviewNotes') ?? '').trim() || null,
@@ -549,9 +554,18 @@ export function AddConcertDialog({
 
         <details className="form-disclosure" open={ratingConcert || Boolean(reviewDraft)}>
           <summary><span>Your review{rating.scale !== 100 ? ` · out of ${rating.scale}` : ''}</span></summary>
-          <fieldset className="disclosure-fieldset" id="concert-form-review">
+          <fieldset className="disclosure-fieldset" id="concert-form-review" onChange={(event) => {
+            const target = event.target
+            if (!rating.showGuide || !(target instanceof HTMLInputElement) || target.type !== 'number' || !target.form) return
+            const form = new FormData(target.form)
+            setRatingDraft({
+              manual: rating.store(numberOrNull(form.get('overrideRating'))),
+              components: readComponentScores(form, rating.store),
+              invalid: Array.from(event.currentTarget.querySelectorAll('input[type="number"]')).some((field) =>
+                field instanceof HTMLInputElement && !field.validity.valid),
+            })
+          }}>
           <legend className="sr-only">Your review (out of {rating.scale})</legend>
-          {rating.showGuide ? <p className="form-rating-guide">Positive at {rating.full(positiveConcertRating)} or higher. Negative below.</p> : null}
           <div className="score-grid">
             <label className="field"><span>Enjoyment (60%)</span><input readOnly={readOnlyDraft} name="enjoyment" type="number" min="0" max={rating.scale} step={rating.step} defaultValue={rating.inputValue(reviewDraft?.enjoyment_score)} /></label>
             <label className="field"><span>Stage (10%)</span><input readOnly={readOnlyDraft} name="stage" type="number" min="0" max={rating.scale} step={rating.step} defaultValue={rating.inputValue(reviewDraft?.stage_score)} /></label>
@@ -559,6 +573,10 @@ export function AddConcertDialog({
             <label className="field"><span>Seat (10%)</span><input readOnly={readOnlyDraft} name="seatScore" type="number" min="0" max={rating.scale} step={rating.step} defaultValue={rating.inputValue(reviewDraft?.seat_score)} /></label>
             <label className="field"><span>Performance (10%)</span><input readOnly={readOnlyDraft} name="performance" type="number" min="0" max={rating.scale} step={rating.step} defaultValue={rating.inputValue(reviewDraft?.performance_score)} /></label>
           </div>
+          {rating.showGuide && <ConcertRatingPreview
+            draft={ratingDraft}
+            initialScore={recovery ? recovery.draft.override_rating : concert?.personal_rating ?? null}
+          />}
           <div className="score-grid">
             <label className="field"><span>Manual final rating (out of {rating.scale})</span><input readOnly={readOnlyDraft} name="overrideRating" type="number" min="0" max={rating.scale} step={rating.step} defaultValue={rating.inputValue(reviewDraft?.override_rating)} onChange={() => setReviewValidationError('')} /></label>
             <label className="field"><span>Override reason</span><input readOnly={readOnlyDraft} name="overrideReason" maxLength={500} defaultValue={reviewDraft?.override_reason ?? ''} onChange={() => setReviewValidationError('')} /></label>

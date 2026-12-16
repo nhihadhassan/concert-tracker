@@ -12,7 +12,7 @@ import { buildConcertStory } from '../lib/concertInsights'
 import { archiveHealth, compareYear, comparisonObservations } from '../lib/archiveInsights'
 import { createShowShareCard } from '../lib/showShareCard'
 import { downloadBlob } from '../lib/exports'
-import { ConcertRatingVerdict } from './ConcertRatingSettings'
+import { ConcertRatingBadge } from './ConcertRatingBadge'
 
 interface StatsDashboardProps {
   analytics: Analytics
@@ -419,7 +419,7 @@ export function StatsDashboard({ analytics, concerts, memberName, rankings, scop
             return <li key={row.concert_id}>
               <a className="stats-spotlight-show" href={`/?concert=${encodeURIComponent(row.concert_id)}`} aria-label={`Rank ${row.rank}: ${row.artist}, ${formatShowDate(row.concert_date)}, rated ${rating.accessible(row.rating)}`}>
                 {concert?.image ? <img src={resizeArtwork(concert.image, 160)} alt="" loading="lazy" /> : <span className="stats-art-placeholder"><Music2 aria-hidden="true" /></span>}
-                <span><strong>{row.artist}</strong><small>{formatShowDate(row.concert_date)} · {row.concert_date.slice(0, 4)}</small></span><b>{rating.compact(row.rating)}{rating.showGuide && <ConcertRatingVerdict score={row.rating} />}</b>
+                <span><strong>{row.artist}</strong><small>{formatShowDate(row.concert_date)} · {row.concert_date.slice(0, 4)}</small></span><b>{rating.compact(row.rating)}{rating.showGuide && <ConcertRatingBadge score={row.rating} />}</b>
               </a>
               <button className="stats-ranking-share" type="button" aria-label={sharingRankingId === row.concert_id ? `Creating image for ${row.artist}` : shareResult?.concertId === row.concert_id ? shareResult.message : `Share ${row.artist} image`} title={shareResult?.concertId === row.concert_id ? shareResult.message : 'Share or save image'} disabled={sharingRankingId !== null} onClick={() => void shareRanking(row)}>
                 {shareResult?.concertId === row.concert_id && shareResult.success ? <Check size={16} aria-hidden="true" /> : <Share2 size={16} aria-hidden="true" />}

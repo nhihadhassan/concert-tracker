@@ -3,7 +3,7 @@ import { Armchair, CalendarDays, ExternalLink, Image, MapPin, Music2, Pencil, Pl
 import { m, useReducedMotion } from 'motion/react'
 import { useCinematicMotion } from '../hooks/useCinematicMotion'
 import { downloadConcertCalendar } from '../lib/exports'
-import { ConcertRatingVerdict } from './ConcertRatingSettings'
+import { ConcertRatingBadge } from './ConcertRatingBadge'
 import { spotifySearchUrl, verifiedSetlistsByConcertId } from '../lib/verifiedSetlists'
 import type { Milestone } from '../lib/archiveInsights'
 import type { SessionMember } from '../session/useSession'
@@ -60,7 +60,7 @@ export function ConcertDetail({ cinematic = false, concert, member, milestones, 
 
       <div className="detail-content">
         {concert.personal_rating !== null || concert.combined_rating !== null || scores.some(([, score]) => score != null) ? <section className="detail-rating" aria-labelledby="detail-rating-title">
-          {concert.personal_rating !== null ? <div className="detail-rating-primary"><span id="detail-rating-title">Your rating</span><strong>{rating.format(concert.personal_rating)}</strong><small>{rating.suffix}</small>{rating.showGuide && <ConcertRatingVerdict score={concert.personal_rating} />}</div> : null}
+          {concert.personal_rating !== null ? <div className="detail-rating-primary"><span id="detail-rating-title">Your rating</span><strong>{rating.format(concert.personal_rating)}</strong><small>{rating.suffix}</small>{rating.showGuide && <ConcertRatingBadge score={concert.personal_rating} />}</div> : null}
           {concert.combined_rating !== null ? <div className="detail-rating-combined"><Star size={18} fill="currentColor" aria-hidden="true" /><span>Combined</span><strong>{rating.full(concert.combined_rating)}</strong></div> : null}
           {scores.some(([, score]) => score != null) ? <dl className="detail-scores">{scores.filter(([, score]) => score != null).map(([label, score]) => <div key={label}><dt>{label}</dt><dd>{rating.full(score!)}</dd></div>)}</dl> : null}
         </section> : null}

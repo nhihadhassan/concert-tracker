@@ -11,6 +11,7 @@ import type {
   LibraryResponse,
   LyricBreakdown,
   QueuedMutation,
+  ReviewWrite,
   SpotifyAlbumOption,
   SpotifyInsights,
   SpotifyPulse,
@@ -68,6 +69,18 @@ export async function apiRequest<T>(
 
 export const fetchLibrary = () =>
   apiRequest<LibraryResponse>('/v1/library')
+
+export type ConcertScoreComponents = Pick<ReviewWrite,
+  'enjoyment_score' | 'stage_score' | 'setlist_score' | 'seat_score' | 'performance_score'>
+
+export async function calculateConcertRating(scores: ConcertScoreComponents, signal: AbortSignal) {
+  const result = await apiRequest<{ reviews: { final_rating: number | null }[] }>('/v1/ratings/calculate', {
+    method: 'POST',
+    body: JSON.stringify({ reviews: [{ reviewer_user_id: 'preview', ...scores }] }),
+    signal,
+  })
+  return result.reviews[0]?.final_rating ?? null
+}
 
 export const fetchAlbums = () =>
   apiRequest<AlbumLibraryResponse>('/v1/albums')

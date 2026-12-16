@@ -30,5 +30,13 @@ export const concertRatingScale = (scale: ConcertRatingScale) => {
   }
 }
 
-export const positiveConcertRating = 6
-export const concertRatingVerdict = (rating: number) => rating >= positiveConcertRating ? 'Positive' : 'Negative'
+export const concertRatingTiers = [
+  { id: 'miss', label: 'A miss', minimum: 0 },
+  { id: 'mixed', label: 'Mixed night', minimum: 5 },
+  { id: 'worth', label: 'Worth seeing', minimum: 7 },
+  { id: 'great', label: 'Great Show', minimum: 8.5 },
+  { id: 'encore', label: 'Encore', minimum: 9.5 },
+] as const
+
+export const concertRatingTier = (rating: number) =>
+  concertRatingTiers.findLast((tier) => rating >= tier.minimum) ?? concertRatingTiers[0]

@@ -10,12 +10,14 @@ const cloudState = vi.hoisted(() => ({
   discardReviewDraft: vi.fn().mockResolvedValue(undefined),
   replaceRejectedReview: vi.fn().mockResolvedValue(undefined),
   executeMutation: vi.fn(),
+  calculateConcertRating: vi.fn(),
 }))
 
 vi.mock('./lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./lib/api')>()
   return {
     ...actual,
+    calculateConcertRating: cloudState.calculateConcertRating,
     searchArtwork: vi.fn().mockResolvedValue({
       results: [{
         url: 'https://example.com/sincerely.jpg',
@@ -204,6 +206,7 @@ describe('Concert Tracker cloud shell', () => {
     cloudState.library = null
     localStorage.removeItem(`encore-concert-rating:${member.user_id}`)
     cloudState.executeMutation.mockClear()
+    cloudState.calculateConcertRating.mockReset()
     cloudState.replaceRejectedReview.mockClear()
     window.history.replaceState({}, '', '/?view=classic')
     document.head.querySelector('link[rel="canonical"]')?.remove()
@@ -382,7 +385,7 @@ describe('Concert Tracker cloud shell', () => {
     expect(within(settings).getByRole('radio', { name: 'Out of 10' })).toBeChecked()
     fireEvent.click(within(settings).getByRole('radio', { name: '5 stars' }))
     fireEvent.click(within(settings).getByRole('checkbox', { name: 'Show rating guide' }))
-    expect(within(settings).getByText(/Positive at 3 ★ or higher/)).toBeInTheDocument()
+    expect(within(settings).getByText('4.75 ★ and up')).toBeInTheDocument()
     expect(cloudState.executeMutation).not.toHaveBeenCalled()
     view.unmount()
 
@@ -391,14 +394,28 @@ describe('Concert Tracker cloud shell', () => {
     fireEvent.click(screen.getByRole('link', { name: 'Concerts' }))
     const poster = await screen.findByRole('button', { name: 'Open Kali Uchis concert' })
     expect(within(poster).getByText('4.25')).toBeInTheDocument()
-    expect(within(poster).getByText('Positive')).toBeInTheDocument()
+    expect(within(poster).getByText('Great Show')).toBeInTheDocument()
     const summary = await screen.findByText('Needs review')
     fireEvent.click(summary)
     fireEvent.click(screen.getByRole('button', { name: /^Review: Unrated show/ }))
     const dialog = await screen.findByRole('dialog', { name: 'Review Unrated show' })
     const field = within(dialog).getByLabelText('Enjoyment (60%)')
     expect(field).toHaveAttribute('max', '5')
+    cloudState.calculateConcertRating.mockResolvedValue(8.5)
+    const preview = within(dialog).getByRole('status', { name: 'Final rating preview' })
+    const override = within(dialog).getByLabelText('Manual final rating (out of 5)')
+    for (const [value, badge] of [['0', 'A miss'], ['2.5', 'Mixed night'], ['3.5', 'Worth seeing'], ['4.25', 'Great Show'], ['4.75', 'Encore']]) {
+      fireEvent.change(override, { target: { value } })
+      expect(within(preview).getByText(badge)).toBeInTheDocument()
+    }
+    expect(cloudState.calculateConcertRating).not.toHaveBeenCalled()
+    fireEvent.change(override, { target: { value: '' } })
     fireEvent.change(field, { target: { value: '4.125' } })
+    expect(await within(preview).findByText('Great Show')).toBeInTheDocument()
+    expect(cloudState.calculateConcertRating).toHaveBeenCalledWith(
+      { enjoyment_score: 8.25, stage_score: null, setlist_score: null, seat_score: null, performance_score: null },
+      expect.any(AbortSignal),
+    )
     fireEvent.submit(within(dialog).getByRole('button', { name: 'Save review' }).closest('form')!)
     await waitFor(() => expect(dialog).not.toBeInTheDocument())
     expect(cloudState.executeMutation).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({

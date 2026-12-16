@@ -65,25 +65,23 @@
   margin-top: 26px;
   font-size: 13px;
 }
-.concert-rating-verdict {
-  display: block;
+.encore-rating-tiers {
+  margin: 12px 0 0;
+}
+.encore-rating-tiers div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+  border-bottom: 1px solid #ffffff19;
+}
+.encore-rating-tiers dd {
+  margin: 0;
   color: #c9b9bb;
-  font-size: 12px;
-  font-weight: 650;
-  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
 }
-.concert-rating-verdict[data-verdict='Positive'] { color: #96d6ac; }
-.concert-rating-verdict[data-verdict='Negative'] { color: #ffad9e; }
-.stage-poster-rating .concert-rating-verdict {
-  margin-top: 3px;
-  line-height: 1.2;
-  text-transform: none;
-}
-
 .stage-rating-unit {
   font-size: 0.48em;
-}
-.form-rating-guide {
-  margin: 0 0 12px;
-  color: var(--text-muted, #c9b9bb);
 }
