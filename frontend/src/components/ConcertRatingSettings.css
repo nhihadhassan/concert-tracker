@@ -1,0 +1,87 @@
+.encore-settings {
+  max-width: 780px;
+  min-height: 60vh;
+  padding: 48px clamp(18px, 5vw, 50px) 64px;
+  color: #f5eee7;
+}
+.encore-settings h1 {
+  margin: 0 0 30px;
+  font: 900 clamp(46px, 10vw, 82px) / 1 'Stage Condensed', 'Arial Narrow', sans-serif;
+  text-transform: uppercase;
+}
+.encore-settings fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.encore-settings legend {
+  margin-bottom: 14px;
+  font-size: 18px;
+  font-weight: 700;
+}
+.encore-scale-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 8px;
+}
+.encore-scale-options label,
+.encore-rating-guide label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.encore-scale-options label {
+  padding: 12px;
+  border: 1px solid #ffffff34;
+  border-radius: 8px;
+  background: #ffffff08;
+}
+.encore-scale-options label:has(:checked) {
+  border-color: #ff966f;
+  background: #ff966f14;
+}
+.encore-settings input {
+  accent-color: #ff966f;
+}
+.encore-scale-options small {
+  display: block;
+  color: #c9b9bb;
+  margin-top: 3px;
+}
+.encore-rating-guide {
+  padding-top: 18px;
+  margin-top: 24px;
+  border-top: 1px solid #ffffff24;
+}
+.encore-rating-guide p,
+.encore-settings-note {
+  margin: 0;
+  color: #c9b9bb;
+}
+.encore-settings-note {
+  margin-top: 26px;
+  font-size: 13px;
+}
+.encore-rating-tiers {
+  margin: 12px 0 0;
+}
+.encore-rating-tiers div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+  border-bottom: 1px solid #ffffff19;
+}
+.encore-rating-tiers dd {
+  margin: 0;
+  color: #c9b9bb;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.stage-rating-unit {
+  font-size: 0.48em;
+}

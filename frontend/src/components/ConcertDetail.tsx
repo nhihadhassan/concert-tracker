@@ -1,8 +1,9 @@
+import { useConcertRating } from '../hooks/useConcertRating'
 import { Armchair, CalendarDays, ExternalLink, Image, MapPin, Music2, Pencil, Plus, Star, Ticket, Trash2, Users, WalletCards, X } from 'lucide-react'
 import { m, useReducedMotion } from 'motion/react'
 import { useCinematicMotion } from '../hooks/useCinematicMotion'
 import { downloadConcertCalendar } from '../lib/exports'
-import { formatConcertRating100 } from '../lib/concertRating'
+import { ConcertRatingBadge } from './ConcertRatingBadge'
 import { spotifySearchUrl, verifiedSetlistsByConcertId } from '../lib/verifiedSetlists'
 import type { Milestone } from '../lib/archiveInsights'
 import type { SessionMember } from '../session/useSession'
@@ -24,6 +25,7 @@ const formatDate = (value: string) => new Intl.DateTimeFormat('en-CA', { weekday
 const formatMoney = (value: number) => new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' }).format(value)
 
 export function ConcertDetail({ cinematic = false, concert, member, milestones, onArtwork, onClose, onDelete, onEdit }: ConcertDetailProps) {
+  const rating = useConcertRating()
   const reduced = useReducedMotion()
   const { disabled } = useCinematicMotion()
   const reduceMotion = reduced || (cinematic && disabled)
@@ -58,9 +60,9 @@ export function ConcertDetail({ cinematic = false, concert, member, milestones, 
 
       <div className="detail-content">
         {concert.personal_rating !== null || concert.combined_rating !== null || scores.some(([, score]) => score != null) ? <section className="detail-rating" aria-labelledby="detail-rating-title">
-          {concert.personal_rating !== null ? <div className="detail-rating-primary"><span id="detail-rating-title">Your rating</span><strong>{formatConcertRating100(concert.personal_rating)}</strong><small>/100</small></div> : null}
-          {concert.combined_rating !== null ? <div className="detail-rating-combined"><Star size={18} fill="currentColor" aria-hidden="true" /><span>Combined</span><strong>{formatConcertRating100(concert.combined_rating)}/100</strong></div> : null}
-          {scores.some(([, score]) => score != null) ? <dl className="detail-scores">{scores.filter(([, score]) => score != null).map(([label, score]) => <div key={label}><dt>{label}</dt><dd>{formatConcertRating100(score!)}/100</dd></div>)}</dl> : null}
+          {concert.personal_rating !== null ? <div className="detail-rating-primary"><span id="detail-rating-title">Your rating</span><strong>{rating.format(concert.personal_rating)}</strong><small>{rating.suffix}</small>{rating.showGuide && <ConcertRatingBadge score={concert.personal_rating} />}</div> : null}
+          {concert.combined_rating !== null ? <div className="detail-rating-combined"><Star size={18} fill="currentColor" aria-hidden="true" /><span>Combined</span><strong>{rating.full(concert.combined_rating)}</strong></div> : null}
+          {scores.some(([, score]) => score != null) ? <dl className="detail-scores">{scores.filter(([, score]) => score != null).map(([label, score]) => <div key={label}><dt>{label}</dt><dd>{rating.full(score!)}</dd></div>)}</dl> : null}
         </section> : null}
 
         <section className="detail-people" aria-labelledby="detail-people-title">

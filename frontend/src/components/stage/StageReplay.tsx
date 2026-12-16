@@ -11,7 +11,7 @@ import {
 } from 'lucide-react'
 import type { Concert } from '../../types'
 import { resizeArtwork } from '../../lib/artwork'
-import { formatConcertRating100 } from '../../lib/concertRating'
+import { useConcertRating } from '../../hooks/useConcertRating'
 import { useCinematicMotion } from '../../hooks/useCinematicMotion'
 import { stageDate } from './stageDate'
 
@@ -24,6 +24,7 @@ export function StageReplay({
   period: string
   onClose: () => void
 }) {
+  const rating = useConcertRating()
   const dialog = useRef<HTMLDialogElement>(null)
   const audio = useRef<AudioContext | null>(null)
   const soundedIndex = useRef(0)
@@ -152,7 +153,7 @@ export function StageReplay({
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: disabled ? 0 : 0.45 }}
                 >
-                  <strong>{formatConcertRating100(current.personal_rating)}</strong>
+                  <strong>{rating.compact(current.personal_rating)}</strong>
                   <span>/ 100 · Your rating</span>
                 </m.div>
               ) : null}
