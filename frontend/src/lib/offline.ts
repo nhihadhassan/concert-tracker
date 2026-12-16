@@ -8,17 +8,17 @@ const dbPromise = openDB('concert-tracker', 1, {
   },
 })
 
-export async function readSnapshot(): Promise<LibraryResponse | null> {
-  return (await dbPromise).get('snapshots', 'library') ?? null
+export async function readSnapshot(scope?: string): Promise<LibraryResponse | null> {
+  return (await dbPromise).get('snapshots', scope || 'library') ?? null
 }
 
-export async function writeSnapshot(library: LibraryResponse): Promise<void> {
-  await (await dbPromise).put('snapshots', library, 'library')
+export async function writeSnapshot(library: LibraryResponse, scope?: string): Promise<void> {
+  await (await dbPromise).put('snapshots', library, scope || 'library')
 }
 
-export async function listOutbox(): Promise<QueuedMutation[]> {
+export async function listOutbox(scope?: string): Promise<QueuedMutation[]> {
   const rows = await (await dbPromise).getAll('outbox')
-  return rows.sort((left, right) => left.createdAt.localeCompare(right.createdAt))
+  return rows.filter((row) => row.scope === scope).sort((left, right) => left.createdAt.localeCompare(right.createdAt))
 }
 
 export async function queueMutation(mutation: QueuedMutation): Promise<void> {

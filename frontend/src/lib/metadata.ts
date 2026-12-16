@@ -3,12 +3,13 @@ import type { Album, Concert } from '../types'
 
 const SITE_URL = 'https://concert-tracker-sepia.vercel.app'
 
-export type MetadataView = 'concerts' | 'stage' | 'albums' | 'album-detail' | 'stats' | 'wrapped' | 'scrapbook' | 'settings' | 'detail' | 'not-found'
+export type MetadataView = 'concerts' | 'stage' | 'albums' | 'album-detail' | 'stats' | 'wrapped' | 'scrapbook' | 'settings' | 'detail' | 'friends' | 'not-found'
 
 interface MetadataInput {
   album?: Album | null
   concert?: Concert | null
   missing?: boolean
+  privateLibrary?: boolean
   view: MetadataView
 }
 
@@ -22,7 +23,11 @@ interface PageMetadata {
 const cleanVenue = (venue: string) => venue.replace(/\s*\([^)]*\)\s*$/, '').trim()
 const absoluteUrl = (path: string) => `${SITE_URL}${path}`
 
-export function buildPageMetadata({ album, concert, missing = false, view }: MetadataInput): PageMetadata {
+export function buildPageMetadata({ album, concert, missing = false, privateLibrary = false, view }: MetadataInput): PageMetadata {
+  if (view === 'friends' || privateLibrary) return {
+    title: view === 'friends' ? 'Friends · Encore' : 'Encore',
+    description: 'Sign in to access your Encore library.', canonical: null, noindex: true,
+  }
   if (view === 'not-found') return {
     canonical: null,
     description: 'The requested Encore page could not be found.',

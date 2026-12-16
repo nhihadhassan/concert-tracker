@@ -278,6 +278,13 @@ def import_album(
                 "limit": 1,
             },
         )
+        if not existing and user.library_id:
+            from backend.account_data import AccountData
+
+            if isinstance(rest, AccountData):
+                catalog_album = rest.attach_catalog_album(payload.spotify_album_id)
+                if catalog_album:
+                    existing = [catalog_album]
         if existing:
             return AlbumMutationResponse(
                 album_id=str(existing[0]["id"]),

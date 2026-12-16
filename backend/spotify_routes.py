@@ -32,7 +32,7 @@ from typing import Any, Optional
 from urllib.parse import urlencode
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
@@ -187,9 +187,11 @@ def spotify_login(user: PublicUser = Depends(current_user)) -> LoginResponse:
 
 @router.get("/callback")
 def spotify_callback(
+    request: Request,
     code: Optional[str] = Query(default=None),
     state: Optional[str] = Query(default=None),
     error: Optional[str] = Query(default=None),
+    rest: SupabaseRestClient = Depends(get_rest_client),
 ) -> RedirectResponse:
     settings = _settings_or_503()
     if error or not code or not state:
@@ -198,7 +200,11 @@ def spotify_callback(
             url=_stats_url(settings, f"spotify_error={reason}"), status_code=302
         )
 
-    _verify_state(state, settings.spotify_client_secret)
+    state_member = _verify_state(state, settings.spotify_client_secret)
+    if settings.auth_mode == "clerk":
+        member = getattr(request.state, "encore_member", None)
+        if member is None or str(member.user_id) != state_member:
+            raise HTTPException(403, "Sign in to the account that connected Spotify")
 
     try:
         response = httpx.post(
@@ -224,6 +230,10 @@ def spotify_callback(
             url=_stats_url(settings, "spotify_error=no_refresh_token"), status_code=302
         )
 
+    if settings.auth_mode == "clerk":
+        _save_spotify_refresh(rest, state_member, refresh_token)
+        return RedirectResponse(url=_stats_url(settings, "spotify_connected=1"), status_code=302)
+
     fragment = urlencode(
         {"spotify_refresh": refresh_token, "spotify_scope": tokens.get("scope", "")}
     )
@@ -240,8 +250,15 @@ def spotify_connect(
     refresh_token = body.refresh_token.strip()
     if not refresh_token:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Missing refresh token")
+    if user.library_id:
+        raise HTTPException(403, "Connect Spotify through Encore sign-in")
+    _save_spotify_refresh(rest, str(user.user_id), refresh_token)
+    return StatusResponse(connected=True)
+
+
+def _save_spotify_refresh(rest: SupabaseRestClient, user_id: str, refresh_token: str) -> None:
     payload = {
-        "user_id": str(user.user_id),
+        "user_id": user_id,
         "refresh_token": refresh_token,
         "updated_at": datetime.now(timezone.utc).isoformat(),
     }
@@ -255,7 +272,6 @@ def spotify_connect(
         )
     except SupabaseRestError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
-    return StatusResponse(connected=True)
 
 
 @router.post("/disconnect", response_model=StatusResponse)

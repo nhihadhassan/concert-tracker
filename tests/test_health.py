@@ -39,4 +39,10 @@ def test_stage_five_exposes_only_reviewed_write_routes() -> None:
         ("POST", "/v1/spotify/disconnect"),
         ("POST", "/v1/backups/preview"),
         ("POST", "/v1/backups/restore"),
+        ("PUT", "/v1/friends/profile"),
+        ("POST", "/v1/friends/connections/{handle}/{action}"),
+        ("POST", "/v1/friends/concerts/{concert_id}/posts"),
+        ("POST", "/v1/friends/shows/{event_id}/save"),
+        ("DELETE", "/v1/friends/posts/{post_id}"),
+        ("POST", "/v1/friends/posts/{post_id}/report"),
     }

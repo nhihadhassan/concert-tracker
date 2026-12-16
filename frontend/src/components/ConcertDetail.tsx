@@ -8,9 +8,12 @@ import { spotifySearchUrl, verifiedSetlistsByConcertId } from '../lib/verifiedSe
 import type { Milestone } from '../lib/archiveInsights'
 import type { SessionMember } from '../session/useSession'
 import { parseGuests } from '../lib/guests'
-import type { Concert } from '../types'
+import type { AttendanceStatus, Concert } from '../types'
+
+import { ConcertSharing } from './friends/ConcertSharing'
 
 interface ConcertDetailProps {
+  onAttendance?: (status: AttendanceStatus) => Promise<void>
   cinematic?: boolean
   concert: Concert
   member: SessionMember
@@ -24,13 +27,18 @@ interface ConcertDetailProps {
 const formatDate = (value: string) => new Intl.DateTimeFormat('en-CA', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }).format(new Date(`${value}T12:00:00`))
 const formatMoney = (value: number) => new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' }).format(value)
 
-export function ConcertDetail({ cinematic = false, concert, member, milestones, onArtwork, onClose, onDelete, onEdit }: ConcertDetailProps) {
+export function ConcertDetail({ cinematic = false, concert, member, milestones, onArtwork, onClose, onDelete, onEdit, onAttendance }: ConcertDetailProps) {
   const rating = useConcertRating()
   const reduced = useReducedMotion()
   const { disabled } = useCinematicMotion()
   const reduceMotion = reduced || (cinematic && disabled)
   const personalReview = concert.reviews.find((review) => review.reviewer_user_id === member.user_id)
   const attendees = concert.attendees.filter((attendee) => attendee.attendance_status !== 'Did Not Attend')
+  const showMemberRatings = Boolean(member.library_id && concert.reviews.length > 1)
+  const canArchive = !member.library_id || member.role === 'owner' || (
+    concert.attendees.every((row) => row.user_id === member.user_id)
+    && concert.reviews.every((row) => row.reviewer_user_id === member.user_id)
+  )
   const verifiedSetlist = verifiedSetlistsByConcertId[concert.id]
   const scores = [
     ['Enjoyment', personalReview?.enjoyment_score],
@@ -51,7 +59,7 @@ export function ConcertDetail({ cinematic = false, concert, member, milestones, 
       <div className="detail-panel">
         <header className="detail-heading">
           <div className="detail-top-actions">
-            <div><button className="detail-round-button" type="button" onClick={() => onArtwork(concert)} aria-label={`Choose artwork for ${concert.artist}`}><Image size={18} /></button><button className="detail-round-button" type="button" onClick={() => onEdit(concert)} aria-label={`Edit ${concert.artist}`}><Pencil size={18} /></button><button className="detail-round-button detail-delete" type="button" onClick={() => onDelete(concert)} aria-label={`Delete ${concert.artist}`}><Trash2 size={18} /></button></div>
+            <div><button className="detail-round-button" type="button" onClick={() => onArtwork(concert)} aria-label={`Choose artwork for ${concert.artist}`}><Image size={18} /></button><button className="detail-round-button" type="button" onClick={() => onEdit(concert)} aria-label={`Edit ${concert.artist}`}><Pencil size={18} /></button>{canArchive ? <button className="detail-round-button detail-delete" type="button" onClick={() => onDelete(concert)} aria-label={`Delete ${concert.artist}`}><Trash2 size={18} /></button> : null}</div>
           </div>
           <div className="detail-tags">{concert.genre ? <span className="genre-chip">#{concert.genre.replaceAll(' ', '')}</span> : null}<span className={`status-chip status-${concert.status.toLowerCase().replaceAll(' ', '-')}`}>{concert.status}</span>{concert.pending ? <span className="chip pending-chip">Pending sync</span> : null}</div>
           <h1 id="detail-title" data-view-heading tabIndex={-1}>{concert.artist}</h1>
@@ -59,9 +67,16 @@ export function ConcertDetail({ cinematic = false, concert, member, milestones, 
         </header>
 
       <div className="detail-content">
+        {member.library_id && onAttendance ? <ConcertSharing concert={concert} memberId={member.user_id} socialEnabled={Boolean(member.friends_enabled)} scope={`${member.user_id}:${member.library_id}`} onAttendance={onAttendance} /> : null}
         {concert.personal_rating !== null || concert.combined_rating !== null || scores.some(([, score]) => score != null) ? <section className="detail-rating" aria-labelledby="detail-rating-title">
           {concert.personal_rating !== null ? <div className="detail-rating-primary"><span id="detail-rating-title">Your rating</span><strong>{rating.format(concert.personal_rating)}</strong><small>{rating.suffix}</small>{rating.showGuide && <ConcertRatingBadge score={concert.personal_rating} />}</div> : null}
           {concert.combined_rating !== null ? <div className="detail-rating-combined"><Star size={18} fill="currentColor" aria-hidden="true" /><span>Combined</span><strong>{rating.full(concert.combined_rating)}</strong></div> : null}
+          {showMemberRatings ? <dl className="detail-scores" aria-label="Member ratings">
+            {concert.reviews.map((review) => <div key={review.id}>
+              <dt>{review.reviewer_name}</dt>
+              <dd>{review.final_rating === null ? 'Unrated' : `${rating.full(review.final_rating)}`}</dd>
+            </div>)}
+          </dl> : null}
           {scores.some(([, score]) => score != null) ? <dl className="detail-scores">{scores.filter(([, score]) => score != null).map(([label, score]) => <div key={label}><dt>{label}</dt><dd>{rating.full(score!)}</dd></div>)}</dl> : null}
         </section> : null}
 

@@ -1,13 +1,18 @@
-from typing import Literal
+import os
+from typing import Literal, Optional
+from uuid import UUID
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 
 from backend.album_routes import router as album_router
 from backend.artwork_routes import router as artwork_router
 from backend.backup_routes import router as backup_router
 from backend.calculation_routes import router as calculation_router
 from backend.discovery_routes import router as discovery_router
+from backend.friends_routes import router as friends_router
 from backend.genius_routes import router as genius_router
 from backend.identity import PublicUser, current_user
 from backend.library_routes import router as library_router
@@ -27,6 +32,25 @@ class SessionResponse(BaseModel):
     email: str
     display_name: str
     data_mode: Literal["staging"] = "staging"
+    library_id: Optional[UUID] = None
+    role: Optional[str] = None
+    friends_enabled: bool = False
+
+
+class ServicePrefixMiddleware:
+    """Accept requests that retain the API prefix at the service boundary."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        path = scope.get("path", "")
+        if scope["type"] == "http" and path.startswith("/api/"):
+            scope = {**scope, "path": path[4:]}
+            raw_path = scope.get("raw_path")
+            if raw_path and raw_path.startswith(b"/api/"):
+                scope["raw_path"] = raw_path[4:]
+        await self.app(scope, receive, send)
 
 
 app = FastAPI(
@@ -36,6 +60,35 @@ app = FastAPI(
     openapi_url="/v1/openapi.json",
 )
 
+
+@app.middleware("http")
+async def verify_account_request(request: Request, call_next):
+    if os.getenv("ENCORE_AUTH_MODE", "legacy").strip().lower() == "legacy":
+        return await call_next(request)
+    if request.url.path.rstrip("/").endswith("/v1/health") and request.method == "GET":
+        return await call_next(request)
+    try:
+        member = await run_in_threadpool(current_user, request)
+        expected_member = request.headers.get("x-encore-member")
+        expected_library = request.headers.get("x-encore-library")
+        if (expected_member and expected_member != str(member.user_id)) or (
+            expected_library and expected_library != str(member.library_id)
+        ):
+            raise HTTPException(403, "This change belongs to a different Encore library")
+        request.state.encore_member = member
+    except HTTPException as exc:
+        return JSONResponse(
+            {"detail": exc.detail},
+            status_code=exc.status_code,
+            headers={"Cache-Control": "private, no-store", **(exc.headers or {})},
+        )
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
+
+
+app.add_middleware(ServicePrefixMiddleware)
+
 app.include_router(calculation_router)
 app.include_router(library_router)
 app.include_router(album_router)
@@ -44,6 +97,7 @@ app.include_router(backup_router)
 app.include_router(spotify_router)
 app.include_router(genius_router)
 app.include_router(discovery_router)
+app.include_router(friends_router)
 
 
 @app.get("/v1/health", response_model=HealthResponse, tags=["system"])
@@ -67,4 +121,7 @@ def session(user: PublicUser = Depends(current_user)) -> SessionResponse:
         user_id=str(user.user_id),
         email=user.email,
         display_name=user.display_name,
+        library_id=user.library_id,
+        role=user.role,
+        friends_enabled=bool(user.library_id and get_settings().friends_enabled),
     )

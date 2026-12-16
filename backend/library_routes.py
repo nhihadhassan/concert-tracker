@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Any
@@ -57,6 +58,8 @@ def _text(value: str | None) -> str | None:
 def _translate_rest(exc: SupabaseRestError) -> HTTPException:
     if exc.status_code in {401, 403}:
         return HTTPException(status_code=exc.status_code, detail="Cloud authorization failed")
+    if exc.status_code == 404:
+        return HTTPException(status_code=404, detail="Record not found")
     if exc.status_code == 409:
         return HTTPException(status_code=409, detail="Cloud record conflict")
     if exc.status_code == 503:
@@ -328,7 +331,16 @@ def build_library(
             concert["status"] == "Cancelled"
             or current_attendee.attendance_status != "Did Not Attend"
         ):
-            personal_analytics_rows.append(analytics_row)
+            member_status = {
+                "Attended": "Attended",
+                "Planned": "Want to Go",
+                "Did Not Attend": concert["status"],
+            }[current_attendee.attendance_status]
+            personal_analytics_rows.append(
+                replace(analytics_row, status=member_status)
+                if getattr(rest, "library_id", None) and concert["status"] != "Cancelled"
+                else analytics_row
+            )
 
     analytics: AnalyticsResponse = analytics_response(calculate_analytics(analytics_rows))
     personal_analytics: AnalyticsResponse = analytics_response(
@@ -528,7 +540,7 @@ def create_concert(
         members = _member_rows(rest)
         attendee_ids = _validate_attendee_ids(
             members,
-            {str(value) for value in payload.attendee_user_ids},
+            set() if user.library_id else {str(value) for value in payload.attendee_user_ids},
             user_id,
         )
         if existing:
@@ -654,6 +666,18 @@ def delete_concert(
             raise HTTPException(status_code=404, detail="Concert not found")
         if int(current["row_version"]) != expected_row_version:
             raise _row_version_conflict(current)
+        if user.library_id and user.role != "owner":
+            contributors = (
+                ("concert_attendees", "user_id"), ("concert_reviews", "reviewer_user_id")
+            )
+            for table, field in contributors:
+                linked = rest.select(
+                    table, params={"concert_id": f"eq.{concert_id}", "deleted_at": "is.null"}
+                )
+                if any(str(row[field]) != user_id for row in linked):
+                    raise HTTPException(
+                        403, "Only the library owner can archive this shared concert"
+                    )
         changed = rest.update_count(
             "concerts",
             {
@@ -699,7 +723,7 @@ def update_attendees(
             raise HTTPException(status_code=404, detail="Concert not found")
         desired = _validate_attendee_ids(
             _member_rows(rest),
-            {str(value) for value in payload.attendee_user_ids},
+            set() if user.library_id else {str(value) for value in payload.attendee_user_ids},
             user_id,
         )
         existing = rest.select(
@@ -710,8 +734,16 @@ def update_attendees(
                 "deleted_at": "is.null",
             },
         )
-        existing_by_user = {str(row["user_id"]): row for row in existing}
-        active_status = _attendance_status(str(concert["status"]))
+        existing_by_user = {
+            str(row["user_id"]): row for row in existing
+            if not user.library_id or str(row["user_id"]) == user_id
+        }
+        active_status = (
+            payload.personal_status if user.library_id and payload.personal_status
+            else _attendance_status(str(concert["status"]))
+        )
+        if user.library_id and concert["status"] == "Cancelled" and active_status == "Planned":
+            raise HTTPException(422, "This concert has been cancelled")
         versions = []
         for attendee_user_id, current in existing_by_user.items():
             target_status = active_status if attendee_user_id in desired else "Did Not Attend"

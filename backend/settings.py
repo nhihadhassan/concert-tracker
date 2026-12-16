@@ -30,6 +30,11 @@ class Settings:
     setlistfm_api_key: str = ""
     data_provider: str = "supabase"
     database_url: str = ""
+    auth_mode: str = "legacy"
+    clerk_issuer: str = ""
+    clerk_secret_key: str = ""
+    clerk_app_origin: str = ""
+    friends_enabled: bool = False
 
     @property
     def rest_key(self) -> str:
@@ -51,7 +56,13 @@ class Settings:
     def from_environment(cls) -> "Settings":
         supabase_url = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
         publishable_key = os.getenv("SUPABASE_PUBLISHABLE_KEY", "").strip()
-        if not supabase_url or not publishable_key:
+        auth_mode = os.getenv("ENCORE_AUTH_MODE", "legacy").strip().lower()
+        clerk_app_origin = os.getenv("CLERK_APP_ORIGIN", "").strip().rstrip("/")
+        if not clerk_app_origin and os.getenv("VERCEL_ENV") == "preview":
+            deployment_host = os.getenv("VERCEL_URL", "").strip()
+            if deployment_host:
+                clerk_app_origin = f"https://{deployment_host}"
+        if auth_mode == "legacy" and (not supabase_url or not publishable_key):
             raise SettingsError("Supabase staging environment is not configured")
 
         raw_user_id = os.getenv("PUBLIC_USER_ID", DEFAULT_PUBLIC_USER_ID).strip()
@@ -81,6 +92,11 @@ class Settings:
             setlistfm_api_key=os.getenv("SETLISTFM_API_KEY", "").strip(),
             data_provider=os.getenv("DATA_PROVIDER", "supabase").strip().lower() or "supabase",
             database_url=os.getenv("DATABASE_URL", "").strip(),
+            auth_mode=auth_mode,
+            clerk_issuer=os.getenv("CLERK_ISSUER", "").strip().rstrip("/"),
+            clerk_secret_key=os.getenv("CLERK_SECRET_KEY", "").strip(),
+            clerk_app_origin=clerk_app_origin,
+            friends_enabled=os.getenv("ENCORE_FRIENDS_ENABLED", "").strip() == "true",
         )
 
 

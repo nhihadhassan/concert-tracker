@@ -1,0 +1,115 @@
+.friends-page {
+  color: var(--text, #f5eee7);
+  margin: 0 auto;
+  max-width: 67rem;
+  padding: clamp(1rem, 4vw, 3rem);
+}
+
+.friends-page h1 {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: clamp(3.5rem, 9vw, 7rem);
+  line-height: .9;
+  margin: .4em 0;
+}
+
+.friends-page h2,
+.concert-sharing h2 {
+  font-size: 1.35rem;
+  margin: 0 0 .75rem;
+}
+
+.friends-panel {
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  border-radius: .85rem;
+  margin-block: 1rem;
+  padding: 1rem;
+}
+
+.friends-panel form {
+  display: grid;
+  gap: .5rem;
+  justify-items: start;
+  margin-block: .75rem;
+}
+
+.friends-panel label {
+  display: grid;
+  gap: .35rem;
+  width: min(100%, 32rem);
+}
+
+.friends-panel input,
+.friends-panel textarea,
+.friends-panel select {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-radius: .45rem;
+  color: inherit;
+  font: inherit;
+  padding: .6rem .8rem;
+}
+
+.friends-panel textarea {
+  min-height: 6rem;
+  resize: vertical;
+}
+
+.friends-panel .friends-check,
+.friends-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+.friends-feed {
+  display: grid;
+  gap: 1.5rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.friends-list,
+.friends-connections {
+  list-style: none;
+  margin: .5rem 0;
+  padding: 0;
+}
+
+.friends-list li,
+.friends-connections li {
+  border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  display: flex;
+  gap: .75rem;
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+  padding: .85rem 0;
+}
+
+.friends-list h3,
+.friends-list p {
+  margin: .2rem 0;
+}
+
+.friend-review {
+  white-space: pre-wrap;
+}
+
+.friend-score {
+  font-size: 1.85rem;
+}
+
+.friend-report {
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  min-height: 2.25rem;
+  padding: 0;
+  text-decoration: underline;
+}
+
+@media (max-width: 650px) {
+  .friends-feed {
+    grid-template-columns: 1fr;
+  }
+}

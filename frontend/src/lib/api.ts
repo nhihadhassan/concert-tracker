@@ -51,15 +51,60 @@ const detailMessage = (detail: unknown) => {
   return 'Cloud request failed.'
 }
 
+type SessionBinding = {
+  getToken: () => Promise<string | null>
+  memberId?: string
+  libraryId?: string | null
+}
+
+let sessionBinding: SessionBinding | undefined
+
+export function bindApiSession(getToken: SessionBinding['getToken']) {
+  const binding: SessionBinding = { getToken }
+  sessionBinding = binding
+  return () => {
+    if (sessionBinding === binding) sessionBinding = undefined
+  }
+}
+
+export function bindApiMember(memberId: string, libraryId?: string | null) {
+  if (sessionBinding) {
+    sessionBinding.memberId = memberId
+    sessionBinding.libraryId = libraryId
+  }
+}
+
+async function encoreFetch(path: string, options: RequestInit = {}, expectedScope?: string) {
+  const headers = new Headers(options.headers)
+  const active = sessionBinding
+  const [expectedMember, expectedLibrary] = expectedScope?.split(':') ?? []
+  if (expectedMember && (active?.memberId !== expectedMember || active.libraryId !== expectedLibrary)) {
+    throw new ApiError(401, 'Sign in to the account that queued this change.', null)
+  }
+  if (active) {
+    const token = await active.getToken()
+    if (!token || sessionBinding !== active) {
+      throw new ApiError(401, 'Sign in to Encore again.', null)
+    }
+    headers.set('Authorization', `Bearer ${token}`)
+    if (expectedMember) headers.set('X-Encore-Member', expectedMember)
+    if (expectedLibrary) headers.set('X-Encore-Library', expectedLibrary)
+  }
+  const response = await fetch(`/api${path}`, { ...options, headers })
+  if (sessionBinding !== active) throw new ApiError(401, 'Your Encore account changed.', null)
+  return response
+}
+
 export async function apiRequest<T>(
   path: string,
   options: RequestInit = {},
   idempotencyKey?: string,
+  expectedScope?: string,
 ): Promise<T> {
   const headers = new Headers(options.headers)
   if (options.body) headers.set('Content-Type', 'application/json')
   if (idempotencyKey) headers.set('Idempotency-Key', idempotencyKey)
-  const response = await fetch(`/api${path}`, { ...options, headers })
+  const response = await encoreFetch(path, { ...options, headers }, expectedScope)
   if (!response.ok) {
     const body = await response.json().catch(() => ({ detail: 'Cloud request failed.' }))
     throw new ApiError(response.status, detailMessage(body.detail), body.detail)
@@ -196,11 +241,12 @@ export const sendQueuedMutation = (mutation: QueuedMutation) => {
       body: mutation.method === 'DELETE' ? undefined : JSON.stringify(mutation.body),
     },
     mutation.idempotencyKey,
+    mutation.scope,
   )
 }
 
 export async function downloadCsv(): Promise<void> {
-  const response = await fetch('/api/v1/concerts/export.csv')
+  const response = await encoreFetch('/v1/concerts/export.csv')
   if (!response.ok) throw new ApiError(response.status, 'CSV export failed.', null)
   const blob = await response.blob()
   const url = URL.createObjectURL(blob)
