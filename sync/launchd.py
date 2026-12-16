@@ -118,6 +118,9 @@ def main() -> None:
     install_parser.add_argument("--mirror-supabase", action="store_true")
     install_parser.add_argument("--google-spreadsheet-id", default="")
     install_parser.add_argument("--google-credentials-file", type=Path)
+    install_parser.add_argument(
+        "--library-id", default="", help="Encore library UUID for scoped backup"
+    )
     install_parser.add_argument("--python-path", type=Path, default=Path(sys.executable))
     runtime = default_artifact_runtime()
     install_parser.add_argument("--node-path", type=Path, default=runtime / "node" / "bin" / "node")
@@ -150,6 +153,7 @@ def main() -> None:
                 str(args.google_credentials_file.expanduser().resolve())
                 if args.google_credentials_file else ""
             ),
+            library_id=args.library_id,
             owner_email=OWNER_EMAIL,
             # Keep the virtual-environment entry path. Resolving its symlink would
             # bypass the venv and launch Apple's base Python without dependencies.

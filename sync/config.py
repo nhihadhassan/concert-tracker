@@ -6,6 +6,7 @@ import re
 import tempfile
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from uuid import UUID
 
 APP_SUPPORT_NAME = "Concert Tracker Backup"
 CONFIG_VERSION = 1
@@ -52,6 +53,7 @@ class BackupConfig:
     mirror_supabase: bool = False
     google_spreadsheet_id: str = ""
     google_credentials_file: str = ""
+    library_id: str = ""
     version: int = CONFIG_VERSION
 
     @property
@@ -101,6 +103,10 @@ class BackupConfig:
             credentials = Path(self.google_credentials_file)
             if not credentials.is_absolute() or not credentials.is_file():
                 raise ValueError("Google Sheets credentials must point to an existing file")
+        if self.library_id:
+            if self.data_provider != "neon":
+                raise ValueError("Library-scoped backup requires the Neon data provider")
+            UUID(self.library_id)
         expected_owner = os.getenv("PUBLIC_USER_EMAIL", "").strip().lower()
         if expected_owner and self.owner_email.lower() != expected_owner:
             raise ValueError("The backup agent must authenticate as the configured owner")

@@ -197,8 +197,15 @@ class NeonRestClient:
             with self._snapshot_connection.cursor() as cur:
                 yield cur
         else:
-            with self._connect() as conn, conn.cursor() as cur:
+            with self._connection() as conn, conn.cursor() as cur:
                 yield cur
+    @contextmanager
+    def _connection(self):
+        with self._connect() as connection:
+            yield connection
+
+    def _where(self, resource, filters, *, write=False):
+        return _where_clause(filters)
 
     def _with_created_defaults(self, resource: str, row: dict[str, Any]) -> dict[str, Any]:
         if resource not in _AUDITED_TABLES:
@@ -222,7 +229,7 @@ class NeonRestClient:
         params: dict[str, Any] | None = None,
     ) -> list[dict[str, Any]]:
         parts = _split_filters(params)
-        where_sql, values = _where_clause(parts["filters"])
+        where_sql, values = self._where(resource, parts["filters"])
         sql = (
             f"SELECT {_select_columns(parts['select'])} FROM {_quote_ident(resource)}"
             f"{where_sql}{_order_clause(parts['order'])}"
@@ -261,7 +268,7 @@ class NeonRestClient:
             f"INSERT INTO {_quote_ident(resource)} ({column_sql}) VALUES {placeholders} RETURNING *"
         )
         try:
-            with self._connect() as conn, conn.cursor() as cur:
+            with self._connection() as conn, conn.cursor() as cur:
                 cur.execute(sql, values)
                 return [_json_safe_row(row) for row in cur.fetchall()]
         except psycopg.Error as exc:
@@ -277,14 +284,14 @@ class NeonRestClient:
     ) -> list[dict[str, Any]]:
         payload = self._with_updated_actor(resource, payload)
         parts = _split_filters(params)
-        where_sql, where_values = _where_clause(parts["filters"])
+        where_sql, where_values = self._where(resource, parts["filters"], write=True)
         columns = list(payload.keys())
         set_sql = ", ".join(f"{_quote_ident(c)} = %s" for c in columns)
         returning = " RETURNING *" if return_rows else ""
         sql = f"UPDATE {_quote_ident(resource)} SET {set_sql}{where_sql}{returning}"
         values = [_adapt_value(payload[c]) for c in columns] + where_values
         try:
-            with self._connect() as conn, conn.cursor() as cur:
+            with self._connection() as conn, conn.cursor() as cur:
                 cur.execute(sql, values)
                 return [_json_safe_row(row) for row in cur.fetchall()] if return_rows else []
         except psycopg.Error as exc:
@@ -299,13 +306,13 @@ class NeonRestClient:
     ) -> int:
         payload = self._with_updated_actor(resource, payload)
         parts = _split_filters(params)
-        where_sql, where_values = _where_clause(parts["filters"])
+        where_sql, where_values = self._where(resource, parts["filters"], write=True)
         columns = list(payload.keys())
         set_sql = ", ".join(f"{_quote_ident(c)} = %s" for c in columns)
         sql = f"UPDATE {_quote_ident(resource)} SET {set_sql}{where_sql}"
         values = [_adapt_value(payload[c]) for c in columns] + where_values
         try:
-            with self._connect() as conn, conn.cursor() as cur:
+            with self._connection() as conn, conn.cursor() as cur:
                 cur.execute(sql, values)
                 return cur.rowcount
         except psycopg.Error as exc:
@@ -314,7 +321,7 @@ class NeonRestClient:
     def rpc(self, function: str, payload: dict[str, Any]) -> Any:
         # Only caller in this codebase is restore_encore_backup(payload, actor_id, mutation_id).
         try:
-            with self._connect() as conn, conn.cursor() as cur:
+            with self._connection() as conn, conn.cursor() as cur:
                 cur.execute(
                     f"SELECT {_quote_ident(function)}(%s::jsonb, %s::uuid, %s::uuid)",
                     [
@@ -348,7 +355,7 @@ class NeonRestClient:
         """
         parts = _split_filters(params)
         try:
-            with self._connect() as conn, conn.cursor() as cur:
+            with self._connection() as conn, conn.cursor() as cur:
                 is_upsert = (
                     method == "POST"
                     and parts["on_conflict"]
@@ -372,7 +379,7 @@ class NeonRestClient:
                     )
                     cur.execute(sql, [_adapt_value(row[c]) for c in columns])
                 elif method == "DELETE":
-                    where_sql, values = _where_clause(parts["filters"])
+                    where_sql, values = self._where(resource, parts["filters"], write=True)
                     cur.execute(f"DELETE FROM {_quote_ident(resource)}{where_sql}", values)
                 else:
                     raise ValueError(f"Unsupported raw request: {method} {resource}")

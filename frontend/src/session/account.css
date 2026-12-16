@@ -1,0 +1,14 @@
+.encore-account-screen {
+  align-content: center;
+  display: grid;
+  gap: 2rem;
+  justify-items: center;
+  min-height: 100dvh;
+  padding: 2rem 1rem;
+}
+
+.encore-account-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding: .5rem 1rem;
+}

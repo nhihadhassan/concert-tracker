@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
 from typing import Any
 
 import httpx
-from fastapi import HTTPException, status
+from fastapi import Depends, HTTPException, status
 
+from backend.identity import PublicUser, current_user
 from backend.settings import SettingsError, get_settings
 
 
@@ -127,7 +129,7 @@ class SupabaseRestClient:
         return response.json()
 
 
-def get_rest_client() -> SupabaseRestClient:
+def get_rest_client(user: PublicUser = Depends(current_user)) -> Iterator[SupabaseRestClient]:
     try:
         settings = get_settings()
     except SettingsError as exc:
@@ -135,6 +137,19 @@ def get_rest_client() -> SupabaseRestClient:
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=str(exc),
         ) from exc
+    if settings.auth_mode == "clerk":
+        from backend.account_data import AccountData
+
+        if user.library_id is None or settings.data_provider != "neon":
+            raise HTTPException(403, "This account needs an Encore library")
+        try:
+            with AccountData(settings.database_url, user).account_transaction() as client:
+                yield client
+        except SupabaseRestError as exc:
+            raise HTTPException(exc.status_code, exc.message) from exc
+        return
+    if settings.auth_mode != "legacy":
+        raise HTTPException(503, "Account sign-in is not configured")
     if settings.data_provider == "neon":
         # Imported lazily so the Supabase path never needs psycopg installed,
         # and to keep this file a complete, standalone Supabase client -- the
@@ -142,5 +157,6 @@ def get_rest_client() -> SupabaseRestClient:
         # a code change". See docs/DATA_PROVIDERS.md.
         from backend.neon_rest import NeonRestClient
 
-        return NeonRestClient(settings.database_url, settings.public_user_id)
-    return SupabaseRestClient(settings.supabase_url, settings.rest_key)
+        yield NeonRestClient(settings.database_url, settings.public_user_id)
+        return
+    yield SupabaseRestClient(settings.supabase_url, settings.rest_key)

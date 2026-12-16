@@ -272,6 +272,8 @@ def preview_backup(
     user: PublicUser = Depends(current_user),
     rest: SupabaseRestClient = Depends(get_rest_client),
 ) -> BackupPreviewResponse:
+    if user.library_id and user.role != "owner":
+        raise HTTPException(403, "Only the library owner can restore a backup")
     try:
         return _preview(payload.backup, build_library(rest, str(user.user_id)), _member_rows(rest))
     except SupabaseRestError as exc:
@@ -286,6 +288,8 @@ def restore_backup(
     rest: SupabaseRestClient = Depends(get_rest_client),
 ) -> BackupRestoreResponse:
     request_hash = _stable_hash(payload.model_dump(mode="json"))
+    if user.library_id and user.role != "owner":
+        raise HTTPException(403, "Only the library owner can restore a backup")
     try:
         replay = _read_replay(rest, str(user.user_id), idempotency_key, request_hash)
         if replay:

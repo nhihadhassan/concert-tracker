@@ -12,7 +12,7 @@ import {
 } from '../lib/offline'
 import type { ConflictState, LibraryResponse, QueuedMutation, ReviewWrite, SyncState } from '../types'
 
-const LIBRARY_KEY = ['concert-library'] as const
+const LEGACY_LIBRARY_KEY = ['concert-library'] as const
 // Realtime needed a signed-in Supabase client; without one the library polls instead.
 const REFRESH_INTERVAL_MS = 60_000
 
@@ -27,7 +27,13 @@ const conflictFromError = (mutation: QueuedMutation, error: ApiError): ConflictS
   }
 }
 
-export function useConcertLibrary() {
+export function useConcertLibrary(scope?: string) {
+  const libraryKey = useMemo(() => scope ? [...LEGACY_LIBRARY_KEY, scope] : LEGACY_LIBRARY_KEY, [scope])
+  const active = useRef(false)
+  useEffect(() => {
+    active.current = true
+    return () => { active.current = false }
+  }, [])
   const queryClient = useQueryClient()
   const [outbox, setOutbox] = useState<QueuedMutation[]>([])
   const [online, setOnline] = useState(() => navigator.onLine)
@@ -39,15 +45,15 @@ export function useConcertLibrary() {
   const flushRef = useRef<() => Promise<void>>(async () => undefined)
 
   const query = useQuery({
-    queryKey: LIBRARY_KEY,
+    queryKey: libraryKey,
     queryFn: async () => {
       try {
         const library = await fetchLibrary()
-        await writeSnapshot(library)
+        await writeSnapshot(library, scope)
         return library
       } catch (error) {
         if (error instanceof ApiError && error.status < 500) throw error
-        const snapshot = await readSnapshot()
+        const snapshot = await readSnapshot(scope)
         if (snapshot) return snapshot
         throw error
       }
@@ -57,8 +63,8 @@ export function useConcertLibrary() {
   })
 
   const refreshPending = useCallback(async () => {
-    setOutbox(await listOutbox())
-  }, [])
+    setOutbox(await listOutbox(scope))
+  }, [scope])
 
   const flushOutbox = useCallback(async () => {
     if (!navigator.onLine || conflict) return
@@ -73,8 +79,9 @@ export function useConcertLibrary() {
     try {
       do {
         flushRequested.current = false
-        const queued = await listOutbox()
+        const queued = await listOutbox(scope)
         for (const mutation of queued) {
+          if (!active.current) return
           if (mutation.reviewIssue) continue
           try {
             await sendQueuedMutation(mutation)
@@ -106,15 +113,15 @@ export function useConcertLibrary() {
         }
         if (refreshLibrary) {
           refreshLibrary = false
-          await queryClient.invalidateQueries({ queryKey: LIBRARY_KEY })
+          await queryClient.invalidateQueries({ queryKey: libraryKey })
         }
       } while (flushRequested.current)
     } finally {
-      if (refreshLibrary) await queryClient.invalidateQueries({ queryKey: LIBRARY_KEY })
+      if (refreshLibrary) await queryClient.invalidateQueries({ queryKey: libraryKey })
       flushingRef.current = false
       setFlushing(false)
     }
-  }, [conflict, queryClient, refreshPending])
+  }, [conflict, libraryKey, queryClient, refreshPending, scope])
 
   flushRef.current = flushOutbox
 
@@ -139,16 +146,17 @@ export function useConcertLibrary() {
     mutation: QueuedMutation,
     optimisticUpdate: (library: LibraryResponse) => LibraryResponse,
   ) => {
-    await persistMutation(mutation)
-    queryClient.setQueryData<LibraryResponse>(LIBRARY_KEY, (current) => {
+    if (!active.current) return
+    await persistMutation(scope ? { ...mutation, scope } : mutation)
+    queryClient.setQueryData<LibraryResponse>(libraryKey, (current) => {
       if (!current) return current
       const updated = optimisticUpdate(current)
-      void writeSnapshot(updated)
+      void writeSnapshot(updated, scope)
       return updated
     })
     await refreshPending()
     if (navigator.onLine) await flushRef.current()
-  }, [queryClient, refreshPending])
+  }, [libraryKey, queryClient, refreshPending, scope])
 
   const replaceRejectedReview = useCallback(async (rejected: QueuedMutation, review: ReviewWrite) => {
     const original = rejected.body as ReviewWrite
@@ -177,9 +185,9 @@ export function useConcertLibrary() {
     await removeMutation(conflict.mutation.id)
     setConflict(null)
     await refreshPending()
-    await queryClient.invalidateQueries({ queryKey: LIBRARY_KEY })
+    await queryClient.invalidateQueries({ queryKey: libraryKey })
     void flushRef.current()
-  }, [conflict, queryClient, refreshPending])
+  }, [conflict, libraryKey, queryClient, refreshPending])
 
   const retryConflict = useCallback(async () => {
     if (!conflict?.current || queuedReviewConcertId(conflict.mutation)) return

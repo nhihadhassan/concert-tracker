@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react'
-import { apiRequest } from '../lib/api'
+import { apiRequest, bindApiMember } from '../lib/api'
 
 export interface SessionMember {
   user_id: string
   email: string
   display_name: string
   data_mode: 'staging'
+  library_id?: string | null
+  role?: 'owner' | 'editor' | null
+  friends_enabled?: boolean
 }
 
 export type SessionStatus = 'loading' | 'ready' | 'error'
@@ -17,17 +20,29 @@ interface SessionState {
 }
 
 /**
- * The app has no sign-in. `/v1/session` reports the single identity the API
- * runs every request as, which the UI needs to attribute reviews and stats.
+ * The session identifies the member and library used for reviews and stats.
  */
 export function useSession(): SessionState {
   const [state, setState] = useState<SessionState>({ error: '', member: null, status: 'loading' })
 
   useEffect(() => {
     let active = true
-    apiRequest<SessionMember>('/v1/session')
+    const current = new URL(window.location.href)
+    const proof = current.searchParams.get('join')
+    apiRequest<SessionMember>('/v1/session', {
+      headers: proof ? { 'X-Encore-Enrollment': proof } : undefined,
+    })
       .then((member) => {
-        if (active) setState({ error: '', member, status: 'ready' })
+        if (active) {
+          if (proof) {
+            current.searchParams.delete('join')
+            current.searchParams.delete('__clerk_ticket')
+            current.searchParams.delete('__clerk_status')
+            window.history.replaceState(window.history.state, '', current)
+          }
+          bindApiMember(member.user_id, member.library_id)
+          setState({ error: '', member, status: 'ready' })
+        }
       })
       .catch((reason: unknown) => {
         if (!active) return

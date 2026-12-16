@@ -27,3 +27,4 @@ Thumbs.db
 
 # Local deployment identity (emails, PIN) -- never commit
 config.js
+.vercel

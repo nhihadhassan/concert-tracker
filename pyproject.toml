@@ -7,6 +7,7 @@ dependencies = [
   "fastapi>=0.115,<0.116",
   "httpx>=0.27,<1",
   "psycopg[binary]>=3.1,<4",
+  "PyJWT[crypto]>=2.10,<3",
 ]
 
 [project.optional-dependencies]
@@ -41,6 +42,8 @@ select = ["E", "F", "I", "UP"]
 "backend/album_models.py" = ["UP006", "UP035", "UP045"]
 "backend/backup_routes.py" = ["UP045"]
 "backend/genius_routes.py" = ["UP045"]
+"backend/friends_routes.py" = ["UP045"]
+"backend/identity.py" = ["UP045"]
 "backend/library_models.py" = ["UP006", "UP035", "UP045"]
 "backend/spotify_routes.py" = ["UP045"]
 

@@ -225,6 +225,7 @@ export interface ConcertUpdate extends ConcertFields {
 }
 
 export interface AttendanceWrite {
+  personal_status?: AttendanceStatus
   attendee_user_ids: string[]
   expected_versions: Record<string, number>
 }
@@ -236,6 +237,7 @@ export interface ConcertFormSubmission {
 }
 
 export interface QueuedMutation {
+  scope?: string
   id: string
   idempotencyKey: string
   method: 'POST' | 'PATCH' | 'PUT' | 'DELETE'

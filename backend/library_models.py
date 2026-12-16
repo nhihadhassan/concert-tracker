@@ -125,6 +125,7 @@ class ConcertUpdate(ConcertFields):
 
 
 class AttendanceWrite(StrictInput):
+    personal_status: Optional[Literal["Planned", "Attended", "Did Not Attend"]] = None
     attendee_user_ids: List[UUID] = Field(default_factory=list, max_length=10)
     expected_versions: Dict[str, int] = Field(default_factory=dict)
 

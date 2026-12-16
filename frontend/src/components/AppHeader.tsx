@@ -4,8 +4,9 @@ import { AnimatePresence, m } from 'motion/react'
 import type { SyncState } from '../types'
 
 interface AppHeaderProps {
-  activeView: 'concerts' | 'albums' | 'stats' | 'wrapped' | 'settings'
+  activeView: 'concerts' | 'albums' | 'stats' | 'wrapped' | 'settings' | 'friends'
   addLabel?: string
+  hasFriends?: boolean
   darkMode: boolean
   loading?: boolean
   memberName?: string
@@ -36,12 +37,13 @@ const navigationItems: Array<{ href: string; icon: typeof ListMusic; label: stri
   { href: '/?view=albums', icon: Disc3, label: 'Albums', view: 'albums' },
   { href: '/?view=stats', icon: BarChart3, label: 'Stats', view: 'stats' },
   { href: '/?view=wrapped', icon: Sparkles, label: 'Wrapped', view: 'wrapped' },
+  { href: '/?view=friends', icon: ListMusic, label: 'Friends', view: 'friends' },
   { href: '/?view=settings', icon: Settings, label: 'Settings', view: 'settings' },
 ]
 
-const PrimaryNavigation = ({ className, activeView, onViewNavigate }: Pick<AppHeaderProps, 'activeView' | 'onViewNavigate'> & { className: string }) => (
+const PrimaryNavigation = ({ className, activeView, onViewNavigate, hasFriends }: Pick<AppHeaderProps, 'activeView' | 'onViewNavigate' | 'hasFriends'> & { className: string }) => (
   <nav className={`primary-nav ${className}`} aria-label={className.includes('mobile') ? 'Mobile navigation' : 'Primary navigation'}>
-    {navigationItems.map(({ href, icon: Icon, label, view }) => (
+    {navigationItems.filter((item) => hasFriends || item.view !== 'friends').map(({ href, icon: Icon, label, view }) => (
       <a key={view} href={href} className={activeView === view ? 'active' : ''} aria-current={activeView === view ? 'page' : undefined} onClick={(event) => onViewNavigate?.(event, view)}>
         <Icon size={17} aria-hidden="true" />{label}
       </a>
@@ -99,14 +101,14 @@ export function AppHeader(props: AppHeaderProps) {
             <div className="export-menu-popover" role="group" aria-label="Export concert data">
               <button type="button" onClick={() => props.onExportCsv && runExport(props.onExportCsv)}><Table2 size={17} aria-hidden="true" /><span><strong>CSV spreadsheet</strong><small>Concert rows for analysis</small></span></button>
               <button type="button" onClick={() => props.onExportJson && runExport(props.onExportJson)}><FileJson size={17} aria-hidden="true" /><span><strong>JSON backup</strong><small>Complete library snapshot</small></span></button>
-              <button type="button" onClick={() => props.onRestoreBackup && runExport(props.onRestoreBackup)}><FileUp size={17} aria-hidden="true" /><span><strong>Restore backup</strong><small>Preview changes before restoring</small></span></button>
+              {props.onRestoreBackup ? <button type="button" onClick={() => runExport(props.onRestoreBackup!)}><FileUp size={17} aria-hidden="true" /><span><strong>Restore backup</strong><small>Preview changes before restoring</small></span></button> : null}
               <button type="button" onClick={() => props.onExportCalendar && runExport(props.onExportCalendar)}><CalendarPlus size={17} aria-hidden="true" /><span><strong>Upcoming calendar</strong><small>ICS file for calendar apps</small></span></button>
             </div>
           </details>
           <button className="button button-primary" type="button" onClick={props.onAdd}><Plus size={18} aria-hidden="true" /><span>{props.addLabel}</span></button>
         </div>}
       </div>
-      <PrimaryNavigation className="encore-navigation" activeView={props.activeView} onViewNavigate={props.onViewNavigate} />
+      <PrimaryNavigation className="encore-navigation" activeView={props.activeView} hasFriends={props.hasFriends} onViewNavigate={props.onViewNavigate} />
     </header>
   </>
 }

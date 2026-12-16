@@ -28,17 +28,45 @@ def _rest_client(config: BackupConfig) -> SupabaseRestClient | NeonRestClient:
     )
 
 
+def _snapshot(rest, config: BackupConfig) -> dict[str, Any]:
+    library = build_library(rest, config.public_user_id)
+    if not any(
+        str(member.user_id) == config.public_user_id
+        and member.email.lower() == config.owner_email.lower()
+        for member in library.members
+    ):
+        raise RuntimeError("The configured backup owner is not an active app member")
+    payload = library.model_dump(mode="json")
+    payload["albums"] = build_album_library(rest).model_dump(mode="json")["albums"]
+    return payload
+
+
 def fetch_library(config: BackupConfig) -> dict[str, Any]:
+    if config.library_id:
+        from backend.account_data import AccountData
+        from backend.identity import PublicUser
+
+        owner = PublicUser(
+            user_id=UUID(config.public_user_id),
+            email=config.owner_email,
+            display_name="Backup",
+            library_id=UUID(config.library_id),
+            role="owner",
+        )
+        with AccountData(config.database_url, owner).account_transaction(backup=True) as reader:
+            return _snapshot(reader, config)
+    if config.data_provider == "neon":
+        import psycopg
+
+        with psycopg.connect(config.database_url, connect_timeout=5) as connection:
+            has_identity_table = connection.execute(
+                "select to_regclass('public.auth_identities') is not null"
+            ).fetchone()[0]
+            if has_identity_table and connection.execute(
+                "select exists (select 1 from public.auth_identities)"
+            ).fetchone()[0]:
+                raise RuntimeError("Set the Encore backup library before backing up this database")
     rest = _rest_client(config)
     source = rest.read_snapshot() if isinstance(rest, NeonRestClient) else nullcontext(rest)
     with source as reader:
-        library = build_library(reader, config.public_user_id)
-        if not any(
-            str(member.user_id) == config.public_user_id
-            and member.email.lower() == config.owner_email.lower()
-            for member in library.members
-        ):
-            raise RuntimeError("The configured backup owner is not the Neon/Supabase app user")
-        payload = library.model_dump(mode="json")
-        payload["albums"] = build_album_library(reader).model_dump(mode="json")["albums"]
-    return payload
+        return _snapshot(reader, config)
