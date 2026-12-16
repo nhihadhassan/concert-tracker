@@ -238,6 +238,67 @@ describe('Concert Tracker cloud shell', () => {
     expect(screen.getByRole('heading', { name: 'No concerts match' })).toBeInTheDocument()
   })
 
+  it('prompts for past planned shows and moves an unrated show to Needs review after attendance syncs', async () => {
+    window.history.replaceState({}, '', '/')
+    const [, upcoming] = library.concerts
+    const past = { ...upcoming, id: 'past', artist: 'Past planned show', date: '2024-07-18', image: null }
+    const today = new Intl.DateTimeFormat('sv-SE').format(new Date())
+    cloudState.library = {
+      ...library,
+      concerts: [
+        past,
+        upcoming,
+        { ...past, id: 'today', date: today },
+        { ...past, id: 'other', attendees: [{ ...past.attendees[0], user_id: library.members[1].user_id }] },
+        { ...past, id: 'skipped', attendees: [{ ...past.attendees[0], attendance_status: 'Did Not Attend' }] },
+        { ...past, id: 'cancelled', status: 'Cancelled' },
+      ],
+    }
+    const view = render(<Dashboard member={member} />)
+    const summary = await screen.findByText('Confirm attendance')
+    const queue = summary.closest('details')!
+    fireEvent.click(summary)
+    expect(within(queue).getAllByRole('button')).toHaveLength(1)
+    const opener = within(queue).getByRole('button', { name: /^Confirm attendance for Past planned show/ })
+    fireEvent.click(opener)
+    let dialog = await screen.findByRole('dialog', { name: 'Confirm attendance for Past planned show' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(opener).toHaveFocus())
+    expect(cloudState.executeMutation).not.toHaveBeenCalled()
+
+    fireEvent.click(opener)
+    dialog = await screen.findByRole('dialog', { name: 'Confirm attendance for Past planned show' })
+    expect(within(dialog).getByRole('checkbox', { name: 'Nhihad attended' })).toBeChecked()
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Rachel attended' }))
+    fireEvent.submit(within(dialog).getByRole('button', { name: 'Save attendance' }).closest('form')!)
+    await waitFor(() => expect(dialog).not.toBeInTheDocument())
+    expect(cloudState.executeMutation).toHaveBeenCalledTimes(2)
+    expect(cloudState.executeMutation).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      method: 'PATCH',
+      path: '/v1/concerts/past',
+      body: expect.objectContaining({ status: 'Attended', expected_row_version: past.row_version }),
+    }), expect.any(Function))
+    expect(cloudState.executeMutation).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      method: 'PUT',
+      path: '/v1/concerts/past/attendees',
+      body: expect.objectContaining({ attendee_user_ids: library.members.map((entry) => entry.user_id) }),
+    }), expect.any(Function))
+
+    cloudState.library = {
+      ...cloudState.library,
+      concerts: cloudState.library.concerts.map((row) => row.id !== past.id ? row : {
+        ...row,
+        status: 'Attended',
+        attendees: row.attendees.map((attendee) => ({ ...attendee, attendance_status: 'Attended' })),
+      }),
+    }
+    view.rerender(<Dashboard member={member} />)
+    expect(screen.queryByText('Confirm attendance')).not.toBeInTheDocument()
+    const reviewSummary = screen.getByText('Needs review')
+    fireEvent.click(reviewSummary)
+    expect(within(reviewSummary.closest('details')!).getByRole('button', { name: /^Review: Past planned show/ })).toBeInTheDocument()
+  })
+
   it('queues only a personal rating for an attended show and removes it after sync', async () => {
     window.history.replaceState({}, '', '/')
     const [base, upcoming] = library.concerts
@@ -701,6 +762,8 @@ describe('Concert Tracker cloud shell', () => {
 
   it('closes export options with Escape and returns focus', async () => {
     render(<Dashboard member={member} />)
+    const heading = screen.getByRole('heading', { name: 'Concert Archive', level: 1 })
+    await waitFor(() => expect(heading).toHaveFocus())
     const toggle = screen.getByLabelText('Export options')
     const menu = toggle.closest('details')
     fireEvent.click(toggle)

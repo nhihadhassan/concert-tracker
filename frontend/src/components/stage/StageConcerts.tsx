@@ -12,6 +12,7 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUpRight,
+  CalendarCheck,
   ChevronDown,
   Music2,
   PencilLine,
@@ -356,6 +357,7 @@ export function StageConcerts({
   queuedReviewIds,
   reviewIssues,
   onReview,
+  onConfirmAttendance,
   onOpen,
   onClassic,
   onAdd,
@@ -370,6 +372,7 @@ export function StageConcerts({
   queuedReviewIds: ReadonlySet<string>
   reviewIssues: QueuedMutation[]
   onReview: (concert: Concert, opener: HTMLButtonElement) => void
+  onConfirmAttendance: (concert: Concert, opener: HTMLButtonElement) => void
   onOpen: (concert: Concert) => void
   onClassic: (event: MouseEvent<HTMLAnchorElement>) => void
   onAdd: () => void
@@ -404,6 +407,10 @@ export function StageConcerts({
   const reviewIssuesByConcert = new Set(reviewIssues.map(queuedReviewConcertId))
   const today = new Date()
   const localDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+  const needsAttendance = personalConcerts.filter((concert) =>
+    concert.status === 'Want to Go' && concert.date < localDate
+    && concert.attendees.some((attendee) => attendee.user_id === memberId && attendee.attendance_status === 'Planned'),
+  ).sort((a, b) => b.date.localeCompare(a.date))
   const featured = selectFeaturedConcert(personalConcerts, localDate)
   const palette =
     selectedYear === 'all' ? 0 : Number(selectedYear) % palettes.length
@@ -459,6 +466,33 @@ export function StageConcerts({
             Replay{selectedYear === 'all' ? '' : ` ${selectedYear}`}
           </button>
         </div>
+        {needsAttendance.length > 0 && (
+          <details className="stage-review-queue">
+            <summary id="stage-attendance-toggle">
+              <CalendarCheck size={18} aria-hidden="true" />
+              <span>Confirm attendance</span>
+              <span className="stage-review-count">{needsAttendance.length}</span>
+              <ChevronDown className="stage-review-chevron" size={17} aria-hidden="true" />
+            </summary>
+            <ul>
+              {needsAttendance.map((concert) => (
+                <li key={concert.id}>
+                  <div>
+                    <strong>{concert.artist}</strong>
+                    <small>{stageDate(concert.date)} · {venueName(concert.venue)}</small>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={`Confirm attendance for ${concert.artist}, ${stageDate(concert.date)}`}
+                    onClick={(event) => onConfirmAttendance(concert, event.currentTarget)}
+                  >
+                    Confirm
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
         {needsReview.length > 0 && (
           <details className="stage-review-queue">
             <summary id="stage-needs-review-toggle">
