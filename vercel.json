@@ -14,6 +14,14 @@
   "headers": [
     { "source": "/:path*", "headers": [{ "key": "Referrer-Policy", "value": "no-referrer" }] }
   ],
+  "redirects": [
+    {
+      "source": "/",
+      "has": [{ "type": "host", "value": "concert-tracker-sepia.vercel.app" }],
+      "destination": "https://encore.nhihadhassan.ca/",
+      "permanent": false
+    }
+  ],
   "rewrites": [
     { "source": "/", "destination": { "service": "frontend", "path": "/index.html" } },
     {
