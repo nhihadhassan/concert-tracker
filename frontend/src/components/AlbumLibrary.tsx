@@ -3,6 +3,7 @@ import './stage/companion.css'
 import { RecordRoom } from './cinematic/RecordRoom'
 import { BookOpenText, Disc3, Plus, Search } from 'lucide-react'
 import type { Album } from '../types'
+import { AlbumRecap } from './AlbumRecap'
 
 interface AlbumLibraryProps {
   albums: Album[]
@@ -55,6 +56,8 @@ export function AlbumLibrary({
           <button type="button" onClick={onAdd}>Try Spotify search</button>
         </div>
       ) : null}
+
+      {!loading && !error ? <AlbumRecap albums={albums} memberId={currentUserId} /> : null}
 
       {albums.length && !loading ? <div className="album-view-switch" role="group" aria-label="Album view">
         <button type="button" aria-pressed={view === 'shelf'} onClick={() => changeView('shelf')}>Record room</button>
