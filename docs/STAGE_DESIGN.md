@@ -32,7 +32,7 @@ bold motion and lighting over a modest rearrangement of ordinary dashboard cards
 | Colour | Default hot orange (`#ff7149`); year palettes also use violet, teal, gold, and rose. Poster glow comes from that poster's artwork. |
 | Depth | Layer blurred artwork, gradients, haze, light beams, typography, and a cream ticket. Use perspective and restrained spring tilt for depth. |
 | Header | Centered Encore wordmark with a simple E symbol; centered navigation beneath. Near-black canvas, cream text, warm active underline, compact actions. The shared header keeps these colours in either app theme. |
-| Archive | Large 4:5 posters; three columns on desktop and two on small screens. No decorative numbering. Ratings use a 100-point display scale and standalone condensed numerals (e.g. 100 or 97), with a short accent underline and no denominator or badge box. Unrated shows retain a separate status label. |
+| Archive | Large 4:5 posters; three columns on desktop and two on small screens. No decorative numbering. The default 100-point scale uses standalone condensed numerals and a short accent underline. When the member chooses another display scale, include its unit. Unrated shows retain a separate status label. |
 | Restraint | Concentrate drama in the stage, artwork, and transitions. Keep filters, editing, and navigation predictable. Avoid adding decorative cards, badges, or captions everywhere. |
 
 The current dimensional treatment uses CSS perspective and Motion springs. It does not require
@@ -150,8 +150,7 @@ The concert editor keeps a real artwork and saved-rating sidebar visible while s
 desktop; mobile dialogs fill the viewport. Form labels retain score ranges and validation,
 while redundant instructional paragraphs are omitted. Manual ratings still require a reason.
 
-Stage concert details use open score, fact, companion, and notes sections. Stats displays
-standalone 100-point scores, including zero; keep the scale available in accessible names.
+Stage concert details use open score, fact, companion, and notes sections. Stats uses the member’s display scale, including zero. Keep the scale available in accessible names.
 Wrapped keeps its film and shows a larger highest-rated poster alongside artist and month
 summaries. Classic remains at `/?view=classic`, preserving its compact composition and
 featured ticket while using the approved Stage colour and typography treatment.

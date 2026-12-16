@@ -1,3 +1,4 @@
+import { useConcertRating } from '../../hooks/useConcertRating'
 import {
   useEffect,
   useMemo,
@@ -22,7 +23,7 @@ import {
 import type { Concert, QueuedMutation } from '../../types'
 import { queuedReviewConcertId } from '../../lib/api'
 import { artworkSrcSet, featuredArtworkSrcSet, resizeArtwork } from '../../lib/artwork'
-import { formatConcertRating100 } from '../../lib/concertRating'
+import { ConcertRatingVerdict } from '../ConcertRatingSettings'
 import { selectFeaturedConcert } from '../../lib/cinematic'
 import { parseGuests } from '../../lib/guests'
 import { MotionToggle } from '../cinematic/CinematicMotion'
@@ -382,6 +383,7 @@ export function StageConcerts({
   onClearSearch: () => void
   children: (yearFilter: ReactNode, yearActive: boolean) => ReactNode
 }) {
+  const rating = useConcertRating()
   const [year, setYear] = useState('all')
   const [replay, setReplay] = useState(false)
   const replayButton = useRef<HTMLButtonElement>(null)
@@ -596,8 +598,9 @@ export function StageConcerts({
                           )}
                           <span className="stage-poster-shade" />
                           {concert.personal_rating != null ? (
-                            <span className="stage-poster-rating" aria-label={`Rating: ${formatConcertRating100(concert.personal_rating)}/100`}>
-                              {formatConcertRating100(concert.personal_rating)}
+                            <span className="stage-poster-rating" aria-label={`Rating: ${rating.scale === 100 ? rating.full(concert.personal_rating) : rating.accessible(concert.personal_rating)}`}>
+                              {rating.format(concert.personal_rating)}{rating.scale !== 100 && <small className="stage-rating-unit">{rating.suffix}</small>}
+                              {rating.showGuide && <ConcertRatingVerdict score={concert.personal_rating} />}
                             </span>
                           ) : (
                             <span className="stage-poster-status">{concert.status}</span>

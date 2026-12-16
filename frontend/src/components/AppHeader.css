@@ -168,3 +168,8 @@
   .app .encore-header .header-actions .button-icon { width: 44px; padding: 0; }
   .encore-header .header-member { display: none; }
 }
+
+@media (max-width: 380px) {
+  .app .encore-header .encore-navigation a { padding-inline: 4px; gap: 3px; }
+  .app .encore-header .encore-navigation svg { width: 12px; }
+}

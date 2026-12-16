@@ -32,6 +32,7 @@ before interface or motion changes.
 | `/?view=stats` | Concert statistics |
 | `/?view=wrapped` | Personal concert recap |
 | `/?view=scrapbook` | Seven-chapter yearly recap with browser-local personalization and print/PDF |
+| `/?view=settings` | Browser-local concert rating scale and optional positive/negative guide |
 
 `src/App.tsx` owns query-string navigation. Extend its semantic links and history behavior
 instead of adding a second router. Stage is lazy-loaded from `src/components/stage/`; the

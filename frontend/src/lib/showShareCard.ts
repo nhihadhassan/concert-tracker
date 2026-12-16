@@ -1,9 +1,10 @@
-import { formatConcertRating100 } from './concertRating'
+import { concertRatingScale, type ConcertRatingScale } from './concertRating'
 
 export interface ShowShareCardData {
   artist: string
   date: string
   rating: number
+  ratingScale?: ConcertRatingScale
   image: string | null
   scope: 'personal' | 'shared'
 }
@@ -141,12 +142,13 @@ export async function createShowShareCard(data: ShowShareCardData): Promise<Blob
 
   context.fillStyle = '#ffcfac'
   context.font = '900 310px "Stage Condensed", "Arial Narrow", sans-serif'
-  const formattedRating = formatConcertRating100(data.rating)
+  const rating = concertRatingScale(data.ratingScale ?? 100)
+  const formattedRating = rating.format(data.rating)
   context.fillText(formattedRating, 76, 1740)
   const scoreWidth = context.measureText(formattedRating).width
   context.fillStyle = '#f5eee7'
   context.font = '700 44px "DM Mono", monospace'
-  context.fillText('/100', 95 + scoreWidth, 1730)
+  context.fillText(rating.suffix, 95 + scoreWidth, 1730)
 
   context.strokeStyle = '#ffffff29'
   context.beginPath()

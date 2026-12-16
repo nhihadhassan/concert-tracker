@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
-import { BarChart3, CalendarPlus, Cloud, Disc3, Download, FileJson, FileUp, ListMusic, Moon, Plus, RefreshCw, Sparkles, Sun, Table2, TriangleAlert, WifiOff } from 'lucide-react'
+import { BarChart3, CalendarPlus, Cloud, Disc3, Download, FileJson, FileUp, ListMusic, Moon, Plus, RefreshCw, Settings, Sparkles, Sun, Table2, TriangleAlert, WifiOff } from 'lucide-react'
 import { AnimatePresence, m } from 'motion/react'
 import type { SyncState } from '../types'
 
 interface AppHeaderProps {
-  activeView: 'concerts' | 'albums' | 'stats' | 'wrapped'
+  activeView: 'concerts' | 'albums' | 'stats' | 'wrapped' | 'settings'
   addLabel?: string
   darkMode: boolean
   loading?: boolean
@@ -36,6 +36,7 @@ const navigationItems: Array<{ href: string; icon: typeof ListMusic; label: stri
   { href: '/?view=albums', icon: Disc3, label: 'Albums', view: 'albums' },
   { href: '/?view=stats', icon: BarChart3, label: 'Stats', view: 'stats' },
   { href: '/?view=wrapped', icon: Sparkles, label: 'Wrapped', view: 'wrapped' },
+  { href: '/?view=settings', icon: Settings, label: 'Settings', view: 'settings' },
 ]
 
 const PrimaryNavigation = ({ className, activeView, onViewNavigate }: Pick<AppHeaderProps, 'activeView' | 'onViewNavigate'> & { className: string }) => (

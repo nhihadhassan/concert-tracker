@@ -202,6 +202,7 @@ describe('Concert Tracker cloud shell', () => {
     cloudState.reviewIssues = []
     cloudState.queuedReviewIds = new Set()
     cloudState.library = null
+    localStorage.removeItem(`encore-concert-rating:${member.user_id}`)
     cloudState.executeMutation.mockClear()
     cloudState.replaceRejectedReview.mockClear()
     window.history.replaceState({}, '', '/?view=classic')
@@ -322,7 +323,7 @@ describe('Concert Tracker cloud shell', () => {
     fireEvent.click(opener)
     const dialog = await screen.findByRole('dialog', { name: 'Review Unrated show' })
     const score = within(dialog).getByLabelText('Enjoyment (60%)')
-    expect(score).toHaveFocus()
+    await waitFor(() => expect(score).toHaveFocus())
     expect(within(dialog).queryByLabelText('Artist')).not.toBeInTheDocument()
     const submit = within(dialog).getByRole('button', { name: 'Save review' })
     fireEvent.submit(submit.closest('form')!)
@@ -367,6 +368,43 @@ describe('Concert Tracker cloud shell', () => {
     expect(yearHeadings()).toEqual([])
     expect(within(archive).getByRole('button', { name: 'Open Kali Uchis concert' })).toBeInTheDocument()
     expect(within(archive).queryByRole('button', { name: 'Open J. Cole concert' })).not.toBeInTheDocument()
+  })
+
+  it('remembers the concert rating scale and saves a star score using the existing rating scale', async () => {
+    window.history.replaceState({}, '', '/')
+    const [rated] = library.concerts
+    const unrated = { ...rated, id: 'unrated', artist: 'Unrated show', reviews: [], personal_rating: null }
+    cloudState.library = { ...library, concerts: [rated, unrated] }
+    const view = render(<Dashboard member={member} />)
+    fireEvent.click(screen.getByRole('link', { name: 'Settings' }))
+    const settings = screen.getByRole('heading', { name: 'Settings' }).closest('main')!
+    fireEvent.click(within(settings).getByRole('radio', { name: 'Out of 10' }))
+    expect(within(settings).getByRole('radio', { name: 'Out of 10' })).toBeChecked()
+    fireEvent.click(within(settings).getByRole('radio', { name: '5 stars' }))
+    fireEvent.click(within(settings).getByRole('checkbox', { name: 'Show rating guide' }))
+    expect(within(settings).getByText(/Positive at 3 ★ or higher/)).toBeInTheDocument()
+    expect(cloudState.executeMutation).not.toHaveBeenCalled()
+    view.unmount()
+
+    render(<Dashboard member={member} />)
+    expect(screen.getByRole('radio', { name: '5 stars' })).toBeChecked()
+    fireEvent.click(screen.getByRole('link', { name: 'Concerts' }))
+    const poster = await screen.findByRole('button', { name: 'Open Kali Uchis concert' })
+    expect(within(poster).getByText('4.25')).toBeInTheDocument()
+    expect(within(poster).getByText('Positive')).toBeInTheDocument()
+    const summary = await screen.findByText('Needs review')
+    fireEvent.click(summary)
+    fireEvent.click(screen.getByRole('button', { name: /^Review: Unrated show/ }))
+    const dialog = await screen.findByRole('dialog', { name: 'Review Unrated show' })
+    const field = within(dialog).getByLabelText('Enjoyment (60%)')
+    expect(field).toHaveAttribute('max', '5')
+    fireEvent.change(field, { target: { value: '4.125' } })
+    fireEvent.submit(within(dialog).getByRole('button', { name: 'Save review' }).closest('form')!)
+    await waitFor(() => expect(dialog).not.toBeInTheDocument())
+    expect(cloudState.executeMutation).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      path: '/v1/concerts/unrated/review',
+      body: expect.objectContaining({ enjoyment_score: 8.25 }),
+    }), expect.any(Function))
   })
 
   it('clears an unmatched Stage search in one action', async () => {
