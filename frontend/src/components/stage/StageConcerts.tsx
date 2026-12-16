@@ -12,6 +12,7 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUpRight,
+  CalendarCheck,
   ChevronDown,
   Music2,
   PencilLine,
@@ -349,6 +350,7 @@ function ConcertRibbon({
 }
 
 export function StageConcerts({
+  chronological,
   concerts,
   allConcerts,
   personalConcerts,
@@ -356,6 +358,7 @@ export function StageConcerts({
   queuedReviewIds,
   reviewIssues,
   onReview,
+  onConfirmAttendance,
   onOpen,
   onClassic,
   onAdd,
@@ -363,6 +366,7 @@ export function StageConcerts({
   onClearSearch,
   children,
 }: {
+  chronological: boolean
   concerts: Concert[]
   allConcerts: Concert[]
   personalConcerts: Concert[]
@@ -370,6 +374,7 @@ export function StageConcerts({
   queuedReviewIds: ReadonlySet<string>
   reviewIssues: QueuedMutation[]
   onReview: (concert: Concert, opener: HTMLButtonElement) => void
+  onConfirmAttendance: (concert: Concert, opener: HTMLButtonElement) => void
   onOpen: (concert: Concert) => void
   onClassic: (event: MouseEvent<HTMLAnchorElement>) => void
   onAdd: () => void
@@ -390,6 +395,16 @@ export function StageConcerts({
   const filtered = concerts.filter(
     (c) => selectedYear === 'all' || c.date.startsWith(selectedYear),
   )
+  const byYear = new Map<string, Concert[]>()
+  if (chronological && selectedYear === 'all') {
+    for (const concert of filtered) {
+      const archiveYear = concert.date.slice(0, 4)
+      const group = byYear.get(archiveYear)
+      if (group) group.push(concert)
+      else byYear.set(archiveYear, [concert])
+    }
+  }
+  const groups = byYear.size > 1 ? [...byYear] : [['', filtered] as const]
   const attended = personalConcerts
     .filter(
       (c) =>
@@ -404,6 +419,10 @@ export function StageConcerts({
   const reviewIssuesByConcert = new Set(reviewIssues.map(queuedReviewConcertId))
   const today = new Date()
   const localDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+  const needsAttendance = personalConcerts.filter((concert) =>
+    concert.status === 'Want to Go' && concert.date < localDate
+    && concert.attendees.some((attendee) => attendee.user_id === memberId && attendee.attendance_status === 'Planned'),
+  ).sort((a, b) => b.date.localeCompare(a.date))
   const featured = selectFeaturedConcert(personalConcerts, localDate)
   const palette =
     selectedYear === 'all' ? 0 : Number(selectedYear) % palettes.length
@@ -459,6 +478,33 @@ export function StageConcerts({
             Replay{selectedYear === 'all' ? '' : ` ${selectedYear}`}
           </button>
         </div>
+        {needsAttendance.length > 0 && (
+          <details className="stage-review-queue">
+            <summary id="stage-attendance-toggle">
+              <CalendarCheck size={18} aria-hidden="true" />
+              <span>Confirm attendance</span>
+              <span className="stage-review-count">{needsAttendance.length}</span>
+              <ChevronDown className="stage-review-chevron" size={17} aria-hidden="true" />
+            </summary>
+            <ul>
+              {needsAttendance.map((concert) => (
+                <li key={concert.id}>
+                  <div>
+                    <strong>{concert.artist}</strong>
+                    <small>{stageDate(concert.date)} · {venueName(concert.venue)}</small>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={`Confirm attendance for ${concert.artist}, ${stageDate(concert.date)}`}
+                    onClick={(event) => onConfirmAttendance(concert, event.currentTarget)}
+                  >
+                    Confirm
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
         {needsReview.length > 0 && (
           <details className="stage-review-queue">
             <summary id="stage-needs-review-toggle">
@@ -496,74 +542,81 @@ export function StageConcerts({
           {filtered.length} {filtered.length === 1 ? 'show' : 'shows'}
         </p>
         <div className="stage-poster-area">
-          <span
+          {groups.length === 1 && <span
             key={selectedYear}
             className="stage-year-ghost"
             aria-hidden="true"
           >
             {selectedYear === 'all' ? 'ENCORE' : selectedYear}
-          </span>
-          {filtered.length ? (
-            <div className="stage-posters">
-              {filtered.map((concert) => (
-                <div className="stage-poster" key={concert.id}>
-                  {concert.image ? (
-                    <img
-                      className="stage-poster-glow"
-                      alt=""
-                      src={resizeArtwork(concert.image, 300)}
-                      loading="lazy"
-                    />
-                  ) : null}
-                  <Tilt className="stage-poster-tilt">
-                    <button
-                      type="button"
-                      className="stage-poster-open"
-                      id={`stage-open-${concert.id}`}
-                      aria-label={`Open ${concert.artist} concert`}
-                      onClick={() => onOpen(concert)}
-                    >
-                      <span className="stage-poster-image">
-                        {concert.image ? (
-                          <img
-                            src={resizeArtwork(concert.image, 640)}
-                            srcSet={artworkSrcSet(
-                              concert.image,
-                              [300, 640, 960],
-                            )}
-                            sizes="(max-width: 700px) 44vw, 28vw"
-                            alt=""
-                            loading="lazy"
-                            decoding="async"
-                            draggable={false}
-                          />
-                        ) : (
-                          <span className="stage-art-fallback">
-                            <Music2 size={64} />
-                          </span>
-                        )}
-                        <span className="stage-poster-shade" />
-                        {concert.personal_rating != null ? (
-                          <span className="stage-poster-rating" aria-label={`Rating: ${formatConcertRating100(concert.personal_rating)}/100`}>
-                            {formatConcertRating100(concert.personal_rating)}
-                          </span>
-                        ) : (
-                          <span className="stage-poster-status">{concert.status}</span>
-                        )}
-                        <strong className="stage-poster-title">
-                          {concert.artist}
-                        </strong>
-                      </span>
-                      <span className="stage-poster-meta">
-                        <span>{venueName(concert.venue)}</span>
-                        <span>{stageDate(concert.date)}</span>
-                      </span>
-                    </button>
-                  </Tilt>
+          </span>}
+          {filtered.length ? groups.map(([archiveYear, group]) => (
+            <section key={archiveYear} className={archiveYear ? 'stage-archive-year' : undefined} aria-labelledby={archiveYear ? `stage-year-header-${archiveYear}` : undefined}>
+              {archiveYear && (
+                <div className="stage-archive-year-rule">
+                  <h3 id={`stage-year-header-${archiveYear}`}>{archiveYear}</h3>
                 </div>
-              ))}
-            </div>
-          ) : (
+              )}
+              <div className="stage-posters">
+                {group.map((concert) => (
+                  <div className="stage-poster" key={concert.id}>
+                    {concert.image ? (
+                      <img
+                        className="stage-poster-glow"
+                        alt=""
+                        src={resizeArtwork(concert.image, 300)}
+                        loading="lazy"
+                      />
+                    ) : null}
+                    <Tilt className="stage-poster-tilt">
+                      <button
+                        type="button"
+                        className="stage-poster-open"
+                        id={`stage-open-${concert.id}`}
+                        aria-label={`Open ${concert.artist} concert`}
+                        onClick={() => onOpen(concert)}
+                      >
+                        <span className="stage-poster-image">
+                          {concert.image ? (
+                            <img
+                              src={resizeArtwork(concert.image, 640)}
+                              srcSet={artworkSrcSet(
+                                concert.image,
+                                [300, 640, 960],
+                              )}
+                              sizes="(max-width: 700px) 44vw, 28vw"
+                              alt=""
+                              loading="lazy"
+                              decoding="async"
+                              draggable={false}
+                            />
+                          ) : (
+                            <span className="stage-art-fallback">
+                              <Music2 size={64} />
+                            </span>
+                          )}
+                          <span className="stage-poster-shade" />
+                          {concert.personal_rating != null ? (
+                            <span className="stage-poster-rating" aria-label={`Rating: ${formatConcertRating100(concert.personal_rating)}/100`}>
+                              {formatConcertRating100(concert.personal_rating)}
+                            </span>
+                          ) : (
+                            <span className="stage-poster-status">{concert.status}</span>
+                          )}
+                          <strong className="stage-poster-title">
+                            {concert.artist}
+                          </strong>
+                        </span>
+                        <span className="stage-poster-meta">
+                          <span>{venueName(concert.venue)}</span>
+                          <span>{stageDate(concert.date)}</span>
+                        </span>
+                      </button>
+                    </Tilt>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )) : (
             <div className="stage-empty">
               <h3>
                 {allConcerts.length
