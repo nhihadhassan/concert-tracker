@@ -7,6 +7,11 @@
   padding: 2rem 1rem;
 }
 
+.encore-account-screen > .brand-lockup {
+  margin: 0;
+  width: auto;
+}
+
 .encore-account-actions {
   display: flex;
   justify-content: flex-end;
