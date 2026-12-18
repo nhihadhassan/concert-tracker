@@ -59,7 +59,7 @@
 .app .companion-stats .stats-overview .stats-total > strong { font-size: clamp(50px,6vw,90px) !important; color: #ffb58f; }
 .app .companion-stats .stats-overview article > span { text-transform: none; letter-spacing: 0; font: 12px var(--font-body); }
 .app .companion-stats .stats-overview p { font-size: 11px; line-height: 1.7; }
-.stats-stage-summary { display: grid; grid-template-columns: 1.1fr 1fr; gap: 6vw; padding-block: 30px 40px; border-top: 1px solid var(--border); }
+.stats-stage-summary { display: grid; grid-template-columns: 1.1fr 1fr; gap: 6vw; padding-block: 30px 40px; }
 .app .companion-stats .stats-panel-head :is(h2,h3) { font: 900 34px/1.05 var(--stage-type); text-transform: uppercase; letter-spacing: 0; }
 .app .companion-stats .stats-panel-head h3 svg { color: #ffb58f; width: 19px; }
 .app .companion-stats .stats-panel-head > span { color: var(--text-subtle); font-size: 0.75rem; line-height: 1.4; }
@@ -69,26 +69,25 @@
 .stats-stage-bar { position: relative; display: block; background: linear-gradient(#ffbf97,#99503f); height: var(--bar-height); min-height: 2px; transform-origin: bottom; animation: companion-bar .7s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--bar-index) * .04s); }
 .stats-stage-bar strong { position: absolute; top: -25px; font: 20px var(--stage-type); }
 .stats-stage-bar-column small { position: absolute; inset: 100% 0 auto; margin-top: 0.375rem; font: inherit; text-align: center; color: var(--text-muted); }
-.stats-spotlight-show { display: grid; grid-template-columns: 55px minmax(0,1fr) auto; gap: 16px; align-items: center; border-top: 1px solid var(--border); padding: 12px 0; text-decoration: none; color: var(--text); }
+.stats-spotlight-show { display: grid; grid-template-columns: 55px minmax(0,1fr) auto; gap: 16px; align-items: center; padding: 12px 0; text-decoration: none; color: var(--text); }
 .stats-spotlight-show > img,.stats-art-placeholder { width: 55px; height: 60px; object-fit: cover; }
 .stats-art-placeholder { display: grid; place-items: center; background: var(--surface-soft); }
 .stats-spotlight-show > span > strong { display: block; font: 900 25px/1 var(--stage-type); text-transform: uppercase; overflow-wrap: anywhere; }
 .stats-spotlight-show small { display: block; color: var(--text-muted); font: 0.75rem/1.4 var(--font-data); margin-top: 7px; }
 .stats-spotlight-show > b { font: 900 44px/1 var(--stage-type); color: #ffe1c7; }
 .stats-spotlight-show:hover > span > strong { color: #ffbf98; }
-.app .companion-stats .stats-panel { background: transparent; border: 0; border-top: 1px solid var(--border); border-radius: 0; box-shadow: none; backdrop-filter: none; padding: 30px 0; }
+.app .companion-stats .stats-panel { background: transparent; border: 0; border-radius: 0; box-shadow: none; backdrop-filter: none; padding: 50px 0 26px; }
 .stats-rankings-layout { display: grid; grid-template-columns: minmax(0,1.05fr) minmax(0,.95fr); gap: clamp(18px,2.2vw,34px); align-items: start; }
 .app .companion-stats .stats-rankings { min-width: 0; grid-column: 1; margin-bottom: 0; }
 .app .companion-stats .stats-all-ranking-list { width: 100%; max-width: none; margin: 0; padding: 0; list-style: none; }
-.app .companion-stats .stats-all-ranking-list li { display: grid; grid-template-columns: minmax(0,1fr) 44px; align-items: center; gap: 8px; margin: 0; padding: 0; border-top: 1px solid var(--border); }
-.app .companion-stats .stats-all-ranking-list .stats-spotlight-show { border-top: 0; }
+.app .companion-stats .stats-all-ranking-list li { display: grid; grid-template-columns: minmax(0,1fr) 44px; align-items: center; gap: 8px; margin: 0; padding: 0; }
 .app .companion-stats .stats-ranking-share { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid transparent; border-radius: 50%; color: var(--text-subtle); background: transparent; opacity: .72; transition: color .18s, border-color .18s, background-color .18s, opacity .18s; }
 .app .companion-stats .stats-ranking-share:hover:not(:disabled) { color: #ffcfac; border-color: var(--border); background: #ffffff08; opacity: 1; }
 .app .companion-stats .stats-ranking-share:disabled { cursor: wait; opacity: .42; }
 .app .companion-stats .stats-ranking-share:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .app .companion-stats .stats-ranking-table { max-height: none; overflow: visible; }
 .app .companion-stats .stats-ranking-table table { width: 100%; min-width: 0; }
-.app .companion-stats .stats-ranking-table :is(th,td) { padding: 14px 12px; border-bottom: 1px solid var(--border); }
+.app .companion-stats .stats-ranking-table :is(th,td) { padding: 14px 12px; }
 .app .companion-stats .stats-ranking-table th { color: var(--text-subtle); background: transparent; font-size: 10px; }
 .app .companion-stats .stats-ranking-table td { font-size: 13px; }
 .app .companion-stats .stats-ranking-table td:first-child { color: #bba6b4; font: 15px var(--font-data); width: 70px; }
@@ -122,13 +121,13 @@
   cursor: pointer;
 }
 .heatmap-data table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.heatmap-data :is(th, td) { padding: 8px; border-bottom: 1px solid var(--border); text-align: end; }
+.heatmap-data :is(th, td) { padding: 8px; text-align: end; }
 .heatmap-data th:first-child { text-align: start; }
 .heatmap-data tbody th { font-weight: 400; }
 .app .companion-stats :is(#rankings-title,#your-spotify-title,#spotify-title,#lyrics-title,#activity-title) { scroll-margin-top: 165px; }
 /* Album collection */
 .app .companion-albums { width: 100%; max-width: none; margin: 0; padding: 28px 6vw 65px; }
-.app .companion-albums .album-library-heading { padding-bottom: 20px; border-bottom: 1px solid var(--border); }
+.app .companion-albums .album-library-heading { padding-bottom: 20px; }
 .app .companion-albums .album-library-heading h1 { font: 900 28px var(--stage-type); text-transform: uppercase; }
 .app .companion-albums .album-heading-icon { background: transparent; color: #ffb38b; border-color: var(--border); }
 .app .companion-albums .album-library-heading p { color: var(--text-muted); }
@@ -167,7 +166,7 @@
 .app .companion-albums .cinema-vinyl { transform: translateX(25%); }
 .app .companion-albums .cinema-artwork[data-motion='on']:is(:hover,:focus-visible) .cinema-vinyl { transform: translateX(40%) rotate(15deg); }
 .record-stage-floor { height: 1px; background: linear-gradient(90deg,transparent,#b2886e,transparent); box-shadow: 0 16px 55px 8px #ff925025; margin-top: 50px; }
-.record-stage-shelf { padding: 30px 0 10px; border-top: 1px solid var(--border); }
+.record-stage-shelf { padding: 30px 0 10px; }
 .app .companion-albums .record-stage-shelf h3 { font: 900 34px var(--stage-type); text-transform: uppercase; margin-bottom: 24px; }
 .record-stage-sleeves { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 30px 24px; }
 .record-stage-pick { display: flex; flex-direction: column; text-align: left; padding: 0; border: 0; background: transparent; color: var(--text); min-width: 0; }
@@ -212,7 +211,7 @@
 .wrapped-stage-progress button { flex: 1; padding: 0; min-width: 44px; min-height: 44px; border: 0; background: transparent; cursor: pointer; }
 .wrapped-stage-progress button::after { content: ''; height: 3px; display: block; background: var(--border-strong); }
 .wrapped-stage-progress button[aria-pressed='true']::after { background: #ffc29a; }
-.app .companion-wrapped :is(.wrapped-panel,.wrapped-artwork-strip) { border: 0; border-top: 1px solid var(--border); border-radius: 0; background: transparent; box-shadow: none; }
+.app .companion-wrapped :is(.wrapped-panel,.wrapped-artwork-strip) { border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 .app .companion-wrapped .wrapped-story-grid { gap: 32px; }
 .app .companion-wrapped .wrapped-panel :is(h3,h3 em) { font-family: var(--stage-type); font-weight: 900; text-transform: uppercase; color: var(--text); letter-spacing: 0; }
 .app .companion-wrapped :is(.wrapped-rating,.wrapped-share-card) { background: #23191d; color: #ffe0c4; border-radius: 3px; }
@@ -302,4 +301,9 @@
   .app .companion-stats .stats-grid { grid-template-columns: minmax(0,1fr); }
   .app .companion-stats .stats-connections-heading { font-size: clamp(29px,8vw,40px); }
   .app .companion-stats :is(.spotify-insight-summary,.spotify-insight-body,.lyric-card-grid) { grid-template-columns: minmax(0,1fr); }
+}
+
+.app .companion-stats .stats-all-ranking-list > li:nth-child(even),
+.app .companion-stats .stats-ranking-table tbody tr:nth-child(even) {
+  background: #ffffff05;
 }

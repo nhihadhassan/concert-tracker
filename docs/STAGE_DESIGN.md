@@ -31,7 +31,7 @@ bold motion and lighting over a modest rearrangement of ordinary dashboard cards
 | Text | Warm cream (`#f5eee7`), readable muted text, visible warm focus rings. Effects stay behind information. |
 | Colour | Default hot orange (`#ff7149`); year palettes also use violet, teal, gold, and rose. Poster glow comes from that poster's artwork. |
 | Depth | Layer blurred artwork, gradients, haze, light beams, typography, and a cream ticket. Use perspective and restrained spring tilt for depth. |
-| Header | Centered Encore wordmark with a simple E symbol; centered navigation beneath. Near-black canvas, cream text, warm active underline, compact actions. The shared header keeps these colours in either app theme. |
+| Header | Centered Encore wordmark with a simple E symbol; centered navigation beneath. Near-black canvas, cream text, warm active tab surface, compact actions. The shared header keeps these colours in either app theme. |
 | Archive | Large 4:5 posters; three columns on desktop and two on small screens. No decorative numbering. The default 100-point scale uses standalone condensed numerals and a short accent underline. When the member chooses another display scale, include its unit. Unrated shows retain a separate status label. |
 | Restraint | Concentrate drama in the stage, artwork, and transitions. Keep filters, editing, and navigation predictable. Avoid adding decorative cards, badges, or captions everywhere. |
 
@@ -60,7 +60,7 @@ fill empty space. Artist names and actual show information provide the content.
 | Confirm attendance | Show the current member’s past planned concerts still marked Want to Go, newest first across all years. Open the existing editor with Attended selected so the member can check who went and confirm by saving. Once the saved attendance is reflected in the library, unrated shows appear in Needs review. |
 | Needs review | Above the Stage archive filters, show the current member’s attended shows with no saved personal rating, newest first across all years. Open the existing personal score fields directly and save through the review outbox. Pending entries remain in the queue until the library confirms the rating. |
 | Rating guide | When enabled in Settings, show stage-light badges beside personal scores. The five tiers start at 0, 50, 70, 85, and 95 out of 100 across all display scales. The review editor previews manual ratings immediately and uses the existing Python calculation endpoint for weighted scores. |
-| Archive year separators | In date order across multiple visible years, give each year a left-aligned outlined heading and a fine rule. Fade the numerals behind the first poster row. Keep a continuous grid for non-date sorts and single-year results. |
+| Archive year separators | In date order across multiple visible years, give each year a left-aligned outlined heading and extra space before the next year. Fade the numerals behind the first poster row. Keep a continuous grid for non-date sorts and single-year results. |
 | Year atmosphere | Filter posters by year alongside the existing search/status/genre/sort filters. Change the accent and pass a large decorative year behind the artwork. Year also scopes Replay; the hero and ribbon continue using their own library selections. |
 | Ticket flip | Follow the pointer slightly; flip to real venue, seat, and attendee/companion values. Permit opening details from either side. The hidden face must not receive keyboard focus. |
 
@@ -142,7 +142,16 @@ bundled Stage typeface, cream type, warm lighting, and near-black surfaces in bo
   and a tilted artwork ticket. Keep period selection, the full recap underneath, sharing, and
 saving the recap card. Chapters reset when the selected period changes. No autoplay sound.
 
-### Shared workflows
+#### Commercial preview
+
+The preview uses four primary destinations. Home leads with discovered show artwork, Activity
+pairs each shared post with its catalog artwork when available, and Profile opens the member’s
+Diary, Album reviews, Wrapped, Friends, Stats, and Settings. The four destinations move to a
+safe-area-aware bottom bar on phones. Large type, artwork, and extra space mark section
+boundaries across Stage and its companion pages. Concert ticket details and form focus indicators
+retain their own visual treatments.
+
+## Shared workflows
 
 The October 2026 approved extension uses `.stage-surface` for add/edit concerts, artwork
 selection, album search, album detail, and album review editing. These surfaces use a dark

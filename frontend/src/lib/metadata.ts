@@ -3,7 +3,10 @@ import type { Album, Concert } from '../types'
 
 const SITE_URL = 'https://concert-tracker-sepia.vercel.app'
 
-export type MetadataView = 'concerts' | 'stage' | 'albums' | 'album-detail' | 'stats' | 'wrapped' | 'scrapbook' | 'settings' | 'detail' | 'friends' | 'not-found'
+export const previewViews = ['home', 'activity', 'diary', 'discover', 'groups', 'media', 'profile'] as const
+export type PreviewView = typeof previewViews[number]
+
+export type MetadataView = PreviewView | 'concerts' | 'stage' | 'albums' | 'album-detail' | 'stats' | 'wrapped' | 'scrapbook' | 'settings' | 'detail' | 'friends' | 'not-found'
 
 interface MetadataInput {
   album?: Album | null
@@ -24,6 +27,10 @@ const cleanVenue = (venue: string) => venue.replace(/\s*\([^)]*\)\s*$/, '').trim
 const absoluteUrl = (path: string) => `${SITE_URL}${path}`
 
 export function buildPageMetadata({ album, concert, missing = false, privateLibrary = false, view }: MetadataInput): PageMetadata {
+  if (previewViews.some((item) => item === view)) return {
+    title: `${view.charAt(0).toUpperCase()}${view.slice(1)} · Encore`,
+    description: 'Sign in to access Encore.', canonical: null, noindex: true,
+  }
   if (view === 'friends' || privateLibrary) return {
     title: view === 'friends' ? 'Friends · Encore' : 'Encore',
     description: 'Sign in to access your Encore library.', canonical: null, noindex: true,

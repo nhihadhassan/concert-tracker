@@ -1,0 +1,50 @@
+name: Encore validation
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version-file: .python-version
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade 'pip>=26.3.1'
+          python -m pip install '.[dev,clips]'
+          npm ci --prefix frontend
+      - name: Check API and rehearse migrations
+        run: |
+          export ENCORE_TEST_POSTGRES_BIN="$(pg_config --bindir)"
+          test -x "$ENCORE_TEST_POSTGRES_BIN/initdb"
+          python -m ruff check api.py backend sync tests scripts/encore_*py
+          python -m pytest -q -rs
+          python scripts/encore_migration_rehearsal.py --postgres-bin "$ENCORE_TEST_POSTGRES_BIN"
+      - name: Audit Python dependencies
+        run: |
+          python -m venv "$RUNNER_TEMP/encore-audit"
+          "$RUNNER_TEMP/encore-audit/bin/python" -m pip install 'pip-audit==2.10.1'
+          installed="$(python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
+          "$RUNNER_TEMP/encore-audit/bin/python" -m pip_audit --path "$installed" --progress-spinner off
+      - name: Check frontend
+        run: |
+          npm run lint --prefix frontend
+          npm run typecheck --prefix frontend
+          npm run test:run --prefix frontend
+          npm run build --prefix frontend
+          npm audit --prefix frontend --audit-level=high

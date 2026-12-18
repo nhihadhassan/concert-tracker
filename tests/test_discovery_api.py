@@ -1,3 +1,7 @@
+from datetime import datetime, timezone
+
+import pytest
+
 from backend.discovery_routes import (
     _artist_relevance,
     _gemini_suggestion,
@@ -391,6 +395,20 @@ def test_attraction_resolution_is_cached(monkeypatch):
     assert len(calls) == 1
 
 
+@pytest.fixture
+def ticketmaster_fixture_clock(monkeypatch):
+    import backend.discovery_routes as discovery
+
+    class FixtureClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            instant = datetime(2026, 9, 1, 12, tzinfo=timezone.utc)
+            return instant.astimezone(tz) if tz else instant.replace(tzinfo=None)
+
+    monkeypatch.setattr(discovery, "datetime", FixtureClock)
+
+
+@pytest.mark.usefixtures("ticketmaster_fixture_clock")
 def test_discovery_keeps_nearby_cities_and_drops_distant_ones(monkeypatch):
     import backend.discovery_routes as discovery
 
@@ -417,6 +435,7 @@ def test_discovery_keeps_nearby_cities_and_drops_distant_ones(monkeypatch):
     assert len(response.results) == 2
 
 
+@pytest.mark.usefixtures("ticketmaster_fixture_clock")
 def test_cancelled_shows_rank_below_live_shows(monkeypatch):
     import backend.discovery_routes as discovery
 
@@ -453,6 +472,7 @@ def test_cancelled_shows_rank_below_live_shows(monkeypatch):
     assert [r.date for r in response.results] == ["2026-09-30", "2026-09-10"]
 
 
+@pytest.mark.usefixtures("ticketmaster_fixture_clock")
 def test_duplicate_listings_for_the_same_date_and_venue_are_deduped(monkeypatch):
     import backend.discovery_routes as discovery
 
@@ -474,6 +494,7 @@ def test_duplicate_listings_for_the_same_date_and_venue_are_deduped(monkeypatch)
     assert len(response.results) == 1
 
 
+@pytest.mark.usefixtures("ticketmaster_fixture_clock")
 def test_route_falls_back_to_keyword_search_and_still_filters_irrelevant_matches(monkeypatch):
     import backend.discovery_routes as discovery
 

@@ -77,7 +77,6 @@
 
 .friends-list li,
 .friends-connections li {
-  border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent);
   display: flex;
   gap: .75rem;
   justify-content: space-between;
@@ -112,4 +111,14 @@
   .friends-feed {
     grid-template-columns: 1fr;
   }
+}
+
+.friends-page.encore-preview .friends-panel {
+  border: 0;
+  background: #181218;
+}
+
+.friends-page.encore-preview .encore-page-hero h1 {
+  font-family: 'Stage Condensed', 'Arial Narrow', sans-serif;
+  margin: 0;
 }

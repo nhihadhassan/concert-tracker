@@ -10,6 +10,7 @@ import type { SessionMember } from '../session/useSession'
 import { parseGuests } from '../lib/guests'
 import type { AttendanceStatus, Concert } from '../types'
 
+import { FavoriteButton } from './encore/AlbumTools'
 import { ConcertSharing } from './friends/ConcertSharing'
 
 interface ConcertDetailProps {
@@ -67,9 +68,25 @@ export function ConcertDetail({ cinematic = false, concert, member, milestones, 
         </header>
 
       <div className="detail-content">
-        {member.library_id && onAttendance ? <ConcertSharing concert={concert} memberId={member.user_id} socialEnabled={Boolean(member.friends_enabled)} scope={`${member.user_id}:${member.library_id}`} onAttendance={onAttendance} /> : null}
+        {member.library_id && onAttendance ? <ConcertSharing concert={concert} memberId={member.user_id} socialEnabled={Boolean(member.friends_enabled)} commercialEnabled={member.commercial_enabled} scope={`${member.user_id}:${member.library_id}`} onAttendance={onAttendance} /> : null}
+        {member.library_id && member.commercial_enabled ? <section className="encore-journal-tools" aria-label="Concert actions">
+          <div className="encore-actions">
+            <FavoriteButton scope={`${member.user_id}:${member.library_id}`} kind="concert" id={concert.id} label={concert.artist} />
+            <a href={`/?view=groups&forConcert=${concert.id}`}>Plan with friends</a>
+            <a href={`/?view=media&forConcert=${concert.id}`}>Photo recap</a>
+            <a href={`/?view=discover&artist=${encodeURIComponent(concert.artist)}&section=releases`}>Related releases</a>
+          </div>
+        </section> : null}
         {concert.personal_rating !== null || concert.combined_rating !== null || scores.some(([, score]) => score != null) ? <section className="detail-rating" aria-labelledby="detail-rating-title">
-          {concert.personal_rating !== null ? <div className="detail-rating-primary"><span id="detail-rating-title">Your rating</span><strong>{rating.format(concert.personal_rating)}</strong><small>{rating.suffix}</small>{rating.showGuide && <ConcertRatingBadge score={concert.personal_rating} />}</div> : null}
+          {member.library_id && member.commercial_enabled ? <section className="encore-journal-tools" aria-label="Concert actions">
+          <div className="encore-actions">
+            <FavoriteButton scope={`${member.user_id}:${member.library_id}`} kind="concert" id={concert.id} label={concert.artist} />
+            <a href={`/?view=groups&forConcert=${concert.id}`}>Plan with friends</a>
+            <a href={`/?view=media&forConcert=${concert.id}`}>Photo recap</a>
+            <a href={`/?view=discover&artist=${encodeURIComponent(concert.artist)}&section=releases`}>Related releases</a>
+          </div>
+        </section> : null}
+        {concert.personal_rating !== null ? <div className="detail-rating-primary"><span id="detail-rating-title">Your rating</span><strong>{rating.format(concert.personal_rating)}</strong><small>{rating.suffix}</small>{rating.showGuide && <ConcertRatingBadge score={concert.personal_rating} />}</div> : null}
           {concert.combined_rating !== null ? <div className="detail-rating-combined"><Star size={18} fill="currentColor" aria-hidden="true" /><span>Combined</span><strong>{rating.full(concert.combined_rating)}</strong></div> : null}
           {showMemberRatings ? <dl className="detail-scores" aria-label="Member ratings">
             {concert.reviews.map((review) => <div key={review.id}>

@@ -33,6 +33,10 @@ before interface or motion changes.
 | `/?view=wrapped` | Personal concert recap |
 | `/?view=scrapbook` | Seven-chapter yearly recap with browser-local personalization and print/PDF |
 | `/?view=settings` | Browser-local concert rating scale and optional positive/negative guide |
+| `/?view=home`, `activity`, `diary`, `discover` | Account-only commercial preview |
+| `/?view=groups`, `media`, `profile` | Account-only preview rooms, media and profile |
+
+See the [commercial preview setup](../docs/ENCORE_COMMERCIAL_PREVIEW.md) for the preview flags and isolated database setup.
 
 `src/App.tsx` owns query-string navigation. Extend its semantic links and history behavior
 instead of adding a second router. Stage is lazy-loaded from `src/components/stage/`; the

@@ -22,16 +22,16 @@
 }
 .app .stage-surface.concert-dialog::backdrop { background:#090a0dd9; backdrop-filter:blur(12px); }
 .app .stage-surface .dialog-shell { padding:36px; }
-.app .stage-surface .dialog-head { padding-bottom:26px; border-bottom:1px solid var(--border); }
+.app .stage-surface .dialog-head { padding-bottom:26px; }
 .app .stage-surface .dialog-head h2 { font:900 56px/.95 'Stage Condensed',sans-serif; text-transform:uppercase; }
 .app .stage-surface .dialog-head p { max-width:55ch; margin-top:12px; font-size:14px; }
 .app .stage-surface .form-section { border:0; border-radius:0; padding:24px 0; background:transparent; }
 .app .stage-surface .form-section legend { font:900 28px 'Stage Condensed',sans-serif; padding:0; }
-.app .stage-surface .form-disclosure { border:0; border-radius:0; background:transparent; border-top:1px solid var(--border); margin:0; }
+.app .stage-surface .form-disclosure { border:0; border-radius:0; background:transparent; margin:6px 0; }
 .app .stage-surface .form-disclosure > summary { padding:20px 0; }
 .app .stage-surface .form-disclosure > summary > span { font:900 27px 'Stage Condensed',sans-serif; }
 .app .stage-surface .form-disclosure .disclosure-content,.app .stage-surface .disclosure-fieldset { padding:0 0 24px; }
-.app .stage-surface .dialog-actions { position:sticky; bottom:0; z-index:2; padding:22px 0 4px; margin:24px 0 0; border-top:1px solid var(--border); background:#0e0d10; }
+.app .stage-surface .dialog-actions { position:sticky; bottom:0; z-index:2; padding:22px 0 4px; margin:24px 0 0; background:#0e0d10; }
 .app .stage-surface .score-grid input { font:900 32px 'Stage Condensed',sans-serif; color:#ffb28f; }
 .app .stage-surface .guest-chips li { border-radius:3px; color:var(--text); background:#251b21; }
 .app .stage-surface .attendance-options { border:0; background:transparent; }
@@ -63,15 +63,15 @@
 .app .stage-surface .album-import-shell { padding:36px; }
 .app .stage-surface .album-import-shell > header h2 { font:900 62px/.95 'Stage Condensed',sans-serif; text-transform:uppercase; }
 .app .stage-surface .album-import-shell > header p { margin-top:14px; max-width:55ch; }
-.app .stage-surface .album-search-form { padding:24px 0; border-bottom:1px solid var(--border); }
+.app .stage-surface .album-search-form { padding:24px 0; }
 .app .stage-surface .album-search-results { display:grid; grid-template-columns:1fr 1fr; gap:0 32px; margin-top:8px; }
-.app .stage-surface .album-search-results article { border:0; border-radius:0; border-bottom:1px solid var(--border); padding:20px 0; background:transparent; grid-template-columns:90px minmax(0,1fr) auto; }
+.app .stage-surface .album-search-results article { border:0; border-radius:0; padding:20px 0; background:transparent; grid-template-columns:90px minmax(0,1fr) auto; }
 .app .stage-surface .album-search-art { width:90px; height:90px; border-radius:2px; }
 .app .stage-surface .album-search-results h3 { font-size:17px; }
 .app .stage-surface .album-search-results article .button { padding:0 12px; }
 .app .stage-surface.album-journal { width:100%; margin:0; padding:30px 6vw 80px; border:0; border-radius:0; box-shadow:none; background:#090a0d; }
 .app .stage-surface .album-journal::before { width:100%; height:700px; left:0; top:0; opacity:.2; filter:blur(70px); }
-.app .stage-surface .album-journal-hero { padding:0 0 36px; min-height:450px; border-bottom:1px solid var(--border); }
+.app .stage-surface .album-journal-hero { padding:0 0 36px; min-height:450px; }
 .app .stage-surface .album-back-button { position:relative; inset:auto; display:inline-flex; margin-bottom:10px; color:var(--text-muted); background:transparent; border:0; padding:12px 0; }
 .app .stage-surface .album-journal-identity { padding-top:24px; gap:40px; }
 .app .stage-surface .album-journal-art { width:320px; height:320px; border-radius:2px; border:0; box-shadow:15px 15px 0 #ffffff09; }
@@ -92,7 +92,7 @@
 .app .stage-surface .album-track-row { background:transparent; border-color:var(--border); }
 .app .stage-surface .album-review-empty { background:transparent; border:1px dashed var(--border-strong); border-radius:3px; padding:30px; }
 .app .stage-surface.album-studio { width:100%; border:0; margin:0; border-radius:0; box-shadow:none; background:#090a0d; }
-.app .stage-surface .album-studio-header { padding:34px 5vw; min-height:160px; background:#101013; border-bottom:1px solid var(--border); }
+.app .stage-surface .album-studio-header { padding:34px 5vw; min-height:160px; background:#101013; }
 .app .stage-surface .album-studio-header img { width:94px; height:94px; border-radius:2px; }
 .app .stage-surface .album-studio-header h1 { font:900 56px/.95 'Stage Condensed',sans-serif; text-transform:uppercase; }
 .app .stage-surface .album-studio-header p { margin-top:10px; color:#ffad88; }
@@ -104,7 +104,7 @@
 .app .stage-surface .markdown-toolbar { background:transparent; border:1px solid var(--border); border-radius:3px 3px 0 0; padding:6px; margin-top:25px; }
 .app .stage-surface .markdown-toolbar button { color:var(--text); }
 .app .stage-surface .album-markdown-field textarea { border-radius:0 0 3px 3px; min-height:365px; font-size:15px; line-height:1.65; }
-.app .stage-surface .track-editor-list article { background:transparent; border:0; border-bottom:1px solid var(--border); border-radius:0; padding:16px 0; }
+.app .stage-surface .track-editor-list article { background:transparent; border:0; border-radius:0; padding:16px 0; }
 .app .stage-surface .track-editor-list input { min-height:44px; }
 .app .stage-surface .album-studio-actions { padding:20px 5vw; background:#101013; border-radius:0; }
 .app .stage-surface.concert-detail-overlay-stage { background:#090a0d; --surface:#141114; --surface-soft:#21191e; padding:50px 5vw; }
@@ -113,7 +113,7 @@
 .app .stage-surface.concert-detail-overlay-stage .detail-panel { padding:4px 0 24px; }
 .app .stage-surface.concert-detail-overlay-stage .detail-heading h1 { font-size:88px; }
 .app .stage-surface.concert-detail-overlay-stage .detail-tags :is(.genre-chip,.status-chip) { background:transparent; border:0; padding:0 16px 0 0; color:#c0b1bd; }
-.app .stage-surface.concert-detail-overlay-stage .detail-rating { display:flex; flex-wrap:wrap; border:0; border-top:1px solid var(--border); border-bottom:1px solid var(--border); padding:24px 0; gap:24px; border-radius:0; background:transparent; }
+.app .stage-surface.concert-detail-overlay-stage .detail-rating { display:flex; flex-wrap:wrap; border:0; padding:24px 0; gap:24px; border-radius:0; background:transparent; }
 .app .stage-surface.concert-detail-overlay-stage .detail-rating-primary strong { font:900 92px/.9 'Stage Condensed',sans-serif; color:#ffb28f!important; }
 .app .stage-surface.concert-detail-overlay-stage .detail-rating-combined { background:transparent; border:0; align-self:end; padding-bottom:5px; }
 .app .stage-surface.concert-detail-overlay-stage .detail-scores { flex:1 0 100%; display:flex; justify-content:space-between; padding:0; background:transparent; border:0; }
@@ -130,14 +130,14 @@
 .app .stage-surface.concert-detail-overlay-stage .detail-round-button { background:transparent; border:1px solid #ffffff30; border-radius:3px; }
 .app .stage-surface.concert-detail-overlay-stage .detail-notes p { font-size:15px; line-height:1.7; }
 .app .stage-surface.companion-stats .year-comparison-grid { gap:40px; }
-.app .stage-surface.companion-stats .year-comparison-grid > div { background:transparent; border:0; border-top:1px solid var(--border); border-radius:0; padding:24px 0; }
+.app .stage-surface.companion-stats .year-comparison-grid > div { background:transparent; border:0; border-radius:0; padding:24px 0; }
 .app .stage-surface .year-comparison-grid strong { font:900 62px 'Stage Condensed',sans-serif; color:#ffb28f; }
-.app .stage-surface.companion-stats :is(.spotify-insight-summary,.lyric-card) { background:transparent; border:0; border-radius:0; border-bottom:1px solid var(--border); padding:24px 0; }
+.app .stage-surface.companion-stats :is(.spotify-insight-summary,.lyric-card) { background:transparent; border:0; border-radius:0; padding:24px 0; }
 .app .stage-surface.companion-stats .lyric-card-grid { gap:40px; }
 .app .stage-surface.companion-stats .stats-panel-head h3 { font:900 36px 'Stage Condensed',sans-serif; text-transform:uppercase; }
 .app .stage-surface.companion-stats .stats-panel-head h3 svg { display:none; }
 .app .stage-surface.companion-wrapped .wrapped-story-grid { gap:0 42px; grid-template-columns:1.15fr 1fr; }
-.app .stage-surface.companion-wrapped .wrapped-panel { background:transparent; border:0; border-radius:0; padding:32px 0; border-bottom:1px solid var(--border); box-shadow:none; }
+.app .stage-surface.companion-wrapped .wrapped-panel { background:transparent; border:0; border-radius:0; padding:32px 0; box-shadow:none; }
 .app .stage-surface.companion-wrapped .wrapped-story-grid > * { grid-column:auto; grid-row:auto; }
 .app .stage-surface.companion-wrapped .wrapped-top-show { grid-column:1; grid-row:1 / 3; }
 .app .stage-surface.companion-wrapped .wrapped-fingerprint { grid-column:2; grid-row:1; }

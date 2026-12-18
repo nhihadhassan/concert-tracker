@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 import httpx
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 
+from backend.account_data import AccountData
 from backend.album_models import (
     AlbumImportWrite,
     AlbumLibraryResponse,
@@ -22,7 +23,7 @@ from backend.album_models import (
     SpotifyAlbumSearchResponse,
 )
 from backend.identity import PublicUser, current_user
-from backend.settings import Settings, SettingsError, get_settings
+from backend.settings import Settings, SettingsError, commercial_enabled, get_settings
 from backend.supabase_rest import SupabaseRestClient, SupabaseRestError, get_rest_client
 
 router = APIRouter(prefix="/v1/albums", tags=["albums"])
@@ -144,6 +145,7 @@ def build_album_library(rest: SupabaseRestClient) -> AlbumLibraryResponse:
     for review in reviews:
         reviews_by_album.setdefault(str(review["album_id"]), []).append(review)
 
+    viewer = rest.member.user_id if isinstance(rest, AccountData) and not rest._backup else None
     result = []
     for album in albums:
         album_id = str(album["id"])
@@ -197,7 +199,13 @@ def build_album_library(rest: SupabaseRestClient) -> AlbumLibraryResponse:
                                 if row.get("personal_rank") is not None
                                 else None,
                                 score=float(row["score"]) if row.get("score") is not None else None,
-                                notes=row.get("notes"),
+                                notes=(
+                                    row.get("notes")
+                                    if viewer is None
+                                    or not commercial_enabled()
+                                    or str(viewer) == str(review["reviewer_user_id"])
+                                    else None
+                                ),
                                 row_version=int(row["row_version"]),
                             )
                             for row in track_reviews_by_review.get(str(review["id"]), [])
@@ -279,8 +287,6 @@ def import_album(
             },
         )
         if not existing and user.library_id:
-            from backend.account_data import AccountData
-
             if isinstance(rest, AccountData):
                 catalog_album = rest.attach_catalog_album(payload.spotify_album_id)
                 if catalog_album:
@@ -367,6 +373,12 @@ def save_album_review(
     user: PublicUser = Depends(current_user),
     rest: SupabaseRestClient = Depends(get_rest_client),
 ) -> AlbumMutationResponse:
+    if (
+        payload.status == "published"
+        and not payload.review_markdown
+        and not (isinstance(rest, AccountData) and commercial_enabled())
+    ):
+        raise HTTPException(422, "A published review needs written content")
     user_id = str(user.user_id)
     try:
         if not _find_album(rest, album_id):

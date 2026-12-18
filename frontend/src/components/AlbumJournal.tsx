@@ -2,10 +2,12 @@ import { useEffect, useMemo, useState } from 'react'
 import type { CSSProperties, KeyboardEvent, MouseEvent } from 'react'
 import { ArrowLeft, BookOpenText, Disc3, ExternalLink, Pencil, Star } from 'lucide-react'
 import type { Album, AlbumReview, MemberSummary } from '../types'
+import { AlbumTools, FavoriteButton } from './encore/AlbumTools'
 import { MarkdownReview } from './MarkdownReview'
 
 interface AlbumJournalProps {
   album: Album
+  previewScope?: string
   currentUserId: string
   members: MemberSummary[]
   onBack: (event: MouseEvent<HTMLAnchorElement>) => void
@@ -30,6 +32,7 @@ const reviewDate = (review: AlbumReview) => new Intl.DateTimeFormat('en-CA', {
 
 export function AlbumJournal({
   album,
+  previewScope,
   currentUserId,
   members,
   onBack,
@@ -100,6 +103,8 @@ export function AlbumJournal({
         </div>
       </section>
 
+      {previewScope ? <AlbumTools scope={previewScope} album={album} memberId={currentUserId} /> : null}
+
       <div className="album-review-tabs" role="tablist" aria-label="Album reviews">
         {reviewMembers.map((member, index) => {
           const active = reviewerId === member.user_id
@@ -148,6 +153,7 @@ export function AlbumJournal({
                     <span>{track.disc_number > 1 ? `${track.disc_number}.` : ''}{track.track_number}</span>
                     <strong>{track.title}</strong>
                     <small>{formatDuration(track.duration_ms)}</small>
+                    {previewScope ? <FavoriteButton scope={previewScope} kind="track" id={track.id} label={track.title} /> : null}
                   </div>
                   <span role="cell" data-label="Personal rank">{review?.personal_rank ?? '-'}</span>
                   <span role="cell" data-label="Score">{review?.score !== null && review?.score !== undefined ? `${review.score}/10` : '-'}</span>

@@ -1,0 +1,75 @@
+"""Per-account request allowances shared across Encore preview processes."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from contextlib import contextmanager
+from typing import Literal
+
+from fastapi import HTTPException, Request
+
+from backend.friends_routes import account
+from backend.identity import current_user
+from backend.settings import commercial_enabled
+from backend.supabase_rest import get_rest_client
+
+Operation = Literal["upload", "download", "message", "report", "discovery"]
+REQUESTS_PER_MINUTE: dict[Operation, int] = {
+    "upload": 8,
+    "download": 60,
+    "message": 15,
+    "report": 8,
+    "discovery": 20,
+}
+
+
+def reserve_request(request: Request, operation: Operation) -> None:
+    if not commercial_enabled():
+        raise HTTPException(404, "This Encore preview is unavailable")
+    user = current_user(request)
+    # Commit this attempt separately so malformed uploads and denied reads still count.
+    with contextmanager(get_rest_client)(user) as data:
+        rest = account(data)
+        with rest._connection() as connection:
+            allowed = connection.execute(
+                """
+                insert into public.encore_request_limits as rates
+                    (member_id, operation, window_start, requests)
+                values (%s, %s, statement_timestamp(), 1)
+                on conflict (member_id, operation) do update
+                set window_start = case
+                        when rates.window_start + interval '1 minute' <= excluded.window_start
+                        then excluded.window_start else rates.window_start end,
+                    requests = case
+                        when rates.window_start + interval '1 minute' <= excluded.window_start
+                        then 1 else rates.requests + 1 end
+                where rates.window_start + interval '1 minute' <= excluded.window_start
+                    or rates.requests < %s
+                returning 1
+                """,
+                (user.user_id, operation, REQUESTS_PER_MINUTE[operation]),
+            ).fetchone()
+            if allowed is not None:
+                return
+            retry = connection.execute(
+                """
+                select greatest(1, ceil(extract(epoch from (
+                    window_start + interval '1 minute' - clock_timestamp()
+                )))::int) as seconds
+                from public.encore_request_limits
+                where member_id = %s and operation = %s
+                """,
+                (user.user_id, operation),
+            ).fetchone()["seconds"]
+    raise HTTPException(
+        429,
+        "Too many requests. Try again shortly.",
+        headers={"Retry-After": str(retry)},
+    )
+
+
+def limit_requests(operation: Operation) -> Callable[[Request], None]:
+    def guard(request: Request) -> None:
+        reserve_request(request, operation)
+
+    return guard

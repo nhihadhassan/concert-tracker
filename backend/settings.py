@@ -6,6 +6,10 @@ from uuid import UUID
 DEFAULT_PUBLIC_USER_ID = "11111111-1111-4111-8111-111111111111"
 
 
+def commercial_enabled() -> bool:
+    return os.getenv("ENCORE_COMMERCIAL_ENABLED", "").strip().lower() == "true"
+
+
 class SettingsError(RuntimeError):
     pass
 

@@ -82,3 +82,7 @@ Testing for the pre-release build uses the existing two accounts and synthetic r
 **Go/no-go.** The next build is warranted because the existing archive and accounts already give the household a usable base. Treat the commercial bet as unproven. Widen invites when a second event cycle produces repeat use, visibility checks pass, the core workflow works on phones, and a maintainer can handle support and moderation. Test a supporter offer after that evidence is in hand.
 
 See [the accounts rollout plan](ENCORE_ACCOUNTS_AND_FRIENDS_PLAN.md) for existing release gates and [the initial Letterboxd research](LETTERBOXD_RESEARCH_AND_RELEASE_PLAN.md) for the earlier feature sequence.
+
+See [the commercial preview setup](ENCORE_COMMERCIAL_PREVIEW.md) for local flags, data boundaries, and pilot gates.
+
+See the [release readiness runbook](ENCORE_RELEASE_READINESS.md) for the isolated rehearsal, hosted security evidence, pilot measures, and commercial dry runs.

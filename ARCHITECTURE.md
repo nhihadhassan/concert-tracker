@@ -53,6 +53,14 @@ React + TypeScript
 Mac launchd -> Python backup agent -> SQLite + XLSX
 ```
 
+### Commercial preview media
+
+Postgres stores media ownership, audience, status, file size, and storage location. FastAPI
+authorizes access, sanitizes photos, and enforces concert and account quotas before writing to
+the dedicated private R2 bucket or the local preview filesystem. Household clips stay on the
+local host. FastAPI serves protected files. Postgres tracks account request limits as well as
+daily download usage. See the [commercial preview setup](docs/ENCORE_COMMERCIAL_PREVIEW.md#media-storage).
+
 ## Stage 1 Foundation
 
 At this checkpoint, Vercel Services mounted the Vite frontend at `/` and the FastAPI service

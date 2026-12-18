@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
-import { BarChart3, CalendarPlus, Cloud, Disc3, Download, FileJson, FileUp, ListMusic, Moon, Plus, RefreshCw, Settings, Sparkles, Sun, Table2, TriangleAlert, WifiOff } from 'lucide-react'
+import { BarChart3, CalendarPlus, Cloud, Disc3, Download, FileJson, FileUp, House, ListMusic, Moon, Radio, Plus, RefreshCw, Settings, Sparkles, Sun, Table2, TriangleAlert, UserRound, WifiOff } from 'lucide-react'
 import { AnimatePresence, m } from 'motion/react'
+import type { PreviewView } from '../lib/metadata'
 import type { SyncState } from '../types'
 
+type HeaderView = PreviewView | 'concerts' | 'albums' | 'stats' | 'wrapped' | 'settings' | 'friends'
+
 interface AppHeaderProps {
-  activeView: 'concerts' | 'albums' | 'stats' | 'wrapped' | 'settings' | 'friends'
+  activeView: HeaderView
   addLabel?: string
   hasFriends?: boolean
+  hasPreview?: boolean
   darkMode: boolean
   loading?: boolean
   memberName?: string
@@ -32,24 +36,39 @@ const syncDisplay = (state: SyncState, pendingCount: number) => {
   return { icon: Cloud, label: 'Synced' }
 }
 
-const navigationItems: Array<{ href: string; icon: typeof ListMusic; label: string; view: AppHeaderProps['activeView'] }> = [
+const previewNavigation = [
+  { href: '/?view=home', icon: House, label: 'Home', view: 'home' },
+  { href: '/?view=activity', icon: Radio, label: 'Activity', view: 'activity' },
   { href: '/', icon: ListMusic, label: 'Concerts', view: 'concerts' },
+  { href: '/?view=profile', icon: UserRound, label: 'Profile', view: 'profile' },
+] as const
+
+const legacyNavigation = [
+  previewNavigation[2],
   { href: '/?view=albums', icon: Disc3, label: 'Albums', view: 'albums' },
   { href: '/?view=stats', icon: BarChart3, label: 'Stats', view: 'stats' },
   { href: '/?view=wrapped', icon: Sparkles, label: 'Wrapped', view: 'wrapped' },
   { href: '/?view=friends', icon: ListMusic, label: 'Friends', view: 'friends' },
   { href: '/?view=settings', icon: Settings, label: 'Settings', view: 'settings' },
-]
+] as const
 
-const PrimaryNavigation = ({ className, activeView, onViewNavigate, hasFriends }: Pick<AppHeaderProps, 'activeView' | 'onViewNavigate' | 'hasFriends'> & { className: string }) => (
-  <nav className={`primary-nav ${className}`} aria-label={className.includes('mobile') ? 'Mobile navigation' : 'Primary navigation'}>
-    {navigationItems.filter((item) => hasFriends || item.view !== 'friends').map(({ href, icon: Icon, label, view }) => (
-      <a key={view} href={href} className={activeView === view ? 'active' : ''} aria-current={activeView === view ? 'page' : undefined} onClick={(event) => onViewNavigate?.(event, view)}>
-        <Icon size={17} aria-hidden="true" />{label}
-      </a>
-    ))}
-  </nav>
-)
+function PrimaryNavigation({ activeView, onViewNavigate, hasFriends, hasPreview }: Pick<AppHeaderProps, 'activeView' | 'onViewNavigate' | 'hasFriends' | 'hasPreview'>) {
+  const items = hasPreview ? previewNavigation : legacyNavigation.filter((item) => hasFriends || item.view !== 'friends')
+  const section = hasPreview
+    ? activeView === 'discover' ? 'home' : activeView === 'home' || activeView === 'concerts' || activeView === 'activity' ? activeView : 'profile'
+    : activeView
+  return (
+    <nav className={`primary-nav encore-navigation${hasPreview ? ' encore-preview-nav' : ''}`} aria-label="Primary navigation">
+      {items.map(({ href, icon: Icon, label, view }) => (
+        <a key={view} href={href} className={section === view ? 'active' : ''}
+          aria-current={section === view ? (activeView === view ? 'page' : 'location') : undefined}
+          onClick={(event) => onViewNavigate?.(event, view)}>
+          <Icon size={17} aria-hidden="true" />{label}
+        </a>
+      ))}
+    </nav>
+  )
+}
 
 export function AppHeader(props: AppHeaderProps) {
   const exportMenu = useRef<HTMLDetailsElement>(null)
@@ -79,7 +98,7 @@ export function AppHeader(props: AppHeaderProps) {
     }
   }, [exportOpen])
   return <>
-    <header className="app-header encore-header">
+    <header className={`app-header encore-header${props.hasPreview ? ' encore-preview-header' : ''}`}>
       <div className="header-inner">
         <div className="header-status">
           {props.memberName ? <span className="header-member">{props.memberName}</span> : null}
@@ -108,7 +127,7 @@ export function AppHeader(props: AppHeaderProps) {
           <button className="button button-primary" type="button" onClick={props.onAdd}><Plus size={18} aria-hidden="true" /><span>{props.addLabel}</span></button>
         </div>}
       </div>
-      <PrimaryNavigation className="encore-navigation" activeView={props.activeView} hasFriends={props.hasFriends} onViewNavigate={props.onViewNavigate} />
+      <PrimaryNavigation activeView={props.activeView} hasFriends={props.hasFriends} hasPreview={props.hasPreview} onViewNavigate={props.onViewNavigate} />
     </header>
   </>
 }

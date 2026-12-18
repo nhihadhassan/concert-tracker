@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from backend.account_data import AccountData
 from backend.identity import PublicUser, current_user
 from backend.library_routes import _find_concert, _review_result
-from backend.settings import get_settings
+from backend.settings import commercial_enabled, get_settings
 from backend.supabase_rest import get_rest_client
 
 router = APIRouter(prefix="/v1/friends", tags=["friends"])
@@ -50,6 +50,7 @@ _AVAILABLE_POSTS = f"""
     join public.concert_attendees a on a.concert_id = c.id and a.user_id = p.author_id
         and a.deleted_at is null
     where p.withdrawn_at is null and m.is_active and m.deleted_at is null
+      and coalesce(to_jsonb(p)->>'audience', 'friends') = 'friends'
       and {_CAN_SEE}
       and (
         (p.kind = 'going' and a.attendance_status = 'Planned' and c.status != 'Cancelled'
@@ -77,6 +78,7 @@ class ProfileWrite(BaseModel):
 
 class PublishWrite(BaseModel):
     kind: Kind
+    audience: Literal["friends", "followers"] = "friends"
     share_rating: bool = False
     review_text: str = Field(default="", max_length=1000)
     venue_zone: Optional[str] = Field(default=None, max_length=80)
@@ -372,7 +374,9 @@ def post_state(
     with rest._connection() as connection:
         return connection.execute(
             """
-            select id, event_id, kind, score, review_text from public.friend_posts
+            select id, event_id, kind, score, review_text,
+                   coalesce(to_jsonb(friend_posts)->>'audience', 'friends') as audience
+            from public.friend_posts
             where author_id = %s and concert_id = %s and withdrawn_at is null order by kind
             """,
             (user.user_id, concert_id),
@@ -387,6 +391,8 @@ def publish(
     rest: AccountData = Depends(account),
 ):
     with rest._connection() as connection:
+        if payload.audience == "followers" and not commercial_enabled():
+            raise HTTPException(404, "Followers sharing is unavailable")
         _needs_profile(connection, user.user_id)
         # Serialize sharing/withdrawal for this concert during the transaction.
         connection.execute(
@@ -472,18 +478,26 @@ def publish(
                 """,
                 (concert_id, event_id),
             )
-        return connection.execute(
+        post = connection.execute(
             """
             insert into public.friend_posts
                 (author_id, concert_id, event_id, kind, score, review_text, review_id)
             values (%s, %s, %s, %s, %s, %s, %s)
             on conflict (author_id, concert_id, kind) do update set event_id = excluded.event_id,
                 score = excluded.score, review_text = excluded.review_text,
-                review_id = excluded.review_id, withdrawn_at = null
+                review_id = excluded.review_id,
+                published_at = case when friend_posts.withdrawn_at is not null
+                    then now() else friend_posts.published_at end, withdrawn_at = null
             returning id, event_id
             """,
             (user.user_id, concert_id, event_id, payload.kind, score, review_text, review_id),
         ).fetchone()
+        if commercial_enabled():
+            connection.execute(
+                "update public.friend_posts set audience = %s where id = %s",
+                (payload.audience, post["id"]),
+            )
+        return post
 
 
 @router.delete("/posts/{post_id}")

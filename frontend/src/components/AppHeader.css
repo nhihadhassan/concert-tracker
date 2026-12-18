@@ -19,7 +19,7 @@
   color-scheme: dark;
   color: var(--text);
   background: #0e0c11;
-  border-bottom: 1px solid #ffb38b30;
+  border: 0;
   box-shadow: none;
   backdrop-filter: none;
 }
@@ -102,7 +102,6 @@
   padding: 0;
   gap: 28px;
   border: 0;
-  border-top: 1px solid #ffffff0d;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
@@ -124,15 +123,11 @@
   font-size: 12px;
   font-weight: 600;
 }
-.app .encore-header .encore-navigation a:hover,
-.app .encore-header .encore-navigation a.active { color: #ffe0c9; background: transparent; }
-.encore-header .encore-navigation a.active::after {
-  content: '';
-  position: absolute;
-  inset: auto 12px -1px;
-  height: 2px;
-  background: #ff966f;
-  box-shadow: 0 -3px 12px #ff966f44;
+.app .encore-header .encore-navigation a:hover { color: #ffe0c9; }
+.app .encore-header .encore-navigation a.active {
+  color: #ffe0c9;
+  background: #2a1921;
+  font-weight: 750;
 }
 @media (max-width: 1050px) {
   .app .encore-header .header-inner { width: calc(100% - 40px); gap: 12px; }
@@ -172,4 +167,37 @@
 @media (max-width: 380px) {
   .app .encore-header .encore-navigation a { padding-inline: 4px; gap: 3px; }
   .app .encore-header .encore-navigation svg { width: 12px; }
+}
+
+.app .encore-header .encore-preview-nav {
+  gap: clamp(1rem, 5vw, 5rem);
+}
+
+@media (max-width: 760px) {
+  .app .encore-preview-header { z-index: 6; }
+  .encore-preview-header .header-member { display: none; }
+  .app .encore-preview-header .encore-preview-nav {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 20;
+    gap: 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    background: #120e12;
+  }
+  .app .encore-preview-header .encore-preview-nav a {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 56px;
+    flex-direction: column;
+    gap: 4px;
+    padding: 6px 2px;
+  }
+  .app .encore-preview-header .encore-preview-nav a svg { width: 19px; height: 19px; }
+  .app:has(.encore-preview-header) #encore-main {
+    padding-bottom: calc(58px + env(safe-area-inset-bottom, 0px));
+    scroll-margin-bottom: calc(58px + env(safe-area-inset-bottom, 0px));
+  }
+  .app:has(.encore-preview-header) .site-back-to-top {
+    bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+  }
 }

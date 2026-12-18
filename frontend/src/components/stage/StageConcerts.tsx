@@ -554,7 +554,7 @@ export function StageConcerts({
           {filtered.length ? groups.map(([archiveYear, group]) => (
             <section key={archiveYear} className={archiveYear ? 'stage-archive-year' : undefined} aria-labelledby={archiveYear ? `stage-year-header-${archiveYear}` : undefined}>
               {archiveYear && (
-                <div className="stage-archive-year-rule">
+                <div className="stage-archive-year-heading">
                   <h3 id={`stage-year-header-${archiveYear}`}>{archiveYear}</h3>
                 </div>
               )}

@@ -74,7 +74,7 @@ export function bindApiMember(memberId: string, libraryId?: string | null) {
   }
 }
 
-async function encoreFetch(path: string, options: RequestInit = {}, expectedScope?: string) {
+export async function encoreFetch(path: string, options: RequestInit = {}, expectedScope?: string) {
   const headers = new Headers(options.headers)
   const active = sessionBinding
   const [expectedMember, expectedLibrary] = expectedScope?.split(':') ?? []

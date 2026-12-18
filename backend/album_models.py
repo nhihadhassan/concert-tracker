@@ -103,8 +103,8 @@ class AlbumReviewWrite(StrictAlbumInput):
     @model_validator(mode="after")
     def validate_review(self) -> "AlbumReviewWrite":
         body = self.review_markdown.strip() if self.review_markdown else None
-        if self.status == "published" and not body:
-            raise ValueError("A published review needs written content")
+        if self.status == "published" and not body and self.overall_score is None:
+            raise ValueError("A published review needs a rating or written content")
         ranks = [row.personal_rank for row in self.track_reviews if row.personal_rank is not None]
         if len(ranks) != len(set(ranks)):
             raise ValueError("Personal track ranks must be unique")

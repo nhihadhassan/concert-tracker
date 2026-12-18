@@ -9,6 +9,7 @@ export interface SessionMember {
   library_id?: string | null
   role?: 'owner' | 'editor' | null
   friends_enabled?: boolean
+  commercial_enabled?: boolean
 }
 
 export type SessionStatus = 'loading' | 'ready' | 'error'

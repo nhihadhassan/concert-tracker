@@ -1,0 +1,45 @@
+# Encore Friends rollout runbook
+
+Preparation only. No invitations, provider changes, migrations, deployments, or billing actions are authorized by this document. Billing stays off. Default decision is **HOLD** until the applicable evidence is recorded by an owner.
+
+## Scope and staged gates
+
+1. **Local candidate:** complete the checks and isolated database/media rehearsal in [Commercial Preview](ENCORE_COMMERCIAL_PREVIEW.md#verification) and [Release Readiness](ENCORE_RELEASE_READINESS.md#isolated-release-rehearsal). Record candidate SHA and results. The Dec 18 local checks are historical evidence; rerun for the exact release candidate.
+2. **Protected hosted rehearsal:** use a separate Vercel preview project, isolated Neon database, Clerk development instance, and private `encore-friends-preview-photos` bucket. Keep public bucket access, public development URL, custom domain, and CORS disabled. Run `python scripts/encore_release_preflight.py hosted-friends`; apply only the ordered preview migrations in this isolated target. Verify deployment protection, edge limits, server-side bucket-scoped credentials, uploads/reads/deletion, access revocation, `no-store`, reconciliation, restore, rollback, and SHA/flags. Do not infer hosted behavior from local evidence.
+3. **Household rehearsal:** only after hosted rehearsal passes, verify the two real household identities independently (enrollment, recovery, shared library, own-review edits), then a separate empty account and all privacy, export/closure, media removal, cancellation/reschedule, and support/recovery checks in Release Readiness. No outside invites yet.
+4. **Small friends pilot:** only after household checks, approvals, named support/moderation/incident owners, recovery, export, and deletion/retention gates pass. Invite a small, explicitly approved cohort. Predeclare measures; roadmap target is three friend groups with at least two completing a second show or album activity in a later event cycle. Review before widening.
+5. **Production cutover / commercial:** separate decision after pilot evidence, provider and rights approvals, deletion/retention operations, moderation, name/link migration plan, unit economics and acquisition evidence. This runbook does not authorize cutover or commercial beta. Billing remains disabled; any future billing requires a separate sandbox and approval gate.
+
+## Invite drafts (unsent)
+
+**Household rehearsal:** “Encore Friends is ready for a private account and sharing check. Please use the preview link I send separately to sign in, confirm your journal looks right, and try sharing or withdrawing one concert or album post. This is a test environment; please do not add other people or sensitive information. Tell me if anything looks wrong, and stop if you see someone else’s private data.”
+
+**Small pilot:** “I’m inviting you to try Encore with a small group of concertgoing friends. You can keep your journal private and choose what to share. We’re testing finding shows, making plans, and keeping concert and album memories together. This is an early pilot, so please report problems directly to [support contact]. Participation is optional; [privacy/retention link] explains how to export or request account closure.”
+
+Do not send either draft until the relevant gate passes, the preview/production destination and support contact are verified, and the recipient list is explicitly reviewed. Do not include credentials or private account data.
+
+## Cutover order and go/no-go
+
+- Freeze the release candidate and record repository, branch, commit SHA, feature flags, migration checksums, deployment, database and bucket labels. Confirm target identity twice; stop if any target could be production during rehearsal.
+- Take isolated database and media snapshots; restore into a fresh isolated target and compare counts, representative records, and media hashes. Record rollback operator and recovery steps before proceeding.
+- Deploy to the protected preview with invites disabled. Verify anonymous denial and signed-in flows; capture local, protected hosted, and production evidence separately. Rotate/revoke rehearsal credentials afterward.
+- Complete household rehearsal and record signed-off evidence, issues, owners, and dates. Explicitly choose **Hold** or **Proceed to limited pilot**; blank/pending evidence means Hold.
+- Before a later production cutover, rehearse domain/auth/email/deep-link migration and rollback in isolation, confirm backups and incident coverage, and obtain a separate release decision. Production migration must have a tested forward plan and restore strategy; do not improvise destructive down-migrations. If migration is partial or uncertain, stop writes/traffic, preserve logs and snapshots, and recover from verified backups or the isolated environment. Resume only after parity and data-loss review.
+- After pilot, assess repeat use, privacy reports, support burden, catalog coverage and operating cost before widening. Keep billing, referrals, public profiles and clips off absent their independent approvals and evidence.
+
+## Data boundaries
+
+Use synthetic accounts for local/hosted rehearsal. In evidence, record account labels rather than email addresses; never copy credentials, private review text, messages, or media. Pilot measurement is aggregate counts and timings only. Keep household library/journal identifiers and existing Stage/Classic links intact. Sharing is opt-in and audience-scoped; do not expose seat, price, ticket, private-note, exact-location, draft, or room data. Export/restore manifests and provider credentials stay in approved secure operator storage, never this document or the repository.
+
+## Evidence record
+
+| Gate | Result / evidence reference | Owner | Date | Decision |
+| --- | --- | --- | --- | --- |
+| Local candidate SHA and checks | ____ | ____ | ____ | Hold |
+| Isolated hosted setup, deployment controls, migration and restore | ____ | ____ | ____ | Hold |
+| Household identity/privacy/reliability | ____ | ____ | ____ | Hold |
+| Rights, support, moderation, deletion and recovery | ____ | ____ | ____ | Hold |
+| Limited pilot measures and review | ____ | ____ | ____ | Hold |
+| Separate production cutover approval | ____ | ____ | ____ | Hold |
+
+See [commercial roadmap](ENCORE_COMMERCIAL_ROADMAP.md) for product and pilot criteria and [release readiness](ENCORE_RELEASE_READINESS.md) for detailed evidence requirements. Billing is off throughout this runbook.

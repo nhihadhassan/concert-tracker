@@ -1,3 +1,4 @@
+from fastapi.routing import iter_route_contexts
 from fastapi.testclient import TestClient
 
 from backend.server import app
@@ -17,10 +18,10 @@ def test_health_contract() -> None:
     }
 
 
-def test_stage_five_exposes_only_reviewed_write_routes() -> None:
+def test_api_exposes_only_reviewed_write_routes() -> None:
     write_routes = {
         (method, route.path)
-        for route in app.routes
+        for route in iter_route_contexts(app.routes)
         for method in (getattr(route, "methods", None) or set())
         if method in {"POST", "PUT", "PATCH", "DELETE"}
     }
@@ -45,4 +46,51 @@ def test_stage_five_exposes_only_reviewed_write_routes() -> None:
         ("POST", "/v1/friends/shows/{event_id}/save"),
         ("DELETE", "/v1/friends/posts/{post_id}"),
         ("POST", "/v1/friends/posts/{post_id}/report"),
+        ("DELETE", "/v1/encore/activity/{post_id}"),
+        ("PUT", "/v1/encore/activity/{post_id}/report"),
+        ("PUT", "/v1/encore/albums/{album_id}/activity"),
+        ("PUT", "/v1/encore/preferences"),
+        ("PUT", "/v1/encore/profiles/{handle}/follow"),
+        ("PUT", "/v1/encore/favorites/{kind}/{subject_id}"),
+        ("PUT", "/v1/encore/listens/{album_id}/{listened_on}"),
+        ("PUT", "/v1/encore/releases"),
+        ("DELETE", "/v1/encore/releases/{release_id}"),
+        ("PUT", "/v1/encore/supporter-interest"),
+        ("PUT", "/v1/encore/discover/{provider_id}"),
+        ("POST", "/v1/encore/discover/{provider_id}/journal"),
+        ("POST", "/v1/encore/account-closure"),
+        ("DELETE", "/v1/encore/account-closure"),
+        ("PUT", "/v1/encore/moderation/{kind}/{subject_id}"),
+        ("POST", "/v1/encore/groups/chats"),
+        ("POST", "/v1/encore/groups/chats/direct/{handle}"),
+        ("POST", "/v1/encore/groups/chats/{chat_id}/members"),
+        ("POST", "/v1/encore/groups/chats/{chat_id}/members/{member_id}/{action}"),
+        ("POST", "/v1/encore/groups/chats/{chat_id}/messages"),
+        ("DELETE", "/v1/encore/groups/chats/{chat_id}/messages/{message_id}"),
+        ("POST", "/v1/encore/groups/chats/{chat_id}/messages/{message_id}/report"),
+        ("POST", "/v1/encore/groups"),
+        ("POST", "/v1/encore/groups/{room_id}/members"),
+        ("POST", "/v1/encore/groups/{room_id}/members/{member_id}/{action}"),
+        ("POST", "/v1/encore/groups/{room_id}/schedule/confirm"),
+        ("PUT", "/v1/encore/groups/{room_id}/rsvp"),
+        ("PUT", "/v1/encore/groups/{room_id}/meetup"),
+        ("PUT", "/v1/encore/groups/{room_id}/poll"),
+        ("POST", "/v1/encore/groups/{room_id}/poll/vote"),
+        ("PUT", "/v1/encore/groups/{room_id}/listening"),
+        ("POST", "/v1/encore/groups/{room_id}/ballot"),
+        ("POST", "/v1/encore/groups/{room_id}/score"),
+        ("POST", "/v1/encore/groups/{room_id}/reveal"),
+        ("POST", "/v1/encore/groups/{room_id}/messages"),
+        ("DELETE", "/v1/encore/groups/{room_id}/messages/{message_id}"),
+        ("POST", "/v1/encore/groups/{room_id}/messages/{message_id}/report"),
+        ("POST", "/v1/encore/import/preview"),
+        ("POST", "/v1/encore/import/commit"),
+        ("POST", "/v1/encore/import/undo"),
+        ("POST", "/v1/encore/media/recaps"),
+        ("POST", "/v1/encore/media/seat-views"),
+        ("POST", "/v1/encore/media/clips"),
+        ("DELETE", "/v1/encore/media/{media_id}"),
+        ("PUT", "/v1/encore/media/{media_id}/audience"),
+        ("POST", "/v1/encore/media/{media_id}/report"),
+        ("POST", "/v1/encore/media/seat-views/{media_id}/review/{decision}"),
     }

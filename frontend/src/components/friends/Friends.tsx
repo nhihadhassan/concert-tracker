@@ -5,6 +5,8 @@ import { formatConcertRating100 } from '../../lib/concertRating'
 import './friends.css'
 
 const base = '/v1/friends'
+import { StagePageHero } from '../encore/StageArtwork'
+import { encoreKey } from '../encore/api'
 import { friendsKey } from './queryKey'
 
 export interface FriendPost {
@@ -68,7 +70,7 @@ const actionLabel = {
   accept: 'Accept', remove: 'Remove', block: 'Block', unblock: 'Unblock', mute: 'Mute', unmute: 'Unmute',
 }
 
-export function Friends({ scope, eventId }: { scope: string; eventId?: string }) {
+export function Friends({ scope, eventId, stage = false }: { scope: string; eventId?: string; stage?: boolean }) {
   const queryClient = useQueryClient()
   const [handle, setHandle] = useState('')
   const [friendHandle, setFriendHandle] = useState('')
@@ -105,7 +107,10 @@ export function Friends({ scope, eventId }: { scope: string; eventId?: string })
     try {
       await task()
       setNotice(message)
-      await queryClient.invalidateQueries({ queryKey: key })
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: key }),
+        queryClient.invalidateQueries({ queryKey: encoreKey(scope) }),
+      ])
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not save this change.')
     } finally {
@@ -145,9 +150,14 @@ export function Friends({ scope, eventId }: { scope: string; eventId?: string })
     window.location.assign(`/?concert=${result.concert_id}`)
   })
 
-  return <main className="friends-page">
-    {eventId ? <a href="/?view=friends">Back to Friends</a> : null}
-    <h1 data-view-heading tabIndex={-1}>{eventId ? show.data?.[0]?.artist ?? 'Shared show' : 'Friends'}</h1>
+  const title = eventId ? show.data?.[0]?.artist ?? 'Shared show' : 'Friends'
+  return <main className={`friends-page${stage ? ' encore-preview' : ''}`}>
+    {stage ? <StagePageHero label="Friends" title={title}>
+      <a href={eventId ? '/?view=friends' : '/?view=profile'}>{eventId ? 'Back to Friends' : 'Back to profile'}</a>
+    </StagePageHero> : <>
+      {eventId ? <a href="/?view=friends">Back to Friends</a> : null}
+      <h1 data-view-heading tabIndex={-1}>{title}</h1>
+    </>}
     {error ? <p role="alert">{error}</p> : null}
     {notice ? <p role="status">{notice}</p> : null}
     {reporting ? <form className="friends-panel" onSubmit={sendReport}>

@@ -377,3 +377,973 @@ def test_shared_going_reviews_and_withdrawal(signed_lab):
     assert client.get(f"{base}/feed", headers=visitor).json()["upcoming"] == []
     assert client.delete(f"{base}/posts/{review['id']}", headers=partner).status_code == 200
     assert client.get(f"{base}/feed", headers=visitor).json()["reviews"] == []
+
+
+PREVIEW = "/v1/encore"
+
+
+@pytest.fixture
+def commercial_lab(signed_lab, monkeypatch, tmp_path):
+    from backend import encore_media
+
+    lab = signed_lab
+    for path in sorted((ROOT / "db/neon/migrations").glob("2026121[67]*.sql")):
+        lab.db.execute(path.read_text())
+    assert lab.client.get(f"{PREVIEW}/preferences", headers=lab.signed("owner")).status_code == 404
+    monkeypatch.setenv("ENCORE_COMMERCIAL_ENABLED", "true")
+    monkeypatch.setattr(encore_media, "MEDIA_ROOT", tmp_path / "private-media")
+    for variable in (
+        "ENCORE_R2_BUCKET",
+        "ENCORE_R2_ACCOUNT_ID",
+        "ENCORE_R2_ACCESS_KEY_ID",
+        "ENCORE_R2_SECRET_ACCESS_KEY",
+    ):
+        monkeypatch.delenv(variable, raising=False)
+    lab.headers = {}
+    for name in ("owner", "partner", "visitor", "extra"):
+        headers = lab.signed(name, exp=datetime.now(timezone.utc) + timedelta(minutes=5))
+        result = lab.client.put("/v1/friends/profile", headers=headers, json={"handle": name})
+        assert result.status_code == 200, result.text
+        lab.headers[name] = headers
+    return lab
+
+
+def accepted_friendship(lab, first, second):
+    path = "/v1/friends/connections"
+    result = lab.client.post(f"{path}/{second}/request", headers=lab.headers[first])
+    assert result.status_code == 200, result.text
+    result = lab.client.post(f"{path}/{first}/accept", headers=lab.headers[second])
+    assert result.status_code == 200, result.text
+
+
+def test_preview_album_and_concert_activity_audiences(commercial_lab, monkeypatch):
+    lab = commercial_lab
+    owner, partner, visitor = (lab.headers[key] for key in ("owner", "partner", "visitor"))
+    accepted_friendship(lab, "partner", "visitor")
+    assert lab.client.get("/v1/session", headers=owner).json()["commercial_enabled"]
+    album = lab.client.get("/v1/albums", headers=partner).json()["albums"][0]
+    album_id = album["id"]
+    catalog_art = "https://i.scdn.co/image/fixture"
+    lab.db.execute("update public.albums set image_url = %s where id = %s", (catalog_art, album_id))
+    lab.db.execute(
+        "update public.concerts set image_url = %s where id = %s",
+        ("https://example.invalid/private-concert-photo", lab.past),
+    )
+    review = album["reviews"][0]
+    track = uuid4()
+    lab.db.execute(
+        """
+        insert into public.album_tracks (id, album_id, spotify_track_id, title, track_number)
+        values (%s, %s, 'fixtureTrack', 'Fixture track', 1)
+        """,
+        (track, album_id),
+    )
+    body = {
+        "id": review["id"],
+        "expected_row_version": review["row_version"],
+        "status": "published",
+        "overall_score": 0,
+        "track_reviews": [{"id": str(uuid4()), "album_track_id": str(track), "notes": "Private"}],
+    }
+    payload = lab.client.put(
+        f"/v1/albums/{album_id}/review",
+        headers={**partner, "Idempotency-Key": str(uuid4())},
+        json=body,
+    )
+    assert payload.status_code == 200, payload.text
+    assert (
+        lab.client.get("/v1/albums", headers=owner).json()["albums"][0]["reviews"][0][
+            "track_reviews"
+        ][0]["notes"]
+        is None
+    )
+    assert lab.client.get("/v1/albums", headers=visitor).json()["albums"] == []
+
+    result = lab.client.put(
+        f"{PREVIEW}/albums/{album_id}/activity",
+        headers=partner,
+        json={"audience": "followers", "share_rating": True},
+    )
+    assert result.status_code == 200, result.text
+    post_id = result.json()["id"]
+    direct = f"{PREVIEW}/activity/{post_id}"
+    assert lab.client.get(direct, headers=visitor).status_code == 404
+    assert (
+        lab.client.put(
+            f"{PREVIEW}/profiles/partner/follow?enabled=true", headers=visitor
+        ).status_code
+        == 200
+    )
+    visible = lab.client.get(direct, headers=visitor)
+    assert visible.status_code == 200, visible.text
+    assert visible.json()["score"] == 0
+    assert visible.json()["artwork_url"] == catalog_art
+    assert visible.json()["review_text"] is None and visible.json()["journal_id"] is None
+
+    concert = lab.client.post(
+        f"/v1/friends/concerts/{lab.past}/posts",
+        headers=partner,
+        json={"kind": "review", "share_rating": True},
+    )
+    assert concert.status_code == 200, concert.text
+    concert_post = lab.client.get(
+        f"{PREVIEW}/activity/{concert.json()['id']}", headers=visitor
+    ).json()
+    assert concert_post["artwork_url"] is None
+    activity = lab.client.get(f"{PREVIEW}/activity?limit=1", headers=visitor).json()
+    assert len(activity["entries"]) == 1
+    assert (
+        lab.client.get(f"{PREVIEW}/activity", params=activity["cursor"], headers=visitor).json()[
+            "entries"
+        ][0]["id"]
+        == post_id
+    )
+    assert lab.client.get(f"{PREVIEW}/popular", headers=visitor).json() == []
+    assert (
+        lab.client.put(
+            f"{PREVIEW}/favorites/track/{track}?enabled=true", headers=partner
+        ).status_code
+        == 200
+    )
+    assert len(lab.client.get(f"{PREVIEW}/favorites", headers=partner).json()["track"]) == 1
+    assert lab.client.get(f"{PREVIEW}/favorites", headers=owner).json()["track"] == []
+
+    assert (
+        lab.client.put(
+            f"{direct}/report", headers=visitor, json={"reason": "Fixture report"}
+        ).status_code
+        == 200
+    )
+    assert lab.client.get(f"{PREVIEW}/moderation", headers=visitor).status_code == 404
+    monkeypatch.setenv("ENCORE_MODERATOR_IDS", str(lab.subjects["owner"]))
+    assert lab.client.get(f"{PREVIEW}/moderation", headers=owner).json()[0]["subject_id"] == post_id
+    assert lab.client.get(f"{PREVIEW}/pilot-summary", headers=owner).json()["invites_used"] == 4
+    assert (
+        lab.client.post("/v1/friends/connections/partner/block", headers=visitor).status_code == 200
+    )
+    assert lab.client.get(direct, headers=visitor).status_code == 404
+    assert lab.client.delete(direct, headers=partner).status_code == 200
+    assert lab.client.get(direct, headers=partner).status_code == 404
+    assert lab.client.get(f"{PREVIEW}/account-export", headers=visitor).json()["album_posts"] == []
+
+
+def test_closure_request_is_private_reversible_and_idempotent(commercial_lab, monkeypatch):
+    lab = commercial_lab
+    owner, partner = (lab.headers[name] for name in ("owner", "partner"))
+    path = f"{PREVIEW}/account-closure"
+    queue = f"{PREVIEW}/moderation/account-closures"
+    assert lab.client.get(path).status_code == 401
+    assert lab.client.get(path, headers=owner).json() == {"requested_at": None}
+    assert lab.client.post(path, headers=owner, json={"confirmation": "Yes"}).status_code == 422
+    confirmation = {"confirmation": "Close my account"}
+    assert (
+        lab.client.post(
+            path, headers=owner, json={**confirmation, "member_id": str(lab.subjects["partner"])}
+        ).status_code
+        == 422
+    )
+    response = lab.client.post(path, headers=owner, json=confirmation)
+    assert response.status_code == 200, response.text
+    request = response.json()
+    assert request["requested_at"]
+    assert lab.client.post(path, headers=owner, json=confirmation).json() == request
+    assert lab.client.get(path, headers=partner).json() == {"requested_at": None}
+    assert lab.client.delete(path, headers=partner).json() == {"requested_at": None}
+    assert lab.client.get(path, headers=owner).json() == request
+    assert lab.client.get("/v1/library", headers=owner).status_code == 200
+    assert lab.client.get(queue, headers=partner).status_code == 404
+    monkeypatch.setenv("ENCORE_MODERATOR_IDS", str(lab.subjects["partner"]))
+    assert lab.client.get(queue, headers=partner).json() == [
+        {"member_id": str(lab.subjects["owner"]), **request}
+    ]
+    assert lab.client.get(f"{PREVIEW}/account-export", headers=owner).json()["account_closure"]
+    assert lab.client.delete(path, headers=owner).json() == {"requested_at": None}
+    assert lab.client.get(queue, headers=partner).json() == []
+
+
+def test_private_profile_lookup_uses_handle_until_opt_in(commercial_lab):
+    lab = commercial_lab
+    owner, viewer = (lab.headers[name] for name in ("owner", "visitor"))
+    prefs = f"{PREVIEW}/preferences"
+    profile = f"{PREVIEW}/profiles/owner"
+    assert lab.client.put(
+        prefs,
+        headers=owner,
+        json={"profile_name": "Custom name", "favorite_artists": ["Private fixture artist"]},
+    ).is_success
+    private = lab.client.get(profile, headers=viewer).json()
+    assert private["display_name"] == "owner"
+    assert private["metro"] is None and private["favorite_artists"] == []
+    assert lab.client.put(
+        prefs,
+        headers=owner,
+        json={
+            "profile_name": "Custom name",
+            "favorite_artists": ["Fixture artist"],
+            "metro": "Toronto",
+            "show_profile": True,
+        },
+    ).is_success
+    visible = lab.client.get(profile, headers=viewer).json()
+    assert visible["display_name"] == "Custom name"
+    assert visible["metro"] == "Toronto" and visible["favorite_artists"] == ["Fixture artist"]
+
+
+def test_room_and_media_abuse_limits_are_separate(commercial_lab, monkeypatch):
+    from backend.encore_request_limits import REQUESTS_PER_MINUTE
+
+    lab = commercial_lab
+    owner, visitor = (lab.headers[name] for name in ("owner", "visitor"))
+    monkeypatch.setitem(REQUESTS_PER_MINUTE, "message", 1)
+    monkeypatch.setitem(REQUESTS_PER_MINUTE, "report", 1)
+    monkeypatch.setitem(REQUESTS_PER_MINUTE, "discovery", 1)
+    accepted_friendship(lab, "owner", "visitor")
+    base = f"{PREVIEW}/groups"
+    created = lab.client.post(
+        base, headers=owner, json={"kind": "concert", "concert_id": str(lab.future)}
+    )
+    assert created.is_success, created.text
+    room = f"{base}/{created.json()['id']}"
+    assert lab.client.post(f"{room}/members", headers=owner, json={"handle": "visitor"}).is_success
+    message = lab.client.post(f"{room}/messages", headers=owner, json={"body": "Fixture"})
+    assert message.is_success, message.text
+    blocked_message = lab.client.post(f"{room}/messages", headers=owner, json={"body": "Second"})
+    assert blocked_message.status_code == 429 and blocked_message.headers["retry-after"]
+    assert lab.client.post(f"{room}/messages", headers=visitor, json={"body": "Reply"}).is_success
+    item = lab.client.get(room, headers=visitor).json()["messages"][0]
+    report = lab.client.post(
+        f"{room}/messages/{item['id']}/report", headers=visitor, json={"reason": "Fixture reason"}
+    )
+    assert report.is_success, report.text
+    blocked_report = lab.client.post(
+        f"{PREVIEW}/media/{uuid4()}/report", headers=visitor, json={"reason": "Fixture reason"}
+    )
+    assert blocked_report.status_code == 429
+    assert lab.client.get(f"{PREVIEW}/discover", headers=visitor).is_success
+    assert lab.client.get(f"{PREVIEW}/discover", headers=visitor).status_code == 429
+
+
+def test_preview_csv_duplicate_likely_and_undo(commercial_lab):
+    lab = commercial_lab
+    owner, visitor = lab.headers["owner"], lab.headers["visitor"]
+    path = f"{PREVIEW}/import"
+    day = (date.today() - timedelta(days=10)).isoformat()
+    csv_text = (
+        "artist,date,venue,source_id\n"
+        f"Fixture past,{day},Different venue,\n"
+        "Example Act,2026-01-01T00:30:00+14:00,Example Venue,nightA\n"
+        "Example Act,2026-01-01,Example Venue,nightB\n"
+        "Example Act,2026-01-01,Example Venue,nightB\n"
+        "Invalid,not-a-date,Example Venue,\n"
+    )
+    body = {
+        "csv_text": csv_text,
+        "source_timezone": "Pacific/Kiritimati",
+        "mappings": {key: key for key in ("artist", "date", "venue", "source_id")},
+    }
+    first = lab.client.post(f"{path}/preview", headers=owner, json=body)
+    assert first.status_code == 200, first.text
+    preview_id = first.json()["import_id"]
+    assert first.json()["counts"] == {
+        "exact": 0,
+        "likely": 1,
+        "unmatched": 2,
+        "duplicate": 1,
+        "error": 1,
+    }
+    assert (
+        lab.client.post(
+            f"{path}/commit", headers=visitor, json={"import_id": preview_id}
+        ).status_code
+        == 404
+    )
+    second = lab.client.post(f"{path}/preview", headers=owner, json=body).json()
+    commit = lab.client.post(f"{path}/commit", headers=owner, json={"import_id": preview_id})
+    assert commit.status_code == 200, commit.text
+    assert (commit.json()["imported"], commit.json()["skipped"]) == (2, 3)
+    assert lab.client.post(f"{path}/commit", headers=owner, json={"import_id": preview_id}).json()[
+        "replayed"
+    ]
+    another = lab.client.post(
+        f"{path}/commit", headers=owner, json={"import_id": second["import_id"]}
+    )
+    assert another.status_code == 200, another.text
+    assert another.json()["imported"] == 0
+    rows = lab.client.get("/v1/library", headers=owner).json()["concerts"]
+    assert [r["date"] for r in rows if r["artist"] == "Example Act"] == ["2026-01-01"] * 2
+    undone = lab.client.post(f"{path}/undo", headers=owner, json={"import_id": preview_id})
+    assert undone.status_code == 200, undone.text
+    assert undone.json() == {"undone": 2, "kept": 0}
+    assert lab.client.get("/v1/library", headers=visitor).json()["concerts"] == []
+
+
+def test_preview_rooms_scores_mute_and_chat_revocation(commercial_lab, monkeypatch):
+    lab = commercial_lab
+    owner, partner, visitor = (lab.headers[key] for key in ("owner", "partner", "visitor"))
+    accepted_friendship(lab, "owner", "visitor")
+    accepted_friendship(lab, "owner", "partner")
+    album = lab.client.get("/v1/albums", headers=owner).json()["albums"][0]["id"]
+    base = f"{PREVIEW}/groups"
+    assert lab.client.get(f"{base}/chats", headers=owner).status_code == 404
+    result = lab.client.post(base, headers=owner, json={"kind": "album", "album_id": album})
+    assert result.status_code == 200, result.text
+    path = f"{base}/{result.json()['id']}"
+    assert lab.client.get(path, headers=visitor).status_code == 404
+    for name in ("visitor", "partner"):
+        invited = lab.client.post(f"{path}/members", headers=owner, json={"handle": name})
+        assert invited.status_code == 200, invited.text
+    assert "album_id" not in lab.client.get(path, headers=visitor).json()["room"]
+    assert (
+        lab.client.put(
+            f"{path}/listening",
+            headers=owner,
+            json={
+                "timezone": "America/Toronto",
+                "scheduled_local": "2027-03-14T02:30",
+                "links": [],
+            },
+        ).status_code
+        == 422
+    )
+    listen = lab.client.put(
+        f"{path}/listening",
+        headers=owner,
+        json={
+            "timezone": "America/Toronto",
+            "scheduled_local": "2027-03-14T19:30",
+            "links": ["https://open.spotify.com/album/example"],
+        },
+    )
+    assert listen.status_code == 200, listen.text
+    starts = lab.client.get(path, headers=visitor).json()["details"]["listening_start"]
+    assert datetime.fromisoformat(starts) == datetime(2027, 3, 14, 23, 30, tzinfo=timezone.utc)
+    assert lab.client.post(f"{path}/score", headers=owner, json={"score": 0}).status_code == 200
+    assert lab.client.get(path, headers=visitor).json()["scores"] == []
+    assert lab.client.post(f"{path}/score", headers=visitor, json={"score": 8}).status_code == 200
+    scores = lab.client.get(path, headers=visitor).json()["scores"]
+    assert {float(item["score"]) for item in scores} == {0, 8}
+    assert lab.client.post(f"{path}/reveal", headers=owner).status_code == 200
+    assert lab.client.post(f"{path}/score", headers=partner, json={"score": 9}).status_code == 409
+    assert (
+        lab.client.post(f"{path}/messages", headers=owner, json={"body": "Group note"}).status_code
+        == 200
+    )
+    visitor_id = lab.subjects["visitor"]
+    assert lab.client.post(f"{path}/members/{visitor_id}/mute", headers=visitor).status_code == 200
+    assert lab.client.get(path, headers=visitor).json()["messages"] == []
+
+    concert = lab.client.post(
+        base, headers=owner, json={"kind": "concert", "concert_id": str(lab.future)}
+    )
+    assert concert.status_code == 200, concert.text
+    concert_room = f"{base}/{concert.json()['id']}"
+    assert (
+        lab.client.post(
+            f"{concert_room}/members", headers=owner, json={"handle": "visitor"}
+        ).status_code
+        == 200
+    )
+    poll = {"question": "Where should we meet?", "options": ["West gate", "East gate"]}
+    assert lab.client.put(f"{concert_room}/poll", headers=owner, json=poll).status_code == 200
+    assert (
+        lab.client.post(
+            f"{concert_room}/poll/vote", headers=visitor, json={"option_index": 1}
+        ).status_code
+        == 200
+    )
+    assert lab.client.put(f"{concert_room}/poll", headers=owner, json=poll).status_code == 200
+    assert lab.client.get(concert_room, headers=owner).json()["poll"]["tallies"] == [0, 1]
+    assert (
+        lab.client.put(
+            f"{concert_room}/rsvp", headers=visitor, json={"status": "going"}
+        ).status_code
+        == 200
+    )
+
+    monkeypatch.setenv("ENCORE_GROUP_CHAT_ENABLED", "true")
+    named = lab.client.post(
+        f"{base}/chats",
+        headers=owner,
+        json={"name": "Fixture chat", "handles": ["visitor", "partner"]},
+    )
+    assert named.status_code == 200, named.text
+    assert lab.client.get(f"{base}/chats/{named.json()['id']}", headers=visitor).status_code == 200
+    response = lab.client.post(f"{base}/chats/direct/visitor", headers=owner)
+    assert response.status_code == 200, response.text
+    chat = f"{base}/chats/{response.json()['id']}"
+    assert lab.client.get(chat, headers=partner).status_code == 404
+    assert lab.client.get(chat, headers=visitor).status_code == 200
+    assert (
+        lab.client.post("/v1/friends/connections/visitor/block", headers=owner).status_code == 200
+    )
+    assert lab.client.get(chat, headers=visitor).status_code == 404
+    assert lab.client.get(f"{base}/chats", headers=visitor).json() == []
+    assert lab.client.post(f"{path}/members/{visitor_id}/remove", headers=owner).status_code == 200
+    assert lab.client.get(path, headers=visitor).status_code == 404
+    assert lab.client.get(path, headers=owner).status_code == 200
+
+
+def test_concert_room_rescheduling_needs_host_confirmation(commercial_lab):
+    lab = commercial_lab
+    owner, friend, stranger = (lab.headers[k] for k in ("owner", "visitor", "extra"))
+    accepted_friendship(lab, "owner", "visitor")
+    base = f"{PREVIEW}/groups"
+    created = lab.client.post(
+        base, headers=owner, json={"kind": "concert", "concert_id": str(lab.future)}
+    )
+    assert created.status_code == 200, created.text
+    room = f"{base}/{created.json()['id']}"
+    assert lab.client.post(f"{room}/members", headers=owner, json={"handle": "visitor"}).is_success
+    assert lab.client.put(f"{room}/rsvp", headers=friend, json={"status": "going"}).is_success
+    assert lab.client.put(
+        f"{room}/poll", headers=owner, json={"question": "Meet where?", "options": ["East", "West"]}
+    ).is_success
+    assert lab.client.put(
+        f"{room}/meetup", headers=owner, json={"details": "At the old venue"}
+    ).is_success
+
+    new_date = date.today() + timedelta(days=44)
+    lab.db.execute(
+        "update public.concerts set concert_date=%s, venue=%s, "
+        "row_version=row_version+1 where id=%s",
+        (new_date, "Unshared venue", lab.future),
+    )
+    visible = lab.client.get(room, headers=friend).json()
+    assert visible["room"]["schedule_status"] == "changed"
+    assert "Unshared venue" not in str(visible)
+    assert visible["poll"] is None and visible["details"]["meetup_note"] is None
+    assert all(row["rsvp"] is None for row in visible["members"])
+    assert lab.client.get(base, headers=friend).json()[0]["schedule_status"] == "changed"
+    assert lab.client.get(room, headers=stranger).status_code == 404
+    assert (
+        lab.client.put(f"{room}/rsvp", headers=friend, json={"status": "going"}).status_code == 409
+    )
+    assert lab.client.put(f"{room}/rsvp", headers=friend, json={"status": "pass"}).is_success
+
+    update = lab.client.get(room, headers=owner).json()["schedule_update"]
+    assert update["venue"] == "Unshared venue" and update["concert_date"] == new_date.isoformat()
+    payload = {"revision": update["revision"]}
+    assert (
+        lab.client.post(f"{room}/schedule/confirm", headers=friend, json=payload).status_code == 403
+    )
+    assert (
+        lab.client.post(
+            f"{room}/schedule/confirm", headers=owner, json={"revision": update["revision"] + 1}
+        ).status_code
+        == 409
+    )
+    result = lab.client.post(f"{room}/schedule/confirm", headers=owner, json=payload)
+    assert result.is_success, result.text
+    visible = lab.client.get(room, headers=friend).json()
+    assert (
+        visible["room"]["schedule_status"] == "current"
+        and visible["room"]["venue"] == "Unshared venue"
+    )
+    assert all(row["rsvp"] is None for row in visible["members"])
+    assert lab.client.put(f"{room}/rsvp", headers=friend, json={"status": "going"}).is_success
+    assert lab.client.post(f"{room}/schedule/confirm", headers=owner, json=payload).is_success
+    visible = lab.client.get(room, headers=friend).json()
+    assert any(row["rsvp"] == "going" for row in visible["members"])
+
+    lab.db.execute("update public.concerts set status='Cancelled' where id=%s", (lab.future,))
+    assert lab.client.get(room, headers=friend).json()["room"]["schedule_status"] == "cancelled"
+    assert (
+        lab.client.put(f"{room}/rsvp", headers=friend, json={"status": "going"}).status_code == 409
+    )
+    assert (
+        lab.client.post(f"{room}/schedule/confirm", headers=owner, json=payload).status_code == 409
+    )
+
+
+@pytest.mark.parametrize("kind", ["room", "chat"])
+def test_group_message_history_pages_preserve_access(commercial_lab, monkeypatch, kind):
+    lab = commercial_lab
+    owner, visitor = (lab.headers[name] for name in ("owner", "visitor"))
+    accepted_friendship(lab, "owner", "visitor")
+    base = f"{PREVIEW}/groups"
+    if kind == "room":
+        created = lab.client.post(
+            base, headers=owner, json={"kind": "concert", "concert_id": str(lab.future)}
+        )
+        assert created.is_success, created.text
+        detail = f"{base}/{created.json()['id']}"
+        assert lab.client.post(
+            f"{detail}/members", headers=owner, json={"handle": "visitor"}
+        ).is_success
+        insert = (
+            "insert into public.encore_room_messages (id, room_id, member_id, body, created_at) "
+            "values (%s, %s, %s, 'Fixture', %s)"
+        )
+    else:
+        monkeypatch.setenv("ENCORE_GROUP_CHAT_ENABLED", "true")
+        created = lab.client.post(
+            f"{base}/chats", headers=owner, json={"name": "Fixture", "handles": ["visitor"]}
+        )
+        assert created.is_success, created.text
+        detail = f"{base}/chats/{created.json()['id']}"
+        insert = (
+            "insert into public.encore_chat_messages (id, chat_id, member_id, body, created_at) "
+            "values (%s, %s, %s, 'Fixture', %s)"
+        )
+    ids = sorted(uuid4() for _ in range(103))
+    same_time = datetime.now(timezone.utc)
+    with lab.db.cursor() as cur:
+        cur.executemany(
+            insert, [(mid, created.json()["id"], lab.subjects["owner"], same_time) for mid in ids]
+        )
+    fresh = lab.client.get(detail, headers=visitor)
+    assert fresh.is_success, fresh.text
+    page = fresh.json()
+    assert len(page["messages"]) == 100
+    assert [row["id"] for row in page["messages"]] == [str(mid) for mid in ids[3:]]
+    cursor = page["older_messages"]
+    older = lab.client.get(detail, params=cursor, headers=visitor).json()
+    assert older["older_messages"] is None
+    assert [row["id"] for row in older["messages"]] == [str(mid) for mid in ids[:3]]
+    assert (
+        lab.client.get(
+            detail, headers=visitor, params={"before": same_time.isoformat()}
+        ).status_code
+        == 422
+    )
+    assert lab.client.post(
+        f"{detail}/members/{lab.subjects['visitor']}/mute", headers=visitor
+    ).is_success
+    muted = lab.client.get(detail, params=cursor, headers=visitor).json()
+    assert muted["messages"] == [] and muted["older_messages"] is None
+    assert lab.client.post("/v1/friends/connections/visitor/block", headers=owner).is_success
+    assert lab.client.get(detail, params=cursor, headers=visitor).status_code == 404
+
+
+def test_preview_media_authorization_and_sanitization(commercial_lab, monkeypatch):
+    from io import BytesIO
+
+    from PIL import Image
+
+    lab = commercial_lab
+    owner, partner, visitor = (lab.headers[key] for key in ("owner", "partner", "visitor"))
+    accepted_friendship(lab, "owner", "visitor")
+    base = f"{PREVIEW}/media"
+    caps = lab.client.get(f"{base}/capabilities", headers=owner).json()
+    assert caps["recaps"] and not caps["seat_views"] and not caps["clips"]
+    photo = BytesIO()
+    exif = Image.Exif()
+    exif[315] = "Test private metadata"
+    Image.new("RGB", (32, 18), "blue").save(photo, format="JPEG", exif=exif)
+    fields = {"concert_id": str(lab.past), "caption": "Fixture photo", "consent": "true"}
+    files = {"upload": ("photo.jpg", photo.getvalue(), "image/jpeg")}
+    response = lab.client.post(f"{base}/recaps", headers=owner, data=fields, files=files)
+    assert response.status_code == 200, response.text
+    media_id = response.json()["id"]
+    content = f"{base}/{media_id}/content"
+    assert lab.client.get(content, headers=visitor).status_code == 404
+    assert lab.client.get(content, headers=partner).status_code == 404
+    assert (
+        lab.client.put(
+            f"{base}/{media_id}/audience", headers=owner, json={"audience": "friends"}
+        ).status_code
+        == 200
+    )
+    image = lab.client.get(content, headers=visitor)
+    assert image.status_code == 200, image.text
+    assert image.headers["cache-control"] == "private, no-store"
+    assert image.headers["x-content-type-options"] == "nosniff"
+    assert not Image.open(BytesIO(image.content)).getexif()
+    assert lab.client.get(base, headers=visitor).json()[0]["concert_id"] is None
+    assert image.headers["x-frame-options"] == "DENY"
+    assert "noindex" in image.headers["x-robots-tag"]
+    assert (
+        lab.client.post("/v1/friends/connections/owner/block", headers=visitor).status_code == 200
+    )
+    assert lab.client.get(content, headers=visitor).status_code == 404
+
+    home = lab.client.get("/v1/session", headers=owner).json()["library_id"]
+    monkeypatch.setenv("ENCORE_HOUSEHOLD_LIBRARY_ID", home)
+    monkeypatch.setenv("ENCORE_SEAT_VIEWS_ENABLED", "true")
+    monkeypatch.setenv("ENCORE_HOUSEHOLD_CLIPS_ENABLED", "true")
+    assert lab.client.get(f"{base}/capabilities", headers=partner).json()["seat_views"]
+    assert not lab.client.get(f"{base}/capabilities", headers=visitor).json()["clips"]
+    seat = lab.client.post(
+        f"{base}/seat-views",
+        headers=partner,
+        data={
+            **fields,
+            "venue": "Fixture theatre",
+            "section": "Carefully identified",
+            "configuration": "End stage",
+        },
+        files=files,
+    )
+    assert seat.status_code == 200, seat.text
+    seat_id = seat.json()["id"]
+    review = f"{base}/seat-views/{seat_id}/review/approve"
+    assert lab.client.post(review, headers=partner).status_code == 404
+    assert lab.client.post(review, headers=owner).status_code == 200
+    assert lab.client.get(f"{base}/{seat_id}/content", headers=owner).status_code == 200
+    assert lab.client.get(f"{base}/{seat_id}/content", headers=visitor).status_code == 404
+    assert lab.client.delete(f"{base}/{media_id}", headers=owner).status_code == 200
+    assert lab.client.get(content, headers=owner).status_code == 404
+
+
+def test_encore_photo_r2_private_access_and_quota(commercial_lab, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from io import BytesIO
+
+    from botocore.exceptions import ClientError
+    from PIL import Image
+
+    from backend import encore_media, encore_photo_storage
+
+    lab = commercial_lab
+    owner, partner = (lab.headers[name] for name in ("owner", "partner"))
+    base = f"{PREVIEW}/media"
+    for key, value in (
+        ("ENCORE_R2_ACCOUNT_ID", "a" * 32),
+        ("ENCORE_R2_ACCESS_KEY_ID", "test-key"),
+        ("ENCORE_R2_SECRET_ACCESS_KEY", "test-secret"),
+        ("VERCEL", "1"),
+    ):
+        monkeypatch.setenv(key, value)
+
+    objects = {}
+    deleted_keys = []
+
+    def put_object(*, Bucket, Key, Body, ContentType, CacheControl):
+        assert Bucket == "encore-photos" and Key.startswith("photos/")
+        assert ContentType == "image/jpeg" and CacheControl == "private, no-store"
+        objects[Key] = Body
+
+    def get_object(*, Bucket, Key):
+        assert Bucket == "encore-photos"
+        return {"ContentLength": len(objects[Key]), "Body": BytesIO(objects[Key])}
+
+    def delete_object(*, Bucket, Key):
+        assert Bucket == "encore-photos"
+        deleted_keys.append(Key)
+        objects.pop(Key, None)
+
+    store = SimpleNamespace(
+        put_object=put_object, get_object=get_object, delete_object=delete_object
+    )
+
+    def client(account, key, secret):
+        assert (account, key, secret) == ("a" * 32, "test-key", "test-secret")
+        return store
+
+    monkeypatch.setattr(encore_photo_storage, "_client", client)
+    cap = lab.client.get(f"{base}/capabilities", headers=owner).json()
+    assert cap["storage_mode"] == "cloudflare-r2"
+    assert cap["concert_bytes"] == 100_000_000 and cap["account_bytes"] == 2_000_000_000
+    assert cap["photo_upload_bytes"] == 4_000_000
+    assert not cap["clips"]
+
+    oversized = lab.client.post(
+        f"{base}/recaps",
+        headers={**owner, "Content-Length": "4064001"},
+        data={"consent": "true"},
+    )
+    assert oversized.status_code == 413
+
+    source = BytesIO()
+    exif = Image.Exif()
+    exif[315] = "Private test metadata"
+    Image.new("RGB", (2000, 1000), "orange").save(source, "JPEG", exif=exif)
+    files = {"upload": ("photo.jpg", source.getvalue(), "image/jpeg")}
+    fields = {"concert_id": str(lab.past), "consent": "true", "quality": "compact"}
+
+    def upload(headers, data=fields):
+        return lab.client.post(f"{base}/recaps", headers=headers, data=data, files=files)
+
+    monkeypatch.setenv("ENCORE_R2_SECRET_ACCESS_KEY", "")
+    assert upload(owner).status_code == 503
+    monkeypatch.setenv("ENCORE_R2_SECRET_ACCESS_KEY", "test-secret")
+    saved = upload(owner)
+    assert saved.status_code == 200, saved.text
+    item = saved.json()
+    assert item["size_bytes"] < len(source.getvalue())
+    assert "storage_key" not in item
+    size = item["size_bytes"]
+    key = f"photos/{item['id'].replace('-', '')}.jpg"
+    assert set(objects) == {key}
+    assert not encore_media.MEDIA_ROOT.exists()
+    stored_bucket = lab.db.execute(
+        "select storage_bucket from public.encore_media where id = %s", (item["id"],)
+    ).fetchone()[0]
+    assert stored_bucket == "encore-photos"
+    monkeypatch.setenv("ENCORE_R2_BUCKET", "photography")
+    assert upload(owner).status_code == 503
+    monkeypatch.setenv("ENCORE_R2_BUCKET", "encore-friends-preview-photos")
+    assert lab.client.get(f"{base}/{item['id']}/content", headers=owner).status_code == 503
+    assert lab.client.delete(f"{base}/{item['id']}", headers=owner).status_code == 503
+    assert set(objects) == {key}
+    monkeypatch.delenv("ENCORE_R2_BUCKET")
+
+    content_path = f"{base}/{item['id']}/content"
+    assert lab.client.get(content_path, headers=partner).status_code == 404
+    monkeypatch.setattr(encore_media, "CONCERT_QUOTA_BYTES", size)
+    downloaded = lab.client.get(content_path, headers=owner)
+    assert downloaded.status_code == 200
+    assert len(downloaded.content) == size
+    with Image.open(BytesIO(downloaded.content)) as image:
+        assert image.size == (1600, 800)
+        assert not image.getexif()
+    assert lab.client.get(content_path, headers=owner).status_code == 429
+    lab.db.execute("update public.encore_media_download_usage set usage_day = usage_day - 1")
+    assert lab.client.get(content_path, headers=owner).status_code == 200
+
+    assert upload(partner).status_code == 413  # Concert storage is shared across contributors.
+    monkeypatch.setattr(encore_media, "ACCOUNT_QUOTA_BYTES", size)
+    assert upload(owner, {**fields, "concert_id": str(lab.future)}).status_code == 413
+
+    # Competing uploads cannot both use the same remaining concert quota.
+    monkeypatch.setattr(encore_media, "ACCOUNT_QUOTA_BYTES", size * 3)
+    monkeypatch.setattr(encore_media, "CONCERT_QUOTA_BYTES", size * 2)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        codes = sorted(pool.map(lambda headers: upload(headers).status_code, (owner, partner)))
+    assert codes == [200, 413]
+    assert len(objects) == 2
+
+    def fail_delete(**kwargs):
+        raise ClientError({"Error": {"Code": "InternalError"}}, "DeleteObject")
+
+    monkeypatch.setattr(store, "delete_object", fail_delete)
+    assert lab.client.delete(f"{base}/{item['id']}", headers=owner).status_code == 503
+    monkeypatch.setattr(store, "delete_object", delete_object)
+    assert lab.client.get(content_path, headers=owner).status_code == 200
+    assert lab.client.delete(f"{base}/{item['id']}", headers=owner).status_code == 200
+    assert deleted_keys == [key]
+    assert key not in objects
+    assert lab.client.get(content_path, headers=owner).status_code == 404
+
+
+def test_encore_media_limits_attempts_across_accounts_and_routes(commercial_lab, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from io import BytesIO
+
+    from PIL import Image
+
+    from backend.encore_request_limits import REQUESTS_PER_MINUTE
+
+    lab = commercial_lab
+    owner, visitor = (lab.headers[name] for name in ("owner", "visitor"))
+    monkeypatch.setitem(REQUESTS_PER_MINUTE, "upload", 2)
+    monkeypatch.setitem(REQUESTS_PER_MINUTE, "download", 2)
+    base = f"{PREVIEW}/media"
+    photo = BytesIO()
+    Image.new("RGB", (24, 24), "blue").save(photo, "JPEG")
+    fields = {"concert_id": str(lab.past), "consent": "true"}
+    file = {"upload": ("small.jpg", photo.getvalue(), "image/jpeg")}
+
+    no_session = lab.client.post(f"{base}/recaps", data=fields, files=file)
+    assert no_session.status_code == 401
+    saved = lab.client.post(f"{base}/recaps", headers=owner, data=fields, files=file)
+    assert saved.status_code == 200, saved.text
+    invalid = lab.client.post(
+        f"{base}/recaps",
+        headers=owner,
+        data=fields,
+        files={"upload": ("broken.jpg", b"invalid photo", "image/jpeg")},
+    )
+    assert invalid.status_code == 415
+
+    # This payload would fail multipart/form validation if it reached that stage.
+    blocked = lab.client.post(
+        f"{base}/seat-views",
+        headers={**owner, "Content-Type": "multipart/form-data"},
+        content=b"not multipart",
+    )
+    assert blocked.status_code == 429
+    assert 1 <= int(blocked.headers["retry-after"]) <= 60
+
+    content = f"{base}/{saved.json()['id']}/content"
+    assert lab.client.get(content).status_code == 401
+    # Rejected probes must count for the signed-in visitor without spending the owner's allowance.
+    assert lab.client.get(content, headers=visitor).status_code == 404
+    assert lab.client.get(content, headers=visitor).status_code == 404
+    assert lab.client.get(content, headers=visitor).status_code == 429
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        codes = list(
+            pool.map(lambda _: lab.client.get(content, headers=owner).status_code, range(3))
+        )
+    assert sorted(codes) == [200, 200, 429]
+
+    lab.db.execute(
+        """
+        update public.encore_request_limits
+        set window_start = window_start - interval '1 minute'
+        where member_id = %s
+        """,
+        (lab.subjects["owner"],),
+    )
+    assert lab.client.get(content, headers=owner).status_code == 200
+    assert (
+        lab.client.post(f"{base}/recaps", headers=owner, data=fields, files=file).status_code == 200
+    )
+
+
+def test_encore_household_clip_compression(commercial_lab, monkeypatch, tmp_path):
+    from backend import encore_clip_compression
+
+    ffmpeg = pytest.importorskip("imageio_ffmpeg").get_ffmpeg_exe()
+    assert encore_clip_compression.available()
+    path = tmp_path / "source.mov"
+    subprocess.run(
+        [
+            ffmpeg,
+            "-nostdin",
+            "-loglevel",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=s=850x1100:r=20",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440",
+            "-t",
+            "1",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-c:a",
+            "aac",
+            str(path),
+        ],
+        check=True,
+    )
+    lab = commercial_lab
+    owner, partner, visitor = (lab.headers[name] for name in ("owner", "partner", "visitor"))
+    base = f"{PREVIEW}/media"
+    library = lab.client.get("/v1/session", headers=owner).json()["library_id"]
+    monkeypatch.setenv("ENCORE_HOUSEHOLD_LIBRARY_ID", library)
+    monkeypatch.setenv("ENCORE_HOUSEHOLD_CLIPS_ENABLED", "true")
+    assert lab.client.get(f"{base}/capabilities", headers=owner).json()["clip_compression"]
+    source = path.read_bytes()
+    saved = lab.client.post(
+        f"{base}/clips",
+        headers=owner,
+        data={
+            "concert_id": str(lab.past),
+            "recording_consent": "true",
+            "publication_consent": "true",
+            "quality": "720p",
+        },
+        files={"upload": ("source.mov", source, "video/quicktime")},
+    )
+    assert saved.status_code == 200, saved.text
+    item = saved.json()
+    content = f"{base}/{item['id']}/content"
+    assert saved.json()["size_bytes"] < len(source)
+    assert lab.client.get(content, headers=visitor).status_code == 404
+    clip = lab.client.get(content, headers=partner)
+    assert clip.status_code == 200 and clip.headers["content-type"] == "video/mp4"
+    path = tmp_path / "result.mp4"
+    path.write_bytes(clip.content)
+    info = subprocess.run(
+        [ffmpeg, "-hide_banner", "-i", str(path), "-f", "null", "-"],
+        check=True,
+        text=True,
+        capture_output=True,
+    ).stderr
+    assert "720x930" in info and "Audio: aac" in info
+
+
+def test_preview_discovery_save_and_release_precision(commercial_lab, monkeypatch):
+    from backend import encore_discover
+
+    lab = commercial_lab
+    owner, visitor = lab.headers["owner"], lab.headers["visitor"]
+    upcoming = (date.today() + timedelta(days=12)).isoformat()
+    event = {
+        "id": "TesT1",
+        "name": "Fixture Act",
+        "url": "https://example.invalid/events/1",
+        "images": [{"url": "https://s1.ticketm.net/fixture.jpg", "width": 640}],
+        "dates": {
+            "start": {"localDate": upcoming},
+            "timezone": "America/Toronto",
+            "status": {"code": "onsale"},
+        },
+        "_embedded": {
+            "attractions": [{"name": "Fixture Act"}],
+            "venues": [{"name": "Fixture venue", "city": {"name": "Toronto"}}],
+        },
+    }
+
+    def fetch(url, params, **kwargs):
+        if url.endswith("/TesT1.json"):
+            return event
+        return {"_embedded": {"events": [event]}}
+
+    monkeypatch.setenv("TICKETMASTER_API_KEY", "fixture")
+    monkeypatch.setattr(encore_discover, "_fetch", fetch)
+    encore_discover.nearby_events.cache_clear()
+    get_settings.cache_clear()
+    base = f"{PREVIEW}/discover"
+    assert (
+        lab.client.put(
+            f"{PREVIEW}/preferences", headers=owner, json={"favorite_artists": ["Fixture Act"]}
+        ).status_code
+        == 200
+    )
+    events = lab.client.get(base, headers=owner)
+    assert events.status_code == 200, events.text
+    assert events.json()["entries"][0]["reason"] == "Favorite artist"
+    save = lab.client.post(f"{base}/TesT1/journal", headers=owner)
+    assert save.status_code == 200, save.text
+    assert lab.client.post(f"{base}/TesT1/journal", headers=owner).json() == save.json()
+    assert lab.client.get("/v1/library", headers=visitor).json()["concerts"] == []
+    accepted_friendship(lab, "owner", "visitor")
+    concert_id = save.json()["concert_id"]
+    lab.db.execute(
+        "update public.concerts set image_url = %s where id = %s",
+        ("https://example.invalid/private-custom-art", concert_id),
+    )
+    posted = lab.client.post(
+        f"/v1/friends/concerts/{concert_id}/posts",
+        headers=owner,
+        json={"kind": "going"},
+    )
+    assert posted.status_code == 200, posted.text
+    shared = lab.client.get(f"{PREVIEW}/activity/{posted.json()['id']}", headers=visitor).json()
+    assert shared["artwork_url"] == "https://s1.ticketm.net/fixture.jpg"
+    own_entry = lab.client.get(base, headers=owner).json()["entries"][0]
+    assert own_entry["journal_id"] == concert_id and not own_entry["journal_needs_review"]
+    event["dates"]["status"]["code"] = "cancelled"
+    missed = lab.client.get(base, headers=owner).json()["entries"][0]
+    assert missed["journal_id"] == concert_id and missed["journal_needs_review"]
+    assert lab.client.get(base, headers=visitor).json()["entries"][0]["journal_id"] is None
+    event["dates"]["status"]["code"] = "onsale"
+
+    friend_reason = lab.client.get(base, headers=visitor).json()["entries"][0]
+    assert friend_reason["friend_count"] == 1 and friend_reason["reason"] == "1 friend going"
+    unrelated = lab.client.get(base, headers=lab.headers["extra"]).json()["entries"][0]
+    assert unrelated["friend_count"] == 0 and unrelated["reason"] is None
+    assert lab.client.post("/v1/friends/connections/owner/mute", headers=visitor).is_success
+    assert lab.client.get(base, headers=visitor).json()["entries"][0]["friend_count"] == 0
+    assert lab.client.post("/v1/friends/connections/owner/unmute", headers=visitor).is_success
+    assert lab.client.post("/v1/friends/connections/owner/block", headers=visitor).is_success
+    assert lab.client.get(base, headers=visitor).json()["entries"][0]["friend_count"] == 0
+
+    assert lab.client.put(f"{base}/TesT1?state=hidden", headers=owner).status_code == 200
+    assert lab.client.get(base, headers=owner).json()["entries"] == []
+    assert len(lab.client.get(base, headers=visitor).json()["entries"]) == 1
+    release_path = f"{PREVIEW}/releases"
+    for day, source in [("2099-01", "first"), ("2099-02-14", "second")]:
+        row = lab.client.put(
+            release_path,
+            headers=owner,
+            json={
+                "artist": "Fixture Act",
+                "title": "Example Release",
+                "announced_date": day,
+                "source_url": f"https://example.invalid/{source}",
+            },
+        )
+        assert row.status_code == 200, row.text
+    dates = lab.client.get(release_path, headers=owner).json()
+    assert [row["precision"] for row in dates] == ["month", "day"]
+    assert all(row["conflicting"] for row in dates)
+    assert lab.client.get(release_path, headers=visitor).json() == []

@@ -1,0 +1,580 @@
+import { useMemo, useState } from 'react'
+import type { FormEvent } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { apiRequest } from '../../lib/api'
+import { PosterLink, StageArtwork, StagePageHero } from './StageArtwork'
+import {
+  dateLabel,
+  discoverArtistLink,
+  useEvents,
+  useNearbyShows,
+  type ConcertEntry,
+  type Filters,
+} from './discovery'
+
+type ReleaseEntry = {
+  id: string
+  artist: string
+  title: string
+  date: string
+  precision: 'year' | 'month' | 'day'
+  source: string
+  source_url: string | null
+  image_url?: string | null
+  last_checked: string | null
+  editable: boolean
+  album_id: string | null
+  conflicting: boolean
+}
+type ReleaseWriteResult = { id: string }
+const base = '/v1/encore'
+const safeHttpUrl = (value: string | null) => {
+  if (!value) return null
+  try {
+    const url = new URL(value)
+    return url.protocol === 'https:' ? url.href : null
+  } catch {
+    return null
+  }
+}
+const releaseDateLabel = (release: ReleaseEntry) =>
+  release.precision === 'year'
+    ? release.date.slice(0, 4)
+    : release.precision === 'month'
+      ? new Date(`${release.date}-01T12:00:00Z`).toLocaleDateString(undefined, {
+          month: 'long',
+          year: 'numeric',
+          timeZone: 'UTC',
+        })
+      : new Date(`${release.date}T12:00:00Z`).toLocaleDateString(undefined, {
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+          timeZone: 'UTC',
+        })
+const whenChecked = (value: string | null) =>
+  value ? `Checked ${new Date(value).toLocaleDateString()}` : 'Check date unavailable'
+
+async function putPreference(scope: string, id: string, state: 'saved' | 'hidden' | 'clear') {
+  await apiRequest(
+    `${base}/discover/${encodeURIComponent(id)}?state=${state}`,
+    { method: 'PUT' },
+    undefined,
+    scope,
+  )
+}
+
+function useReleases(scope: string, artist: string, start = '', end = '') {
+  const params = new URLSearchParams({ artist })
+  if (start) params.set('start', start)
+  if (end) params.set('end', end)
+  return useQuery({
+    queryKey: ['encore-releases', scope, params.toString()],
+    queryFn: () => apiRequest<ReleaseEntry[]>(`${base}/releases?${params}`, {}, undefined, scope),
+    staleTime: 60_000,
+  })
+}
+
+function ConcertCards({ entries, scope }: { entries: ConcertEntry[]; scope: string }) {
+  const cache = useQueryClient()
+  const [actionError, setActionError] = useState('')
+  const [saving, setSaving] = useState('')
+  const change = async (entry: ConcertEntry, state: 'saved' | 'hidden' | 'clear') => {
+    setActionError('')
+    try {
+      await putPreference(scope, entry.id, state)
+      await cache.invalidateQueries({ queryKey: ['encore-discover', scope] })
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Could not update this show.')
+    }
+  }
+  const plan = async (entry: ConcertEntry) => {
+    setActionError('')
+    setSaving(entry.id)
+    try {
+      const result = await apiRequest<{ concert_id: string }>(
+        `${base}/discover/${encodeURIComponent(entry.id)}/journal`,
+        { method: 'POST' },
+        undefined,
+        scope,
+      )
+      await cache.invalidateQueries({ queryKey: ['concert-library', scope] })
+      location.assign(`/?view=groups&forConcert=${encodeURIComponent(result.concert_id)}`)
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Could not add this show to your Diary.')
+      setSaving('')
+    }
+  }
+  return (
+    <>
+      {actionError && (
+        <p className="encore-error" role="alert">
+          {actionError}
+        </p>
+      )}
+      <div className="discover-concert-grid">
+        {entries.map((entry) => {
+          const ticket = safeHttpUrl(entry.ticket_url)
+          return (
+            <article className="discover-concert" key={entry.id}>
+              <PosterLink
+                image={entry.image}
+                title={entry.artist}
+                href={discoverArtistLink(entry.artist)}
+                subtitle={[entry.venue, dateLabel(entry.date, entry.time, entry.zone)]
+                  .filter(Boolean)
+                  .join(' · ')}
+              />
+              <div className="discover-concert-detail">
+                {entry.title !== entry.artist ? <p>{entry.title}</p> : null}
+                {entry.reason || entry.distance_km != null ? (
+                  <p className="discover-source">
+                    {[entry.reason, entry.distance_km != null ? `${entry.distance_km} km` : null]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                ) : null}
+                {entry.status && !['onsale', 'offsale'].includes(entry.status) && (
+                  <p role="status">{entry.status}</p>
+                )}
+                {entry.journal_needs_review ? <p>Provider and Diary schedules differ.</p> : null}
+                {ticket && (
+                  <a href={ticket} target="_blank" rel="noopener noreferrer">
+                    Event details
+                  </a>
+                )}
+              </div>
+              <div className="discover-actions">
+                <button type="button" onClick={() => void change(entry, entry.saved ? 'clear' : 'saved')}>
+                  {entry.saved ? 'Saved' : 'Save show'}
+                </button>
+                <button type="button" onClick={() => void change(entry, 'hidden')}>
+                  Hide
+                </button>
+                {entry.journal_id && entry.journal_needs_review ? (
+                  <a href={`/?concert=${encodeURIComponent(entry.journal_id)}`}>Review your Diary entry</a>
+                ) : entry.journal_id && !['cancelled', 'canceled', 'postponed'].includes(entry.status ?? '') ? (
+                  <a href={`/?view=groups&forConcert=${encodeURIComponent(entry.journal_id)}`}>Plan together</a>
+                ) : entry.date && !['cancelled', 'canceled', 'postponed'].includes(entry.status ?? '') ? (
+                  <button type="button" disabled={Boolean(saving)} onClick={() => void plan(entry)}>
+                    {saving === entry.id ? 'Saving to Diary…' : 'Save to Diary and plan'}
+                  </button>
+                ) : null}
+              </div>
+            </article>
+          )
+        })}
+      </div>
+    </>
+  )
+}
+
+function ReleaseCards({
+  releases,
+  scope,
+  preview = false,
+}: {
+  releases: ReleaseEntry[]
+  scope: string
+  preview?: boolean
+}) {
+  const cache = useQueryClient()
+  const [error, setError] = useState('')
+  const remove = async (id: string) => {
+    setError('')
+    try {
+      await apiRequest(`${base}/releases/${encodeURIComponent(id)}`, { method: 'DELETE' }, undefined, scope)
+      await cache.invalidateQueries({ queryKey: ['encore-releases', scope] })
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not remove this announcement.')
+    }
+  }
+  return (
+    <>
+      {error && (
+        <p className="encore-error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className={preview ? 'encore-preview-list' : 'discover-release-grid'}>
+        {releases.map((release) => {
+          const source = safeHttpUrl(release.source_url)
+          return (
+            <article className="discover-release" key={`${release.source}:${release.id}`}>
+              {release.image_url ? <StageArtwork kind="album" image={release.image_url} /> : null}
+              <h3>
+                <a
+                  href={
+                    release.album_id
+                      ? `/?album=${encodeURIComponent(release.album_id)}`
+                      : discoverArtistLink(release.artist)
+                  }
+                >
+                  {release.title}
+                </a>
+              </h3>
+              <p>{release.artist}</p>
+              <p>
+                {releaseDateLabel(release)}
+                {release.conflicting ? ' · Conflicting date reports' : ''}
+              </p>
+              <small>
+                {release.source} · {whenChecked(release.last_checked)}
+              </small>
+              <div className="discover-actions">
+                {release.album_id && (
+                  <a href={`/?view=albums&album=${encodeURIComponent(release.album_id)}`}>Open album</a>
+                )}
+                {source && (
+                  <a href={source} target="_blank" rel="noopener noreferrer">
+                    Source
+                  </a>
+                )}
+                {release.editable && !preview && (
+                  <button type="button" onClick={() => void remove(release.id)}>
+                    Remove announcement
+                  </button>
+                )}
+              </div>
+            </article>
+          )
+        })}
+      </div>
+    </>
+  )
+}
+
+function ReleaseForm({ scope, artist: initialArtist = '' }: { scope: string; artist?: string }) {
+  const cache = useQueryClient()
+  const [artist, setArtist] = useState(initialArtist)
+  const [title, setTitle] = useState('')
+  const [date, setDate] = useState('')
+  const [sourceUrl, setSourceUrl] = useState('')
+  const [error, setError] = useState('')
+  const [saved, setSaved] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    setBusy(true)
+    setError('')
+    setSaved(false)
+    try {
+      await apiRequest<ReleaseWriteResult>(
+        `${base}/releases`,
+        {
+          method: 'PUT',
+          body: JSON.stringify({ artist, title, announced_date: date, source_url: sourceUrl }),
+        },
+        undefined,
+        scope,
+      )
+      setTitle('')
+      setDate('')
+      setSourceUrl('')
+      setSaved(true)
+      await cache.invalidateQueries({ queryKey: ['encore-releases', scope] })
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not save this release announcement.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <form className="discover-release-form" onSubmit={(event) => void submit(event)}>
+      <label>
+        Artist
+        <input
+          required
+          maxLength={160}
+          value={artist}
+          onChange={(event) => setArtist(event.target.value)}
+        />
+      </label>
+      <label>
+        Album title
+        <input required maxLength={160} value={title} onChange={(event) => setTitle(event.target.value)} />
+      </label>
+      <label>
+        Announced date
+        <input
+          required
+          value={date}
+          onChange={(event) => setDate(event.target.value)}
+          placeholder="2027, 2027-06, or 2027-06-14"
+          pattern="\d{4}(-\d{2}(-\d{2})?)?"
+        />
+      </label>
+      <label>
+        Source URL
+        <input
+          required
+          type="url"
+          inputMode="url"
+          value={sourceUrl}
+          onChange={(event) => setSourceUrl(event.target.value)}
+        />
+      </label>
+      {error && (
+        <p className="encore-error" role="alert">
+          {error}
+        </p>
+      )}
+      {saved && <p role="status">Announcement saved to your private calendar.</p>}
+      <button className="button button-primary" type="submit" disabled={busy}>
+        {busy ? 'Saving…' : 'Save announcement'}
+      </button>
+    </form>
+  )
+}
+
+export function UpcomingConcerts({
+  scope,
+  days,
+  excludeId,
+  onDaysChange,
+}: {
+  scope: string
+  days: number
+  excludeId?: string
+  onDaysChange: (days: number) => void
+}) {
+  const result = useNearbyShows(scope, days)
+  const shows = result.data?.entries.filter((show) => show.id !== excludeId).slice(0, 4) ?? []
+  return (
+    <section className="encore-home-section" aria-labelledby="upcoming-nearby-title">
+      <header>
+        <h2 id="upcoming-nearby-title">Upcoming near you</h2>
+        <label>
+          <span className="sr-only">Upcoming timeframe</span>
+          <select value={days} onChange={(event) => onDaysChange(Number(event.target.value))}>
+            <option value={7}>Next 7 days</option>
+            <option value={30}>Next 30 days</option>
+            <option value={90}>Next 90 days</option>
+          </select>
+        </label>
+      </header>
+      {result.isLoading ? (
+        <p role="status">Loading upcoming shows…</p>
+      ) : result.error || result.data?.configured === false ? (
+        <p>Show discovery is unavailable right now.</p>
+      ) : shows.length ? (
+        <div className="encore-poster-grid">
+          {shows.map((show) => (
+            <PosterLink
+              key={show.id}
+              image={show.image}
+              title={show.artist}
+              href={discoverArtistLink(show.artist)}
+              subtitle={`${show.venue} · ${dateLabel(show.date, null, null)}`}
+            />
+          ))}
+        </div>
+      ) : !excludeId ? (
+        <p>No upcoming shows found for your area.</p>
+      ) : null}
+    </section>
+  )
+}
+
+export function UpcomingReleases({ scope }: { scope: string }) {
+  const result = useReleases(scope, '')
+  const releases = useMemo(() => result.data?.slice(0, 4) ?? [], [result.data])
+  return (
+    <section className="encore-home-section" aria-labelledby="upcoming-albums-title">
+      <header>
+        <h2 id="upcoming-albums-title">Upcoming albums</h2>
+        <a href="/?view=discover&section=releases">Release calendar</a>
+      </header>
+      {result.isLoading ? (
+        <p>Loading release dates…</p>
+      ) : result.error ? (
+        <p>Release dates could not be loaded.</p>
+      ) : releases.length ? (
+        <ReleaseCards releases={releases} scope={scope} preview />
+      ) : (
+        <p>No upcoming release dates are available.</p>
+      )}
+    </section>
+  )
+}
+
+export function Discover({
+  scope,
+  artist = '',
+  releasesOnly = false,
+  initiallySaved = false,
+}: {
+  scope: string
+  artist?: string
+  releasesOnly?: boolean
+  initiallySaved?: boolean
+}) {
+  const [filters, setFilters] = useState<Filters>({
+    artist,
+    venue: '',
+    city: '',
+    festival: '',
+    days: '30',
+    savedOnly: initiallySaved,
+  })
+  const [searched, setSearched] = useState(filters)
+  const [releaseFilters, setReleaseFilters] = useState({ artist, start: '', end: '' })
+  const events = useEvents(scope, searched)
+  const releases = useReleases(scope, releaseFilters.artist, releaseFilters.start, releaseFilters.end)
+  const [section, setSection] = useState<'events' | 'releases'>(releasesOnly ? 'releases' : 'events')
+  const related = useMemo(() => {
+    const names = new Set(events.data?.entries.map((entry) => entry.artist.toLocaleLowerCase()) ?? [])
+    return (releases.data ?? []).filter((release) => names.has(release.artist.toLocaleLowerCase()))
+  }, [events.data, releases.data])
+  const update = (key: keyof Filters, value: string | boolean) =>
+    setFilters((current) => ({ ...current, [key]: value }))
+  return (
+    <main className="encore-preview discover-page">
+      <StagePageHero
+        label="Discover"
+        image={
+          section === 'events'
+            ? events.data?.entries.find((entry) => entry.image)?.image
+            : releases.data?.find((entry) => entry.image_url)?.image_url
+        }
+      />
+      <nav className="discover-tabs" aria-label="Discover sections">
+        <button type="button" aria-pressed={section === 'events'} onClick={() => setSection('events')}>
+          Concerts
+        </button>
+        <button type="button" aria-pressed={section === 'releases'} onClick={() => setSection('releases')}>
+          Albums
+        </button>
+      </nav>
+      {section === 'events' && (
+        <>
+          <details className="discover-filter-panel" open={Boolean(artist || initiallySaved)}>
+            <summary>Find a show</summary>
+            <form
+              className="discover-filters"
+              onSubmit={(event) => {
+                event.preventDefault()
+                setSearched(filters)
+              }}
+            >
+              {(
+                [
+                  ['artist', 'Artist'],
+                  ['city', 'City'],
+                  ['venue', 'Venue'],
+                  ['festival', 'Festival'],
+                ] as const
+              ).map(([key, label]) => (
+                <label key={key}>
+                  {label}
+                  <input
+                    value={filters[key]}
+                    onChange={(event) => update(key, event.target.value)}
+                    maxLength={key === 'city' ? 80 : 120}
+                  />
+                </label>
+              ))}
+              <label>
+                Date range
+                <select value={filters.days} onChange={(event) => update('days', event.target.value)}>
+                  <option value="7">Next 7 days</option>
+                  <option value="30">Next 30 days</option>
+                  <option value="90">Next 90 days</option>
+                  <option value="180">Next 180 days</option>
+                </select>
+              </label>
+              <label className="discover-saved-filter">
+                <input
+                  type="checkbox"
+                  checked={filters.savedOnly}
+                  onChange={(event) => update('savedOnly', event.target.checked)}
+                />{' '}
+                Saved shows
+              </label>
+              <button type="submit" className="button button-secondary">
+                Search concerts
+              </button>
+            </form>
+          </details>
+          {events.isLoading ? (
+            <p>Loading nearby shows…</p>
+          ) : events.error ? (
+            <p role="alert">Concert discovery is unavailable right now.</p>
+          ) : events.data?.configured === false ? (
+            <p>Concert discovery is not configured for this account.</p>
+          ) : events.data?.entries.length ? (
+            <>
+              <p className="discover-source">
+                {events.data.metro ? `Near ${events.data.metro}` : 'Nearby shows'} ·{' '}
+                {whenChecked(events.data.checked_at)}
+              </p>
+              <ConcertCards entries={events.data.entries} scope={scope} />
+              {related.length > 0 && (
+                <section className="discover-related">
+                  <header>
+                    <h2>Related releases</h2>
+                    <a
+                      href={`/?view=discover&artist=${encodeURIComponent(filters.artist || related[0].artist)}&section=releases`}
+                    >
+                      See release calendar
+                    </a>
+                  </header>
+                  <ReleaseCards releases={related.slice(0, 6)} scope={scope} preview />
+                </section>
+              )}
+            </>
+          ) : (
+            <p>No upcoming concerts match these filters.</p>
+          )}
+        </>
+      )}
+      {section === 'releases' && (
+        <>
+          <form
+            className="discover-release-search"
+            onSubmit={(event) => {
+              event.preventDefault()
+              const fields = new FormData(event.currentTarget)
+              setReleaseFilters({
+                artist: String(fields.get('artist') ?? ''),
+                start: String(fields.get('start') ?? ''),
+                end: String(fields.get('end') ?? ''),
+              })
+            }}
+          >
+            <label>
+              Filter by artist
+              <input name="artist" defaultValue={artist} maxLength={160} />
+            </label>
+            <label>
+              From
+              <input name="start" type="date" />
+            </label>
+            <label>
+              Through
+              <input name="end" type="date" />
+            </label>
+            <button className="button button-secondary" type="submit">
+              Filter releases
+            </button>
+          </form>
+          {releases.isLoading ? (
+            <p>Loading album release dates…</p>
+          ) : releases.error ? (
+            <p role="alert">Release dates are unavailable right now.</p>
+          ) : releases.data?.length ? (
+            <>
+              <ReleaseCards releases={releases.data} scope={scope} />
+            </>
+          ) : (
+            <p>No upcoming album dates match this artist.</p>
+          )}
+          <details className="discover-filter-panel">
+            <summary>Add an announcement</summary>
+            <ReleaseForm key={artist} scope={scope} artist={artist} />
+          </details>
+        </>
+      )}
+    </main>
+  )
+}

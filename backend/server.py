@@ -12,11 +12,19 @@ from backend.artwork_routes import router as artwork_router
 from backend.backup_routes import router as backup_router
 from backend.calculation_routes import router as calculation_router
 from backend.discovery_routes import router as discovery_router
+from backend.encore_activity import commercial_account
+from backend.encore_activity import router as encore_activity_router
+from backend.encore_curation import router as encore_curation_router
+from backend.encore_discover import router as encore_discover_router
+from backend.encore_groups import router as encore_groups_router
+from backend.encore_import import router as encore_import_router
+from backend.encore_media import router as encore_media_router
+from backend.encore_operations import router as encore_operations_router
 from backend.friends_routes import router as friends_router
 from backend.genius_routes import router as genius_router
 from backend.identity import PublicUser, current_user
 from backend.library_routes import router as library_router
-from backend.settings import SettingsError, get_settings
+from backend.settings import SettingsError, commercial_enabled, get_settings
 from backend.spotify_routes import router as spotify_router
 
 
@@ -35,6 +43,7 @@ class SessionResponse(BaseModel):
     library_id: Optional[UUID] = None
     role: Optional[str] = None
     friends_enabled: bool = False
+    commercial_enabled: bool = False
 
 
 class ServicePrefixMiddleware:
@@ -87,6 +96,17 @@ async def verify_account_request(request: Request, call_next):
     return response
 
 
+@app.middleware("http")
+async def protect_private_api_responses(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    if request.url.path.startswith("/v1/encore/"):
+        response.headers["X-Robots-Tag"] = "noindex, nofollow"
+        response.headers["Cache-Control"] = "private, no-store"
+    return response
+
+
 app.add_middleware(ServicePrefixMiddleware)
 
 app.include_router(calculation_router)
@@ -98,6 +118,12 @@ app.include_router(spotify_router)
 app.include_router(genius_router)
 app.include_router(discovery_router)
 app.include_router(friends_router)
+app.include_router(encore_activity_router)
+app.include_router(encore_curation_router)
+app.include_router(encore_discover_router)
+app.include_router(encore_operations_router)
+for preview_router in (encore_groups_router, encore_import_router, encore_media_router):
+    app.include_router(preview_router, dependencies=[Depends(commercial_account)])
 
 
 @app.get("/v1/health", response_model=HealthResponse, tags=["system"])
@@ -124,4 +150,7 @@ def session(user: PublicUser = Depends(current_user)) -> SessionResponse:
         library_id=user.library_id,
         role=user.role,
         friends_enabled=bool(user.library_id and get_settings().friends_enabled),
+        commercial_enabled=bool(
+            user.library_id and get_settings().friends_enabled and commercial_enabled()
+        ),
     )

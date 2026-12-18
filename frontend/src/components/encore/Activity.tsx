@@ -1,0 +1,398 @@
+import { useState } from 'react'
+import { ArrowUpRight, ChevronRight } from 'lucide-react'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { formatConcertRating100 } from '../../lib/concertRating'
+import { encoreKey, jsonWrite, previewRequest } from './api'
+import { UpcomingConcerts, UpcomingReleases } from './Discover'
+import { dateLabel, discoverArtistLink, useNearbyShows } from './discovery'
+import { PosterLink, StageArtwork, StagePageHero } from './StageArtwork'
+
+interface ActivityEntry {
+  id: string
+  subject_id: string
+  journal_id: string | null
+  category: 'concert' | 'album'
+  kind: 'going' | 'review'
+  score: number | null
+  review_text: string | null
+  published_at: string
+  local_date: string | null
+  audience: 'friends' | 'followers'
+  artist: string
+  title: string
+  handle: string
+  display_name: string
+  is_mine: boolean
+  artwork_url?: string | null
+}
+
+interface Cursor {
+  before: string
+  before_id: string
+}
+
+interface ActivityPage {
+  entries: ActivityEntry[]
+  cursor: Cursor | null
+}
+
+const activityLink = (id: string) => `/?view=activity&post=${encodeURIComponent(id)}`
+const titleOf = (entry: ActivityEntry) => (entry.category === 'album' ? entry.title : entry.artist)
+const actionOf = (entry: ActivityEntry) =>
+  entry.kind === 'going' ? 'Going' : entry.category === 'album' ? 'Album review' : 'Concert review'
+const scoreOf = (entry: ActivityEntry) =>
+  entry.score == null
+    ? undefined
+    : entry.category === 'album'
+      ? `${entry.score}/10`
+      : `${formatConcertRating100(entry.score)}/100`
+const detailOf = (entry: ActivityEntry) =>
+  [
+    entry.category === 'album' ? entry.artist : entry.title,
+    entry.local_date ? dateLabel(entry.local_date, null, null) : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+const formatPublished = (value: string) =>
+  new Intl.DateTimeFormat('en-CA', { month: 'short', day: 'numeric', timeZone: 'America/Toronto' }).format(
+    new Date(value),
+  )
+
+function ActivityRow({ entry }: { entry: ActivityEntry }) {
+  return (
+    <article className="encore-activity-row">
+      <a href={activityLink(entry.id)} className="encore-activity-art" tabIndex={-1} aria-hidden="true">
+        <StageArtwork image={entry.artwork_url} kind={entry.category} />
+      </a>
+      <div className="encore-activity-body">
+        <p className="encore-activity-attribution">
+          {entry.display_name} <span>· {actionOf(entry)}</span>
+        </p>
+        <h2>
+          <a href={activityLink(entry.id)}>{titleOf(entry)}</a>
+        </h2>
+        <p className="encore-activity-detail">{detailOf(entry)}</p>
+        {entry.review_text ? <p className="encore-activity-excerpt">{entry.review_text}</p> : null}
+      </div>
+      <div className="encore-activity-aside">
+        {scoreOf(entry) ? <strong aria-label={`Rating ${scoreOf(entry)}`}>{scoreOf(entry)}</strong> : null}
+        <time dateTime={entry.published_at}>{formatPublished(entry.published_at)}</time>
+        <ChevronRight size={19} aria-hidden="true" />
+      </div>
+    </article>
+  )
+}
+
+function PostActions({ entry, scope }: { entry: ActivityEntry; scope: string }) {
+  const queryClient = useQueryClient()
+  const [reporting, setReporting] = useState(false)
+  const [reason, setReason] = useState('')
+  const withdraw = useMutation({
+    mutationFn: () => previewRequest(scope, `/activity/${entry.id}`, { method: 'DELETE' }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: encoreKey(scope) }),
+  })
+  const report = useMutation({
+    mutationFn: () => previewRequest(scope, `/activity/${entry.id}/report`, jsonWrite('PUT', { reason })),
+    onSuccess: () => setReporting(false),
+  })
+  return (
+    <>
+      <div className="encore-actions">
+        {entry.journal_id ? (
+          <a href={`/?${entry.category === 'album' ? 'album' : 'concert'}=${entry.journal_id}`}>
+            Open journal entry
+          </a>
+        ) : null}
+        {entry.kind === 'going' && entry.audience === 'friends' ? (
+          <a href={`/?show=${entry.subject_id}`}>View show</a>
+        ) : null}
+        {entry.is_mine ? (
+          <button
+            type="button"
+            className="button button-secondary"
+            disabled={withdraw.isPending}
+            onClick={() => withdraw.mutate()}
+          >
+            Withdraw
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="button button-secondary"
+            aria-expanded={reporting}
+            onClick={() => setReporting(!reporting)}
+          >
+            Report
+          </button>
+        )}
+      </div>
+      {reporting ? (
+        <form
+          className="encore-actions"
+          onSubmit={(event) => {
+            event.preventDefault()
+            report.mutate()
+          }}
+        >
+          <label>
+            Reason
+            <input
+              required
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+              maxLength={500}
+            />
+          </label>
+          <button className="button button-primary" disabled={report.isPending}>
+            Submit report
+          </button>
+        </form>
+      ) : null}
+      {report.isSuccess ? <p role="status">Report submitted.</p> : null}
+      {withdraw.error || report.error ? (
+        <p role="alert">{(withdraw.error || report.error)?.message}</p>
+      ) : null}
+    </>
+  )
+}
+
+function DirectPost({ scope, post }: { scope: string; post: string }) {
+  const query = useQuery({
+    queryKey: [...encoreKey(scope), 'post', post],
+    queryFn: () => previewRequest<ActivityEntry>(scope, `/activity/${encodeURIComponent(post)}`),
+    retry: false,
+    refetchOnMount: 'always',
+  })
+  const entry = query.isFetching || query.isError ? undefined : query.data
+  return (
+    <main className="encore-preview encore-post">
+      <StagePageHero
+        label="Activity"
+        title={entry ? titleOf(entry) : undefined}
+        image={entry?.artwork_url}
+        kind={entry?.category}
+      >
+        {entry ? <p>{detailOf(entry)}</p> : null}
+        <a href="/?view=activity">Back to Activity</a>
+      </StagePageHero>
+      {query.isFetching ? <p role="status">Checking post access…</p> : null}
+      {query.error ? <p role="alert">{query.error.message}</p> : null}
+      {entry ? (
+        <section className="encore-post-reading" aria-label="Shared post">
+          <header>
+            <h2>{actionOf(entry)}</h2>
+            {entry.is_mine ? (
+              <span>{entry.display_name}</span>
+            ) : (
+              <a href={`/?view=profile&handle=${encodeURIComponent(entry.handle)}`}>{entry.display_name}</a>
+            )}
+            <small>
+              {formatPublished(entry.published_at)} ·{' '}
+              {entry.audience === 'friends' ? 'Friends' : 'Followers'}
+            </small>
+          </header>
+          {scoreOf(entry) ? <strong className="encore-post-score">{scoreOf(entry)}</strong> : null}
+          {entry.review_text ? <p className="encore-review-copy">{entry.review_text}</p> : null}
+          <PostActions entry={entry} scope={scope} />
+        </section>
+      ) : null}
+    </main>
+  )
+}
+
+const peopleFilters = [
+  ['all', 'All'],
+  ['friends', 'Friends'],
+  ['following', 'Following'],
+  ['me', 'Me'],
+] as const
+
+export function Activity({ scope, post, people }: { scope: string; post?: string; people?: string }) {
+  const [relationship, setRelationship] = useState(people === 'friends' ? 'friends' : 'all')
+  const [category, setCategory] = useState('all')
+  const feed = useInfiniteQuery({
+    queryKey: [...encoreKey(scope), 'activity', relationship, category],
+    enabled: !post,
+    initialPageParam: null as Cursor | null,
+    queryFn: ({ pageParam, signal }) => {
+      const params = new URLSearchParams({ relationship, category })
+      if (pageParam) {
+        params.set('before', pageParam.before)
+        params.set('before_id', pageParam.before_id)
+      }
+      return previewRequest<ActivityPage>(scope, `/activity?${params}`, { signal })
+    },
+    getNextPageParam: (page) => page.cursor ?? undefined,
+  })
+  if (post) return <DirectPost scope={scope} post={post} />
+  const entries = feed.isError ? [] : (feed.data?.pages.flatMap((page) => page.entries) ?? [])
+  return (
+    <main className="encore-preview encore-activity">
+      <StagePageHero label="Activity" image={entries.find((entry) => entry.artwork_url)?.artwork_url} />
+      <div className="encore-activity-controls">
+        <div className="encore-filters" aria-label="Filter by people" role="group">
+          {peopleFilters.map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={relationship === value}
+              onClick={() => setRelationship(value)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <label>
+          <span className="sr-only">Post type</span>
+          <select value={category} onChange={(event) => setCategory(event.target.value)}>
+            <option value="all">All posts</option>
+            <option value="concert">Concerts</option>
+            <option value="album">Albums</option>
+          </select>
+        </label>
+      </div>
+      {feed.isPending ? <p role="status">Loading Activity…</p> : null}
+      {feed.error ? <p role="alert">{feed.error.message}</p> : null}
+      {feed.isSuccess && !entries.length ? <p>No shared posts in this view.</p> : null}
+      <div className="encore-activity-stream">
+        {entries.map((entry) => (
+          <ActivityRow key={entry.id} entry={entry} />
+        ))}
+      </div>
+      {feed.hasNextPage ? (
+        <button
+          className="button button-secondary"
+          type="button"
+          onClick={() => void feed.fetchNextPage()}
+          disabled={feed.isFetchingNextPage}
+        >
+          Load older posts
+        </button>
+      ) : null}
+    </main>
+  )
+}
+
+interface PopularShow {
+  subject_id: string
+  artist: string
+  title: string
+  local_date: string
+  members: number
+}
+
+export function FriendsHighlights({ scope }: { scope: string }) {
+  const results = useQuery({
+    queryKey: [...encoreKey(scope), 'friends-highlights'],
+    queryFn: () => previewRequest<ActivityPage>(scope, '/activity?relationship=friends&limit=4'),
+  })
+  return (
+    <section>
+      <header>
+        <h2>Friends’ activity</h2>
+        <a href="/?view=activity&people=friends">
+          See all <ArrowUpRight size={16} aria-hidden="true" />
+        </a>
+      </header>
+      {results.error ? (
+        <p role="alert">{results.error.message}</p>
+      ) : results.isPending ? (
+        <p role="status">Loading Activity…</p>
+      ) : results.data?.entries.length ? (
+        <div className="encore-activity-stream">
+          {results.data.entries.slice(0, 2).map((entry) => (
+            <ActivityRow key={entry.id} entry={entry} />
+          ))}
+        </div>
+      ) : (
+        <p>No posts shared by friends yet.</p>
+      )}
+    </section>
+  )
+}
+
+export function Home({ scope }: { scope: string }) {
+  const [days, setDays] = useState(30)
+  const nearby = useNearbyShows(scope, days)
+  const lead = nearby.data?.entries.find(
+    (show) =>
+      show.image && show.date && !['cancelled', 'canceled', 'postponed'].includes(show.status ?? ''),
+  )
+  const plans = useQuery({
+    queryKey: [...encoreKey(scope), 'home', 'plans'],
+    queryFn: () => previewRequest<ActivityEntry[]>(scope, '/friends-going'),
+  })
+  const popular = useQuery({
+    queryKey: [...encoreKey(scope), 'home', 'popular'],
+    queryFn: () => previewRequest<PopularShow[]>(scope, '/popular'),
+  })
+  const profile = useQuery({
+    queryKey: [...encoreKey(scope), 'preferences'],
+    queryFn: () => previewRequest<{ onboarding_completed: boolean }>(scope, '/preferences'),
+  })
+  const cutoff = new Date()
+  cutoff.setUTCDate(cutoff.getUTCDate() + days)
+  const endDate = cutoff.toISOString().slice(0, 10)
+  const upcomingPlans =
+    plans.data?.filter((entry) => !entry.local_date || entry.local_date <= endDate) ?? []
+  return (
+    <main className="encore-preview encore-home">
+      <StagePageHero label="Home" title={lead?.artist} image={lead?.image}>
+        {lead ? (
+          <p>
+            {lead.venue} · {dateLabel(lead.date, lead.time, lead.zone)}
+          </p>
+        ) : null}
+        <div className="encore-actions">
+          <a className="encore-hero-cta" href={lead ? discoverArtistLink(lead.artist) : '/?view=discover'}>
+            {lead ? 'See the show' : 'Discover shows'} <ArrowUpRight size={18} aria-hidden="true" />
+          </a>
+          {lead ? <a href="/?view=discover">Discover</a> : null}
+          {profile.data && !profile.data.onboarding_completed ? (
+            <a href="/?view=profile&setup=1">Set up your profile</a>
+          ) : null}
+        </div>
+      </StagePageHero>
+      <UpcomingConcerts scope={scope} days={days} excludeId={lead?.id} onDaysChange={setDays} />
+      {popular.error ? <p role="alert">{popular.error.message}</p> : null}
+      {popular.data?.length ? (
+        <section>
+          <header>
+            <h2>Popular this week</h2>
+            <a href="/?view=activity&people=friends">Friends’ Activity</a>
+          </header>
+          <ul className="encore-list">
+            {popular.data.map((show) => (
+              <li key={show.subject_id}>
+                <a href={`/?show=${show.subject_id}`}>{show.artist}</a> · {show.title} · {show.local_date} ·{' '}
+                {show.members} friends
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {plans.error ? <p role="alert">{plans.error.message}</p> : null}
+      {upcomingPlans.length ? (
+        <section>
+          <header>
+            <h2>Friends are going</h2>
+            <a href="/?view=friends">Shared shows</a>
+          </header>
+          <div className="encore-poster-grid">
+            {upcomingPlans.slice(0, 4).map((entry) => (
+              <PosterLink
+                key={entry.id}
+                title={entry.artist}
+                image={entry.artwork_url}
+                href={activityLink(entry.id)}
+                subtitle={`${entry.display_name} · ${entry.local_date ? dateLabel(entry.local_date, null, null) : entry.title}`}
+              />
+            ))}
+          </div>
+        </section>
+      ) : null}
+      <FriendsHighlights scope={scope} />
+      <UpcomingReleases scope={scope} />
+    </main>
+  )
+}

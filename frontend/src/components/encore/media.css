@@ -1,0 +1,59 @@
+.encore-media {
+  display: grid;
+  gap: 1rem;
+  color: #f5eee7;
+}
+
+.encore-media > h1 { margin: 0; }
+.encore-media > p { margin: 0; color: #c1b5ac; }
+.encore-media-form, .encore-media-prototype-form, .encore-media-report {
+  display: grid;
+  gap: .85rem;
+  max-width: 42rem;
+  padding: 1rem;
+  border: 1px solid #ffffff26;
+  background: #121114;
+}
+.encore-media-form label, .encore-media-prototype-form label, .encore-media-report label {
+  display: grid;
+  gap: .4rem;
+  font-weight: 650;
+}
+.encore-media input:not([type="checkbox"]), .encore-media select, .encore-media textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: .65rem;
+  color: inherit;
+  background: #09090b;
+  border: 1px solid #716a66;
+  border-radius: .25rem;
+}
+.encore-media input[type="checkbox"] { width: 1.1rem; height: 1.1rem; }
+.encore-media-consent { display: flex !important; align-items: flex-start; gap: .65rem !important; }
+.encore-media button, .encore-media-actions a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  width: fit-content;
+  padding: .55rem .9rem;
+  border: 1px solid #ff9a71;
+  border-radius: .25rem;
+  background: #2b1711;
+  color: #fff3eb;
+  cursor: pointer;
+}
+.encore-media button:focus-visible, .encore-media :focus-visible {
+  outline: 3px solid #ffb28f;
+  outline-offset: 2px;
+}
+.encore-media button:disabled { opacity: .55; cursor: wait; }
+.encore-media-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 1rem; }
+.encore-media-item { min-width: 0; padding: .75rem; border: 1px solid #ffffff26; background: #111013; }
+.encore-media-item img, .encore-media-item video { display: block; width: 100%; max-height: 24rem; object-fit: contain; background: #08080a; }
+.encore-media-item p { overflow-wrap: anywhere; }
+.encore-media-meta { color: #c1b5ac; font-size: .9rem; }
+.encore-media-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+
+@media (max-width: 480px) {
+  .encore-media-form, .encore-media-prototype-form, .encore-media-report { padding: .75rem; }
+}

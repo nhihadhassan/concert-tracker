@@ -25,6 +25,7 @@ import type {
 
 interface AlbumReviewStudioProps {
   album: Album
+  allowScoreOnly?: boolean
   currentUserId: string
   error: string
   saving: boolean
@@ -54,6 +55,7 @@ const initialTrackDrafts = (album: Album, review: AlbumReview | undefined) =>
 
 export function AlbumReviewStudio({
   album,
+  allowScoreOnly = false,
   currentUserId,
   error,
   saving,
@@ -139,8 +141,8 @@ export function AlbumReviewStudio({
       setLocalError('Each ranked song needs a unique position.')
       return
     }
-    if (status === 'published' && !markdown.trim()) {
-      setLocalError('Write something about the album before publishing your review.')
+    if (status === 'published' && !markdown.trim() && (!allowScoreOnly || numberOrNull(overallScore) === null)) {
+      setLocalError(allowScoreOnly ? 'Add an album rating or write a review before publishing.' : 'Write something about the album before publishing your review.')
       return
     }
     const trackReviews: AlbumTrackReviewWrite[] = album.tracks.map((track) => ({

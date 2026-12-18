@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import os
 import re
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import asdict, dataclass, field
@@ -16,7 +17,6 @@ from backend.domain.ratings import ReviewScores, calculate_rating, combine_final
 
 MIGRATION_NAMESPACE = UUID("5bc26156-b646-5d74-bbe5-3a42152a0472")
 RULE_VERSION_ONE_ID = str(uuid5(MIGRATION_NAMESPACE, "rating-rule:1"))
-import os
 
 # Deployment identities come from the environment; see README.
 NHIHAD_EMAIL = os.getenv("PUBLIC_USER_EMAIL", "owner@example.com").lower()
