@@ -42,4 +42,12 @@ Use synthetic accounts for local/hosted rehearsal. In evidence, record account l
 | Limited pilot measures and review | ____ | ____ | ____ | Hold |
 | Separate production cutover approval | ____ | ____ | ____ | Hold |
 
+## December 18 protected preview checkpoint
+
+- Candidate `7f09c11fbd0d29d7480c482c210ada01d34d4bbf` passed 177 backend tests and 99 frontend tests, lint, type checking, and the frontend build. The historical Stage migration test was skipped because its private backups are outside Git.
+- Vercel marked the [isolated preview deployment](https://encore-private-preview-kxkj5eywb-nhihadhassan-2432s-projects.vercel.app/) Ready. Anonymous requests to the app and health route redirected to Vercel sign-in. An authorized browser received the staging health response and reached the Clerk sign-in form. The source was uploaded directly to the preview project from the local candidate.
+- The dedicated `encore-friends-preview-photos` R2 bucket has its public development URL disabled, no custom domain or CORS policy, and incomplete multipart uploads abort after one day. A 30-day, bucket-scoped Object Read & Write credential was stored in the project's Preview secrets. A redeploy is required to use the new settings.
+- The preview project's Vercel Firewall has an active fixed-window limit of 120 requests per 60 seconds per IP for the `/api/v1/encore/media` prefix, with HTTP 429 configured above the limit. Confirm enforcement in the hosted check.
+- Vercel requires authenticator verification to query `encore-private-preview-db`. Complete that verification, confirm database identity and recovery, apply the ordered preview migrations, then enable the commercial preview flag and deploy again. Hosted Clerk test-account and authenticated R2 round trips remain pending. No invitations went out and no production or billing changes were applied.
+
 See [commercial roadmap](ENCORE_COMMERCIAL_ROADMAP.md) for product and pilot criteria and [release readiness](ENCORE_RELEASE_READINESS.md) for detailed evidence requirements. Billing is off throughout this runbook.
