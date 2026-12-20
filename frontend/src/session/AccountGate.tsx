@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type ReactNode } from 'react'
 import { EncoreLoading } from './SessionScreens'
 import { bindApiSession } from '../lib/api'
+import { SignOutContext } from './AccountActions'
 import './account.css'
 
 function AccountSession({ children }: { children: ReactNode }) {
@@ -31,12 +32,7 @@ function AccountSession({ children }: { children: ReactNode }) {
     </main>
   }
   if (boundSession !== sessionId) return <EncoreLoading />
-  return <div key={sessionId}>
-    <div className="encore-account-actions">
-      <button className="button button-secondary" type="button" onClick={() => void signOut()}>Sign out</button>
-    </div>
-    {children}
-  </div>
+  return <SignOutContext.Provider value={() => { void signOut() }}><div key={sessionId}>{children}</div></SignOutContext.Provider>
 }
 
 export function AccountGate({ publishableKey, children }: { publishableKey: string; children: ReactNode }) {

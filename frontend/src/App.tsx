@@ -1,10 +1,11 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { ArrowLeft, ArrowUp, CheckCircle2, Sparkles } from 'lucide-react'
 import { AnimatePresence, m } from 'motion/react'
-import { EncoreLoading, SessionError } from './session/SessionScreens'
+import { EncoreLoading, SessionError, ViewLoading } from './session/SessionScreens'
 import { useSession } from './session/useSession'
 import type { SessionMember } from './session/useSession'
 import { AppHeader } from './components/AppHeader'
+import { useEncoreSignOut } from './session/AccountActions'
 import { ConcertCard } from './components/ConcertCard'
 import { ConcertDetailOverlay } from './components/ConcertDetailOverlay'
 import { FiltersBar } from './components/FiltersBar'
@@ -76,22 +77,6 @@ const WrappedScrapbook = lazy(() => import('./components/scrapbook/WrappedScrapb
 const LiveWrapped = lazy(() => import('./components/LiveWrapped').then((module) => ({
   default: module.LiveWrapped,
 })))
-
-const AlbumViewLoading = () => (
-  <main className="feature-shell">
-    <section className="detail-not-found" aria-label="Loading album journal">
-      <div className="skeleton skeleton-title" />
-      <div className="skeleton skeleton-field" />
-    </section>
-  </main>
-)
-
-const FeatureViewLoading = () => (
-  <section className="detail-not-found" aria-label="Loading view">
-    <div className="skeleton skeleton-title" />
-    <div className="skeleton skeleton-field" />
-  </section>
-)
 
 const sortConcerts = (rows: Concert[], sort: string) => [...rows].sort((left, right) => {
   if (sort === 'date-asc') return left.date.localeCompare(right.date)
@@ -262,6 +247,7 @@ export function Dashboard({ member }: DashboardProps) {
 }
 
 function ConcertDashboard({ member }: DashboardProps) {
+  const signOut = useEncoreSignOut()
   const scope = member.library_id ? `${member.user_id}:${member.library_id}` : undefined
   const cloud = useConcertLibrary(scope)
   const [route, setRoute] = useState<DashboardRoute>(readDashboardRoute)
@@ -407,7 +393,6 @@ function ConcertDashboard({ member }: DashboardProps) {
     view: route.kind,
   }), [albumCloud.error, albumCloud.loading, route.kind, selectedAlbum, selectedConcert, library, member.library_id])
   usePageMetadata(pageMetadata)
-  const loadingHeading = route.kind === 'scrapbook' ? 'Wrapped Scrapbook' : activeView === 'albums' ? 'Album Journal' : activeView === 'stats' ? 'Concert Stats' : activeView === 'wrapped' ? 'Live Recap' : 'Concert Archive'
   const personalConcerts = useMemo(() => library?.concerts.flatMap((concert) => {
     const attendance = concert.attendees.find((attendee) => attendee.user_id === member.user_id)
     const hasReview = concert.reviews.some((review) => review.reviewer_user_id === member.user_id)
@@ -724,15 +709,9 @@ function ConcertDashboard({ member }: DashboardProps) {
       <a className="skip-link" href="#encore-main">Skip to content</a>
       <AppHeader activeView={activeView} hasFriends={Boolean(member.friends_enabled)} hasPreview={Boolean(previewScope)} darkMode={darkMode} loading memberName={member.display_name} pendingCount={cloud.pendingCount} syncState={cloud.syncState} onHome={(event) => navigateFromLink(event, { kind: 'stage' })} onViewNavigate={navigateHeader} />
       <div id="encore-main">
-        {route.kind === 'settings' ? <ConcertRatingSettings /> : <main className="page-shell page-shell-feed encore-loading-shell" aria-label="Loading concert library" aria-busy="true">
-          <h1 className="sr-only">{loadingHeading}</h1>
-          <div className="dashboard-column">
-            {syncNotices}
-            <section className="loading-stats-row" aria-hidden="true"><span className="skeleton" /><span className="skeleton" /><span className="skeleton" /></section>
-            <div className="skeleton loading-filter" aria-hidden="true" />
-            <section className="loading-card-grid" aria-hidden="true"><span className="skeleton" /><span className="skeleton" /><span className="skeleton" /></section>
-          </div>
-          <div className="ranking-column" aria-hidden="true"><div className="skeleton loading-ranking" /></div>
+        {route.kind === 'settings' ? <ConcertRatingSettings /> : <main aria-label="Loading concert library" aria-busy="true">
+          {syncNotices}
+          <ViewLoading label="Loading concert library" />
         </main>}
       </div>
     </div>
@@ -777,14 +756,14 @@ function ConcertDashboard({ member }: DashboardProps) {
   }
 
   const concertOverlay = route.kind === 'detail' ? <ConcertDetailOverlay key={route.concertId} onClose={closeConcertOverlay} cinematic={stageView}>
-    {selectedConcert ? <Suspense fallback={<FeatureViewLoading />}><ConcertDetail cinematic={stageView} concert={selectedConcert} member={member} onAttendance={(value) => setAttendance(selectedConcert, value)} milestones={milestones.get(selectedConcert.id) ?? []} onArtwork={openArtwork} onClose={closeConcertOverlay} onEdit={(row) => { setEditing(row); setFormError(''); setDialogOpen(true) }} onDelete={(row) => { void deleteConcert(row).then((deleted) => { if (deleted) navigate({ kind: stageView ? 'stage' : 'concerts' }, true) }) }} /></Suspense> : <section className="detail-not-found"><ArrowLeft size={22} aria-hidden="true" /><h1 id="detail-title" tabIndex={-1}>Concert not found</h1><p>This concert may have been deleted or is not available in your library.</p><button className="button button-primary" type="button" onClick={closeConcertOverlay}>Back to concerts</button></section>}
+    {selectedConcert ? <Suspense fallback={<ViewLoading compact label="Loading concert details" />}><ConcertDetail cinematic={stageView} concert={selectedConcert} member={member} onAttendance={(value) => setAttendance(selectedConcert, value)} milestones={milestones.get(selectedConcert.id) ?? []} onArtwork={openArtwork} onClose={closeConcertOverlay} onEdit={(row) => { setEditing(row); setFormError(''); setDialogOpen(true) }} onDelete={(row) => { void deleteConcert(row).then((deleted) => { if (deleted) navigate({ kind: stageView ? 'stage' : 'concerts' }, true) }) }} /></Suspense> : <section className="detail-not-found"><ArrowLeft size={22} aria-hidden="true" /><h1 id="detail-title" tabIndex={-1}>Concert not found</h1><p>This concert may have been deleted or is not available in your library.</p><button className="button button-primary" type="button" onClick={closeConcertOverlay}>Back to concerts</button></section>}
   </ConcertDetailOverlay> : null
   return (
     <div className={darkMode ? 'app stage-site theme-dark' : 'app stage-site theme-light'}>
       <a className="skip-link" href="#encore-main">Skip to content</a>
-      <AppHeader activeView={activeView} hasFriends={Boolean(member.friends_enabled)} hasPreview={Boolean(previewScope)} addLabel={activeView === 'albums' ? 'Find album' : 'Add concert'} darkMode={darkMode} memberName={member.display_name} pendingCount={cloud.pendingCount} syncState={cloud.syncState} onAdd={activeView === 'albums' ? () => setAlbumDialogOpen(true) : openNew} onExportCalendar={exportCalendar} onExportCsv={() => void exportCsv()} onExportJson={exportJson} onHome={(event) => navigateFromLink(event, { kind: 'stage' })} onRestoreBackup={!member.library_id || member.role === 'owner' ? () => setRestoreOpen(true) : undefined} onThemeToggle={toggleTheme} onViewNavigate={navigateHeader} />
+      <AppHeader activeView={activeView} hasFriends={Boolean(member.friends_enabled)} hasPreview={Boolean(previewScope)} addLabel={activeView === 'albums' ? 'Find album' : 'Add concert'} darkMode={darkMode} memberName={member.display_name} pendingCount={cloud.pendingCount} syncState={cloud.syncState} onAdd={activeView === 'albums' ? () => setAlbumDialogOpen(true) : openNew} onExportCalendar={exportCalendar} onExportCsv={() => void exportCsv()} onExportJson={exportJson} onHome={(event) => navigateFromLink(event, { kind: 'stage' })} onRestoreBackup={!member.library_id || member.role === 'owner' ? () => setRestoreOpen(true) : undefined} onSignOut={signOut} onThemeToggle={toggleTheme} onViewNavigate={navigateHeader} />
       <div id="encore-main" tabIndex={-1}>
-      {isPreviewRoute(route) ? <Suspense fallback={<FeatureViewLoading />}>{renderPreview(route)}</Suspense> : stageView ? <Suspense fallback={<FeatureViewLoading />}><StageConcerts chronological={sort === 'date-desc' || sort === 'date-asc'} concerts={filteredConcerts} allConcerts={library.concerts} personalConcerts={personalConcerts} memberId={member.user_id} queuedReviewIds={cloud.queuedReviewIds} reviewIssues={cloud.reviewIssues} onReview={(concert, opener) => openStageEditor(concert, opener, 'review')} onConfirmAttendance={(concert, opener) => openStageEditor(concert, opener, 'attendance')} onOpen={openConcert} onAdd={openNew} onClearSearch={() => setSearch('')} search={search} onClassic={(event) => navigateFromLink(event, { kind: 'concerts' })}>
+      {isPreviewRoute(route) ? <Suspense fallback={<ViewLoading />}>{renderPreview(route)}</Suspense> : stageView ? <Suspense fallback={<ViewLoading />}><StageConcerts chronological={sort === 'date-desc' || sort === 'date-asc'} concerts={filteredConcerts} allConcerts={library.concerts} personalConcerts={personalConcerts} memberId={member.user_id} queuedReviewIds={cloud.queuedReviewIds} reviewIssues={cloud.reviewIssues} onReview={(concert, opener) => openStageEditor(concert, opener, 'review')} onConfirmAttendance={(concert, opener) => openStageEditor(concert, opener, 'attendance')} onOpen={openConcert} onAdd={openNew} onClearSearch={() => setSearch('')} search={search}>
         {(yearFilter, yearActive) => <>
           {syncNotices}
           <FiltersBar genres={genres} genre={genre} search={search} sort={sort} status={status} onGenreChange={setGenre} onSearchChange={setSearch} onSortChange={setSort} onStatusChange={setStatus} footer={yearFilter} additionalActiveCount={yearActive ? 1 : 0} quickSorts={[{ value: 'date-desc', label: 'Most recent' }, { value: 'rating-desc', label: 'Highest score' }]} />
@@ -806,11 +785,16 @@ function ConcertDashboard({ member }: DashboardProps) {
           {filteredConcerts.length ? <><h2 className="sr-only" id="concert-archive-title">Concert archive</h2><section className="concert-grid" aria-labelledby="concert-archive-title">{filteredConcerts.map((concert, index) => <ConcertCard key={concert.id} concert={concert} index={index} onArtwork={openArtwork} onDelete={(row) => void deleteConcert(row)} onEdit={(row) => { setEditing(row); setFormError(''); setDialogOpen(true) }} onOpen={openConcert} />)}</section></> : <section className="empty-state"><h2>{library.concerts.length ? 'No concerts match' : 'Add the first staging concert'}</h2><p>{library.concerts.length ? 'Clear a filter or try another artist or venue.' : 'The shared normalized library is empty and ready for testing.'}</p>{!library.concerts.length ? <button className="button button-primary" type="button" onClick={openNew}>Add concert</button> : null}</section>}
         </div>
         <div className="ranking-column"><RankedSummary personal={personalScopedRankings} /></div>
-      </main> : route.kind === 'friends' ? <Suspense fallback={<FeatureViewLoading />}>{scope && member.friends_enabled ? <Friends stage={Boolean(previewScope)} key={route.eventId ?? 'feed'} scope={scope} eventId={route.eventId} /> : <main className="feature-shell"><p>Sign in to use Friends.</p></main>}</Suspense> : route.kind === 'albums' ? <Suspense fallback={<AlbumViewLoading />}><AlbumLibrary albums={albumCloud.albums} currentUserId={member.user_id} error={albumCloud.error} loading={albumCloud.loading} onAdd={() => setAlbumDialogOpen(true)} onOpen={openAlbum} /></Suspense> : route.kind === 'album-detail' ? selectedAlbum ? <Suspense fallback={<AlbumViewLoading />}>{route.editing ? <AlbumReviewStudio allowScoreOnly={Boolean(previewScope)} album={selectedAlbum} currentUserId={member.user_id} error={albumError} saving={albumSaving} onCancel={() => navigate({ kind: 'album-detail', albumId: selectedAlbum.id, editing: false }, true)} onSave={(review) => saveReview(selectedAlbum, review)} /> : <AlbumJournal previewScope={previewScope} album={selectedAlbum} currentUserId={member.user_id} members={library.members} onBack={(event) => navigateFromLink(event, { kind: 'albums' }, true)} onEdit={() => navigate({ kind: 'album-detail', albumId: selectedAlbum.id, editing: true })} />}</Suspense> : <main className="feature-shell"><section className="detail-not-found"><ArrowLeft size={22} aria-hidden="true" /><h1 data-view-heading tabIndex={-1}>Album not found</h1><p>This album may have been removed or is not available in the shared journal.</p><a className="button button-primary" href="/?view=albums" onClick={(event) => navigateFromLink(event, { kind: 'albums' }, true)}>Back to albums</a></section></main> : route.kind === 'stats' ? <main className="feature-shell companion-shell"><Suspense fallback={<FeatureViewLoading />}><StatsDashboard analytics={route.scope === 'personal' ? library.personal_analytics : library.analytics} concerts={route.scope === 'personal' ? personalConcerts : library.concerts} memberName={member.display_name} rankings={route.scope === 'personal' ? personalScopedRankings : combinedRankings} scope={route.scope} onEditConcert={(row) => { setEditing(row); setFormError(''); setDialogOpen(true) }} onScopeChange={(scope) => navigate({ kind: 'stats', scope }, true)} /></Suspense></main> : route.kind === 'wrapped' ? <main className="feature-shell companion-shell"><Suspense fallback={<FeatureViewLoading />}><LiveWrapped concerts={personalConcerts} analytics={library.personal_analytics} memberName={member.display_name} onOpenScrapbook={(event) => navigateFromLink(event, { kind: 'scrapbook' })} /></Suspense></main>
+      </main> : route.kind === 'friends' ? <Suspense fallback={<ViewLoading />}>{scope && member.friends_enabled ? <Friends stage={Boolean(previewScope)} key={route.eventId ?? 'feed'} scope={scope} eventId={route.eventId} /> : <main className="feature-shell"><p>Sign in to use Friends.</p></main>}</Suspense> : route.kind === 'albums' ? <Suspense fallback={<ViewLoading label="Loading album journal" />}><AlbumLibrary albums={albumCloud.albums} currentUserId={member.user_id} error={albumCloud.error} loading={albumCloud.loading} onAdd={() => setAlbumDialogOpen(true)} onOpen={openAlbum} /></Suspense> : route.kind === 'album-detail' ? selectedAlbum ? <Suspense fallback={<ViewLoading label="Loading album journal" />}>{route.editing ? <AlbumReviewStudio allowScoreOnly={Boolean(previewScope)} album={selectedAlbum} currentUserId={member.user_id} error={albumError} saving={albumSaving} onCancel={() => navigate({ kind: 'album-detail', albumId: selectedAlbum.id, editing: false }, true)} onSave={(review) => saveReview(selectedAlbum, review)} /> : <AlbumJournal previewScope={previewScope} album={selectedAlbum} currentUserId={member.user_id} members={library.members} onBack={(event) => navigateFromLink(event, { kind: 'albums' }, true)} onEdit={() => navigate({ kind: 'album-detail', albumId: selectedAlbum.id, editing: true })} />}</Suspense> : <main className="feature-shell"><section className="detail-not-found"><ArrowLeft size={22} aria-hidden="true" /><h1 data-view-heading tabIndex={-1}>Album not found</h1><p>This album may have been removed or is not available in the shared journal.</p><a className="button button-primary" href="/?view=albums" onClick={(event) => navigateFromLink(event, { kind: 'albums' }, true)}>Back to albums</a></section></main> : route.kind === 'stats' ? <main className="feature-shell companion-shell"><Suspense fallback={<ViewLoading />}><StatsDashboard analytics={route.scope === 'personal' ? library.personal_analytics : library.analytics} concerts={route.scope === 'personal' ? personalConcerts : library.concerts} memberName={member.display_name} rankings={route.scope === 'personal' ? personalScopedRankings : combinedRankings} scope={route.scope} onEditConcert={(row) => { setEditing(row); setFormError(''); setDialogOpen(true) }} onScopeChange={(scope) => navigate({ kind: 'stats', scope }, true)} /></Suspense></main> : route.kind === 'wrapped' ? <main className="feature-shell companion-shell"><Suspense fallback={<ViewLoading />}><LiveWrapped concerts={personalConcerts} analytics={library.personal_analytics} memberName={member.display_name} onOpenScrapbook={(event) => navigateFromLink(event, { kind: 'scrapbook' })} /></Suspense></main>
       : route.kind === 'settings' ? <ConcertRatingSettings />
-      : route.kind === 'scrapbook' ? <Suspense fallback={<FeatureViewLoading />}><WrappedScrapbook concerts={personalConcerts} memberId={member.user_id} memberName={member.display_name} onBack={(event) => navigateFromLink(event, { kind: 'wrapped' })} /></Suspense> : route.kind === 'not-found' ? <main className="feature-shell"><section className="detail-not-found"><span className="not-found-code">404</span><h1 data-view-heading tabIndex={-1}>This page missed the encore</h1><p>The link may be old, but your concert archive is still here.</p><a className="button button-primary" href="/" onClick={(event) => navigateFromLink(event, { kind: 'stage' }, true)}>Back to concerts</a></section></main> : null}
+      : route.kind === 'scrapbook' ? <Suspense fallback={<ViewLoading />}><WrappedScrapbook concerts={personalConcerts} memberId={member.user_id} memberName={member.display_name} onBack={(event) => navigateFromLink(event, { kind: 'wrapped' })} /></Suspense> : route.kind === 'not-found' ? <main className="feature-shell"><section className="detail-not-found"><span className="not-found-code">404</span><h1 data-view-heading tabIndex={-1}>This page missed the encore</h1><p>The link may be old, but your concert archive is still here.</p><a className="button button-primary" href="/" onClick={(event) => navigateFromLink(event, { kind: 'stage' }, true)}>Back to concerts</a></section></main> : null}
       {stageView ? concertOverlay : <AnimatePresence onExitComplete={restoreConcertFocus}>{concertOverlay}</AnimatePresence>}
       </div>
+      <footer className="encore-site-footer">
+        <nav aria-label="Site footer">
+          <a href="/?view=classic" aria-current={route.kind === 'concerts' ? 'page' : undefined} onClick={(event) => navigateFromLink(event, { kind: 'concerts' })}>Classic view</a>
+        </nav>
+      </footer>
       {dialogOpen ? <Suspense fallback={null}><AddConcertDialog concert={editing} concerts={library.concerts} currentUserId={member.user_id} error={formError} members={member.library_id ? library.members.filter((row) => row.user_id === member.user_id) : library.members} open saving={saving} onClose={closeConcertEditor} onSave={saveConcert} confirmAttendance={stageEditorOpener.current?.mode === 'attendance'} onSaveReview={stageEditorOpener.current?.mode === 'review' ? saveStageReview : undefined} recovery={reviewRecovery ? { draft: reviewRecovery.body as ReviewWrite, onSave: editing && reviewRecovery.reviewIssue?.kind === 'invalid' ? saveRecoveredReview : undefined, onDiscard: discardRecoveredReview } : undefined} /></Suspense> : null}
       {albumDialogOpen ? <Suspense fallback={null}><AlbumImportDialog open onClose={() => setAlbumDialogOpen(false)} onImported={(albumId, message) => void importedAlbum(albumId, message)} /></Suspense> : null}
       {artworkDialogOpen ? <Suspense fallback={null}><ArtworkDialog concert={artworkEditing} error={artworkError} open saving={artworkSaving} onClose={() => { setArtworkDialogOpen(false); setArtworkEditing(null) }} onSave={saveArtwork} /></Suspense> : null}

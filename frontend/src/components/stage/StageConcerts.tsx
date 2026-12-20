@@ -5,13 +5,11 @@ import {
   useRef,
   useState,
   type CSSProperties,
-  type MouseEvent,
   type ReactNode,
 } from 'react'
 import { m, useMotionValue, useSpring } from 'motion/react'
 import {
   ArrowDown,
-  ArrowLeft,
   ArrowUpRight,
   CalendarCheck,
   ChevronDown,
@@ -361,7 +359,6 @@ export function StageConcerts({
   onReview,
   onConfirmAttendance,
   onOpen,
-  onClassic,
   onAdd,
   search,
   onClearSearch,
@@ -377,7 +374,6 @@ export function StageConcerts({
   onReview: (concert: Concert, opener: HTMLButtonElement) => void
   onConfirmAttendance: (concert: Concert, opener: HTMLButtonElement) => void
   onOpen: (concert: Concert) => void
-  onClassic: (event: MouseEvent<HTMLAnchorElement>) => void
   onAdd: () => void
   search: string
   onClearSearch: () => void
@@ -449,10 +445,6 @@ export function StageConcerts({
       style={{ '--stage-accent': palettes[palette] } as CSSProperties}
     >
       <div className="stage-toolbar">
-        <a href="/?view=classic" onClick={onClassic}>
-          <ArrowLeft size={15} />
-          Classic view
-        </a>
         <ArchiveJump toolbar />
         <MotionToggle />
       </div>

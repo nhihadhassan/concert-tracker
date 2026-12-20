@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiRequest } from '../../lib/api'
+import { Dropdown } from '../Dropdown'
+import { DatePicker } from '../DatePicker'
 import { PosterLink, StageArtwork, StagePageHero } from './StageArtwork'
 import {
   dateLabel,
@@ -26,6 +28,24 @@ type ReleaseEntry = {
   album_id: string | null
   conflicting: boolean
 }
+const nearbyRanges = [
+  { value: '7', label: 'Next 7 days' },
+  { value: '30', label: 'Next 30 days' },
+  { value: '90', label: 'Next 90 days' },
+]
+const discoverRanges = [...nearbyRanges, { value: '180', label: 'Next 180 days' }]
+const releasePrecisions = [
+  { value: 'day', label: 'Exact date' },
+  { value: 'month', label: 'Month and year' },
+  { value: 'year', label: 'Year only' },
+]
+const monthOptions = [
+  { value: '', label: 'Select month' },
+  ...Array.from({ length: 12 }, (_, month) => ({
+    value: String(month + 1).padStart(2, '0'),
+    label: new Intl.DateTimeFormat('en-CA', { month: 'long' }).format(new Date(2020, month, 1)),
+  })),
+]
 type ReleaseWriteResult = { id: string }
 const base = '/v1/encore'
 const safeHttpUrl = (value: string | null) => {
@@ -248,28 +268,40 @@ function ReleaseForm({ scope, artist: initialArtist = '' }: { scope: string; art
   const cache = useQueryClient()
   const [artist, setArtist] = useState(initialArtist)
   const [title, setTitle] = useState('')
+  const [precision, setPrecision] = useState('day')
   const [date, setDate] = useState('')
+  const [year, setYear] = useState('')
+  const [month, setMonth] = useState('')
+  const [resetKey, setResetKey] = useState(0)
   const [sourceUrl, setSourceUrl] = useState('')
   const [error, setError] = useState('')
   const [saved, setSaved] = useState(false)
   const [busy, setBusy] = useState(false)
   const submit = async (event: FormEvent) => {
     event.preventDefault()
-    setBusy(true)
     setError('')
     setSaved(false)
+    const announcedDate = precision === 'day' ? date : precision === 'month' ? `${year}-${month}` : year
+    if (!announcedDate || (precision === 'month' && !month)) {
+      setError(precision === 'month' ? 'Select the announced month.' : 'Select the announced date.')
+      return
+    }
+    setBusy(true)
     try {
       await apiRequest<ReleaseWriteResult>(
         `${base}/releases`,
         {
           method: 'PUT',
-          body: JSON.stringify({ artist, title, announced_date: date, source_url: sourceUrl }),
+          body: JSON.stringify({ artist, title, announced_date: announcedDate, source_url: sourceUrl }),
         },
         undefined,
         scope,
       )
       setTitle('')
       setDate('')
+      setYear('')
+      setMonth('')
+      setResetKey((key) => key + 1)
       setSourceUrl('')
       setSaved(true)
       await cache.invalidateQueries({ queryKey: ['encore-releases', scope] })
@@ -294,16 +326,27 @@ function ReleaseForm({ scope, artist: initialArtist = '' }: { scope: string; art
         Album title
         <input required maxLength={160} value={title} onChange={(event) => setTitle(event.target.value)} />
       </label>
-      <label>
-        Announced date
-        <input
-          required
-          value={date}
-          onChange={(event) => setDate(event.target.value)}
-          placeholder="2027, 2027-06, or 2027-06-14"
-          pattern="\d{4}(-\d{2}(-\d{2})?)?"
-        />
-      </label>
+      <div className="encore-control-field">
+        <span>Announcement date precision</span>
+        <Dropdown label="Announcement date precision" value={precision} options={releasePrecisions} onChange={setPrecision} />
+      </div>
+      {precision === 'day' ? (
+        <div className="encore-control-field">
+          <span>Announced date</span>
+          <DatePicker key={resetKey} name="announced-date" label="Announced date" defaultValue={date} onDateChange={setDate} />
+        </div>
+      ) : (
+        <label>
+          Announced year
+          <input required inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={year} onChange={(event) => setYear(event.target.value)} />
+        </label>
+      )}
+      {precision === 'month' ? (
+        <div className="encore-control-field">
+          <span>Announced month</span>
+          <Dropdown label="Announced month" value={month} options={monthOptions} onChange={setMonth} />
+        </div>
+      ) : null}
       <label>
         Source URL
         <input
@@ -344,14 +387,12 @@ export function UpcomingConcerts({
     <section className="encore-home-section" aria-labelledby="upcoming-nearby-title">
       <header>
         <h2 id="upcoming-nearby-title">Upcoming near you</h2>
-        <label>
-          <span className="sr-only">Upcoming timeframe</span>
-          <select value={days} onChange={(event) => onDaysChange(Number(event.target.value))}>
-            <option value={7}>Next 7 days</option>
-            <option value={30}>Next 30 days</option>
-            <option value={90}>Next 90 days</option>
-          </select>
-        </label>
+        <Dropdown
+          label="Upcoming timeframe"
+          value={String(days)}
+          onChange={(value) => onDaysChange(Number(value))}
+          options={nearbyRanges}
+        />
       </header>
       {result.isLoading ? (
         <p role="status">Loading upcoming shows…</p>
@@ -474,15 +515,10 @@ export function Discover({
                   />
                 </label>
               ))}
-              <label>
-                Date range
-                <select value={filters.days} onChange={(event) => update('days', event.target.value)}>
-                  <option value="7">Next 7 days</option>
-                  <option value="30">Next 30 days</option>
-                  <option value="90">Next 90 days</option>
-                  <option value="180">Next 180 days</option>
-                </select>
-              </label>
+              <div className="encore-control-field">
+                <span>Date range</span>
+                <Dropdown label="Concert date range" value={filters.days} onChange={(value) => update('days', value)} options={discoverRanges} />
+              </div>
               <label className="discover-saved-filter">
                 <input
                   type="checkbox"
@@ -546,14 +582,14 @@ export function Discover({
               Filter by artist
               <input name="artist" defaultValue={artist} maxLength={160} />
             </label>
-            <label>
-              From
-              <input name="start" type="date" />
-            </label>
-            <label>
-              Through
-              <input name="end" type="date" />
-            </label>
+            <div className="encore-control-field">
+              <span>From</span>
+              <DatePicker name="start" label="From" clearable />
+            </div>
+            <div className="encore-control-field">
+              <span>Through</span>
+              <DatePicker name="end" label="Through" clearable />
+            </div>
             <button className="button button-secondary" type="submit">
               Filter releases
             </button>

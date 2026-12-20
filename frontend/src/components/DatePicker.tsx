@@ -4,6 +4,8 @@ import { AnimatePresence, m } from 'motion/react'
 
 interface DatePickerProps {
   name: string
+  label?: string
+  clearable?: boolean
   defaultValue?: string
   required?: boolean
   /** Fires whenever a day is picked, with the exact YYYY-MM-DD committed. */
@@ -28,7 +30,7 @@ function daysInMonth(year: number, month: number): number {
   return new Date(year, month + 1, 0).getDate()
 }
 
-export function DatePicker({ name, defaultValue, required, onDateChange }: DatePickerProps) {
+export function DatePicker({ name, label, clearable, defaultValue, required, onDateChange }: DatePickerProps) {
   const initial = parseIso(defaultValue)
   const today = new Date()
   const [selected, setSelected] = useState(initial)
@@ -117,6 +119,10 @@ export function DatePicker({ name, defaultValue, required, onDateChange }: DateP
     else if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); commit(viewYear, viewMonth, focusDay) }
   }
 
+  const selectedLabel = selected
+    ? DISPLAY_FORMAT.format(new Date(selected.year, selected.month, selected.day))
+    : 'Select date'
+
   const firstWeekday = new Date(viewYear, viewMonth, 1).getDay()
   const total = daysInMonth(viewYear, viewMonth)
   const cells: Array<number | null> = [...Array(firstWeekday).fill(null), ...Array.from({ length: total }, (_, index) => index + 1)]
@@ -132,11 +138,21 @@ export function DatePicker({ name, defaultValue, required, onDateChange }: DateP
         className="date-picker-trigger"
         aria-haspopup="dialog"
         aria-expanded={open}
+        aria-label={label ? `${label}: ${selectedLabel}` : undefined}
         onClick={() => setOpen((current) => !current)}
       >
         <Calendar size={16} aria-hidden="true" />
-        <span>{selected ? DISPLAY_FORMAT.format(new Date(selected.year, selected.month, selected.day)) : 'Select date'}</span>
+        <span>{selectedLabel}</span>
       </button>
+      {clearable && selected ? (
+        <button className="button button-secondary date-picker-clear" type="button" onClick={() => {
+          if (inputRef.current) inputRef.current.value = ''
+          setSelected(null)
+          setOpen(false)
+          triggerRef.current?.focus()
+          onDateChange?.('')
+        }}>Clear{label ? ` ${label.toLowerCase()}` : ''}</button>
+      ) : null}
       <AnimatePresence>
         {open ? (
           <m.div

@@ -7157,34 +7157,34 @@ a.detail-setlist:hover {
   transform: translateY(0);
 }
 
-.encore-loading-shell {
-  min-height: calc(100vh - 148px);
-}
-
-.loading-stats-row,
-.loading-card-grid {
+.encore-view-loading {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
+  place-items: center;
+  min-block-size: clamp(16rem, 55dvh, 36rem);
+  background: #090a0d;
+  color: #ff7149;
 }
 
-.loading-stats-row .skeleton {
-  height: 112px;
+.encore-view-loading-compact {
+  min-block-size: 10rem;
 }
 
-.loading-filter {
-  width: 100%;
-  height: 54px;
-  margin: 18px 0;
+.encore-loading-indicator {
+  inline-size: 2rem;
+  block-size: 2rem;
+  border: 2px solid rgb(255 113 73 / 26%);
+  border-top-color: currentColor;
+  border-radius: 50%;
 }
 
-.loading-card-grid .skeleton {
-  min-height: 390px;
+@media (prefers-reduced-motion: no-preference) {
+  .encore-loading-indicator {
+    animation: encore-loading-spin 0.8s linear infinite;
+  }
 }
 
-.loading-ranking {
-  width: 100%;
-  height: 420px;
+@keyframes encore-loading-spin {
+  to { transform: rotate(1turn); }
 }
 
 .export-menu {
@@ -7600,10 +7600,6 @@ a.detail-setlist:hover {
 
   .header-actions-loading .skeleton:last-child {
     width: 100%;
-  }
-
-  .loading-card-grid {
-    grid-template-columns: minmax(0, 1fr);
   }
 
   .header-actions .export-menu,

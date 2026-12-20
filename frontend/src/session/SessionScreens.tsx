@@ -1,32 +1,38 @@
 import { AppHeader } from '../components/AppHeader'
+import { previewViews, type PreviewView } from '../lib/metadata'
 
 const savedThemeIsDark = () => localStorage.getItem('concert-theme') !== 'light'
 
-const initialView = (): 'concerts' | 'albums' | 'stats' | 'wrapped' => {
+const initialView = (): PreviewView | 'concerts' | 'albums' | 'stats' | 'wrapped' => {
   const params = new URLSearchParams(window.location.search)
   if (params.has('album') || params.get('view') === 'albums') return 'albums'
   if (params.get('view') === 'stats') return 'stats'
-  if (params.get('view') === 'wrapped') return 'wrapped'
+  if (params.get('view') === 'wrapped' || params.get('view') === 'scrapbook') return 'wrapped'
+  const preview = previewViews.find((view) => view === params.get('view'))
+  if (preview) return preview
   return 'concerts'
+}
+
+export function ViewLoading({ label = 'Loading view', compact = false }: { label?: string; compact?: boolean }) {
+  return (
+    <div className={`encore-view-loading${compact ? ' encore-view-loading-compact' : ''}`} role="status">
+      <span className="encore-loading-indicator" aria-hidden="true" />
+      <span className="sr-only">{label}</span>
+    </div>
+  )
 }
 
 export function EncoreLoading() {
   const darkMode = savedThemeIsDark()
+  const view = initialView()
   return (
-    <div className={`app ${darkMode ? 'theme-dark' : 'theme-light'}`}>
+    <div className={`app stage-site ${darkMode ? 'theme-dark' : 'theme-light'}`}>
       <a className="skip-link" href="#encore-main">Skip to content</a>
-      <AppHeader activeView={initialView()} darkMode={darkMode} loading />
-      <div id="encore-main">
-        <main className="page-shell page-shell-feed encore-loading-shell" aria-label="Opening Encore" aria-busy="true">
-          <h1 className="sr-only">Opening Encore</h1>
-          <div className="dashboard-column" aria-hidden="true">
-            <section className="loading-stats-row"><span className="skeleton" /><span className="skeleton" /><span className="skeleton" /></section>
-            <div className="skeleton loading-filter" />
-            <section className="loading-card-grid"><span className="skeleton" /><span className="skeleton" /><span className="skeleton" /></section>
-          </div>
-          <div className="ranking-column" aria-hidden="true"><div className="skeleton loading-ranking" /></div>
-        </main>
-      </div>
+      <AppHeader activeView={view} darkMode={darkMode} hasPreview={previewViews.some((preview) => preview === view)} loading />
+      <main id="encore-main" tabIndex={-1} aria-label="Opening Encore" aria-busy="true">
+        <h1 className="sr-only">Opening Encore</h1>
+        <ViewLoading label="Opening Encore" />
+      </main>
     </div>
   )
 }

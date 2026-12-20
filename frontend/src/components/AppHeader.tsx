@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
-import { BarChart3, CalendarPlus, Cloud, Disc3, Download, FileJson, FileUp, House, ListMusic, Moon, Radio, Plus, RefreshCw, Settings, Sparkles, Sun, Table2, TriangleAlert, UserRound, WifiOff } from 'lucide-react'
+import { BarChart3, CalendarPlus, Cloud, Disc3, Download, FileJson, FileUp, House, ListMusic, LogOut, Moon, Radio, Plus, RefreshCw, Settings, Sparkles, Sun, Table2, TriangleAlert, UserRound, WifiOff } from 'lucide-react'
 import { AnimatePresence, m } from 'motion/react'
 import type { PreviewView } from '../lib/metadata'
 import type { SyncState } from '../types'
@@ -22,6 +22,7 @@ interface AppHeaderProps {
   onExportJson?: () => void
   onHome?: (event: MouseEvent<HTMLAnchorElement>) => void
   onRestoreBackup?: () => void
+  onSignOut?: () => void
   onThemeToggle?: () => void
   onViewNavigate?: (event: MouseEvent<HTMLAnchorElement>, view: AppHeaderProps['activeView']) => void
 }
@@ -125,6 +126,9 @@ export function AppHeader(props: AppHeaderProps) {
             </div>
           </details>
           <button className="button button-primary" type="button" onClick={props.onAdd}><Plus size={18} aria-hidden="true" /><span>{props.addLabel}</span></button>
+          {props.onSignOut ? <button className="button button-secondary header-sign-out" type="button" onClick={props.onSignOut} aria-label="Sign out" title="Sign out">
+            <LogOut size={18} aria-hidden="true" /><span>Sign out</span>
+          </button> : null}
         </div>}
       </div>
       <PrimaryNavigation activeView={props.activeView} hasFriends={props.hasFriends} hasPreview={props.hasPreview} onViewNavigate={props.onViewNavigate} />

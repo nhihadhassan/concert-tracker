@@ -11,9 +11,3 @@
   margin: 0;
   width: auto;
 }
-
-.encore-account-actions {
-  display: flex;
-  justify-content: flex-end;
-  padding: .5rem 1rem;
-}

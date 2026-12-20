@@ -681,7 +681,8 @@ describe('Concert Tracker cloud shell', () => {
   it('keeps Stage separate from Classic and returns to Stage from concert details', async () => {
     window.history.replaceState({}, '', '/?view=stage')
     render(<Dashboard member={member} />)
-    expect(await screen.findByRole('link', { name: 'Classic view' })).toHaveAttribute('href', '/?view=classic')
+    const footer = screen.getByRole('navigation', { name: 'Site footer' })
+    expect(within(footer).getByRole('link', { name: 'Classic view' })).toHaveAttribute('href', '/?view=classic')
     expect(screen.queryByRole('region', { name: 'Concert totals' })).not.toBeInTheDocument()
     const opener = screen.getByRole('button', { name: 'Open Kali Uchis concert' })
     opener.focus()
@@ -865,7 +866,7 @@ describe('Concert Tracker cloud shell', () => {
     expect(screen.getByRole('link', { name: "Encore, return to Concerts" })).toHaveAttribute('href', '/')
     expect(screen.getByRole('heading', { name: 'Opening Encore', level: 1 })).toBeInTheDocument()
     expect(screen.getByRole('main', { name: 'Opening Encore' })).toHaveAttribute('aria-busy', 'true')
-    expect(view.container.querySelector('.auth-page, .auth-panel, .auth-skeleton')).not.toBeInTheDocument()
+    expect(view.container.querySelector('.page-shell-feed, .dashboard-column, .ranking-column')).not.toBeInTheDocument()
     view.unmount()
   })
 
