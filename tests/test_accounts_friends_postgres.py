@@ -389,6 +389,8 @@ def commercial_lab(signed_lab, monkeypatch, tmp_path):
     lab = signed_lab
     for path in sorted((ROOT / "db/neon/migrations").glob("2026121[67]*.sql")):
         lab.db.execute(path.read_text())
+    for path in sorted((ROOT / "db/neon/migrations").glob("20261220*.sql")):
+        lab.db.execute(path.read_text())
     assert lab.client.get(f"{PREVIEW}/preferences", headers=lab.signed("owner")).status_code == 404
     monkeypatch.setenv("ENCORE_COMMERCIAL_ENABLED", "true")
     monkeypatch.setattr(encore_media, "MEDIA_ROOT", tmp_path / "private-media")
@@ -1179,6 +1181,82 @@ def test_encore_media_limits_attempts_across_accounts_and_routes(commercial_lab,
     assert (
         lab.client.post(f"{base}/recaps", headers=owner, data=fields, files=file).status_code == 200
     )
+
+
+def _upload_budget_photo(lab, account, concert_id):
+    from io import BytesIO
+
+    from PIL import Image
+
+    photo = BytesIO()
+    Image.new("RGB", (32, 32), "green").save(photo, "JPEG")
+    return lab.client.post(
+        f"{PREVIEW}/media/recaps",
+        headers=lab.headers[account],
+        data={"concert_id": str(concert_id), "consent": "true"},
+        files={"upload": ("budget.jpg", photo.getvalue(), "image/jpeg")},
+    )
+
+
+def test_encore_deployment_storage_budget_cross_accounts(commercial_lab, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from backend import encore_media
+
+    lab = commercial_lab
+    first = _upload_budget_photo(lab, "owner", lab.past)
+    assert first.status_code == 200
+    size = first.json()["size_bytes"]
+    monkeypatch.setattr(encore_media, "DEPLOYMENT_STORAGE_LIMIT_BYTES", size * 2)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        owner = pool.submit(_upload_budget_photo, lab, "owner", lab.future)
+        partner = pool.submit(_upload_budget_photo, lab, "partner", lab.past)
+        results = {"owner": owner.result(), "partner": partner.result()}
+    assert sorted(result.status_code for result in results.values()) == [200, 413]
+    blocked = next(account for account, result in results.items() if result.status_code == 413)
+    assert "storage is full" in results[blocked].json()["detail"]
+
+    removal = lab.client.delete(
+        f"{PREVIEW}/media/{first.json()['id']}", headers=lab.headers["owner"]
+    )
+    assert removal.status_code == 200
+    assert _upload_budget_photo(lab, blocked, lab.past).status_code == 200
+
+
+def test_encore_deployment_daily_download_budget_cross_accounts(commercial_lab, monkeypatch):
+    from backend import encore_media
+
+    lab = commercial_lab
+    owner = _upload_budget_photo(lab, "owner", lab.past)
+    partner = _upload_budget_photo(lab, "partner", lab.future)
+    assert owner.status_code == partner.status_code == 200
+    monkeypatch.setattr(
+        encore_media, "DEPLOYMENT_DAILY_DOWNLOAD_LIMIT_BYTES", owner.json()["size_bytes"]
+    )
+    owner_path = f"{PREVIEW}/media/{owner.json()['id']}/content"
+    partner_path = f"{PREVIEW}/media/{partner.json()['id']}/content"
+    assert lab.client.get(owner_path, headers=lab.headers["owner"]).status_code == 200
+    blocked = lab.client.get(partner_path, headers=lab.headers["partner"])
+    assert blocked.status_code == 429
+    assert "daily media limit" in blocked.json()["detail"]
+    lab.db.execute("update public.encore_media_download_usage set usage_day = usage_day - 1")
+    assert lab.client.get(partner_path, headers=lab.headers["partner"]).status_code == 200
+
+
+def test_encore_deployment_upload_request_limit_cross_accounts(commercial_lab, monkeypatch):
+    from backend.encore_request_limits import DEPLOYMENT_MEDIA_REQUESTS_PER_MINUTE
+
+    lab = commercial_lab
+    monkeypatch.setitem(DEPLOYMENT_MEDIA_REQUESTS_PER_MINUTE, "upload", 1)
+    assert _upload_budget_photo(lab, "owner", lab.past).status_code == 200
+    blocked = _upload_budget_photo(lab, "partner", lab.future)
+    assert blocked.status_code == 429
+    assert 1 <= int(blocked.headers["retry-after"]) <= 60
+    lab.db.execute(
+        "update public.encore_media_transfer_request_limits "
+        "set window_start = window_start - interval '1 minute' where operation = 'upload'"
+    )
+    assert _upload_budget_photo(lab, "partner", lab.future).status_code == 200
 
 
 def test_encore_household_clip_compression(commercial_lab, monkeypatch, tmp_path):

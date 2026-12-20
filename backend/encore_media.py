@@ -35,6 +35,8 @@ CLIP_BYTES_LIMIT = 50_000_000
 CONCERT_QUOTA_BYTES = 100_000_000
 ACCOUNT_QUOTA_BYTES = 2_000_000_000
 CLIP_ACCOUNT_QUOTA_BYTES = 100_000_000
+DEPLOYMENT_STORAGE_LIMIT_BYTES = 5_000_000_000
+DEPLOYMENT_DAILY_DOWNLOAD_LIMIT_BYTES = 2_000_000_000
 LEGACY_CONCERT = UUID(int=0)
 PHOTO_PROFILES = {"compact": (1600, 78), "high": (2400, 88)}
 MEDIA_ROOT = Path(os.getenv("ENCORE_MEDIA_DIR", "data/encore-media")).resolve()
@@ -348,6 +350,9 @@ def _save(
 
 def _lock_quota(connection, owner_id: UUID, concert_id: Optional[UUID]) -> None:
     connection.execute(
+        "select pg_advisory_xact_lock(hashtextextended('encore-media-storage:total', 0))"
+    )
+    connection.execute(
         "select pg_advisory_xact_lock(hashtextextended(%s, 0))",
         (f"encore-media-owner:{owner_id}",),
     )
@@ -366,6 +371,8 @@ def _check_quota(
         """
         select
           (select coalesce(sum(size_bytes), 0) from public.encore_media
+           where deleted_at is null) as deployment_used,
+          (select coalesce(sum(size_bytes), 0) from public.encore_media
            where owner_id = %s and deleted_at is null) as account_used,
           (select coalesce(sum(size_bytes), 0) from public.encore_media
            where concert_id = %s and deleted_at is null) as concert_used,
@@ -380,40 +387,47 @@ def _check_quota(
         raise HTTPException(413, "This concert has reached its 100 MB storage limit")
     if clip and usage["clip_used"] + addition > CLIP_ACCOUNT_QUOTA_BYTES:
         raise HTTPException(413, "You reached the household clip experiment's 100 MB limit")
+    if usage["deployment_used"] + addition > DEPLOYMENT_STORAGE_LIMIT_BYTES:
+        raise HTTPException(413, "Encore media storage is full. Remove an upload to free space.")
 
 
 def _reserve_download(connection, member_id: UUID, row) -> None:
     concert_id = row["concert_id"] or LEGACY_CONCERT
     size = row["size_bytes"]
     connection.execute(
-        "select pg_advisory_xact_lock(hashtextextended(%s, 0))",
-        (f"encore-media-download:{member_id}",),
+        "select pg_advisory_xact_lock(hashtextextended('encore-media-download:total', 0))"
     )
     usage = connection.execute(
         """
-        select coalesce(sum(size_bytes), 0) as account_used,
-               coalesce(sum(size_bytes) filter (where concert_id = %s), 0) as concert_used
-        from public.encore_media_download_usage
-        where member_id = %s and usage_day = (now() at time zone 'UTC')::date
+        select today.usage_day, coalesce(sum(u.size_bytes), 0) as deployment_used,
+               coalesce(sum(u.size_bytes) filter (where u.member_id = %s), 0) as account_used,
+               coalesce(sum(u.size_bytes) filter (
+                   where u.member_id = %s and u.concert_id = %s
+               ), 0) as concert_used
+        from (select (statement_timestamp() at time zone 'UTC')::date as usage_day) today
+        left join public.encore_media_download_usage u on u.usage_day = today.usage_day
+        group by today.usage_day
         """,
-        (concert_id, member_id),
+        (member_id, member_id, concert_id),
     ).fetchone()
     if (
         usage["account_used"] + size > ACCOUNT_QUOTA_BYTES
         or usage["concert_used"] + size > CONCERT_QUOTA_BYTES
     ):
         raise HTTPException(429, "Daily media download limit reached. It resets at midnight UTC.")
+    if usage["deployment_used"] + size > DEPLOYMENT_DAILY_DOWNLOAD_LIMIT_BYTES:
+        raise HTTPException(429, "Encore reached its daily media limit. It resets at midnight UTC.")
     connection.execute(
         """
         insert into public.encore_media_download_usage as usage
             (member_id, concert_id, usage_day, size_bytes)
-        values (%s, %s, (now() at time zone 'UTC')::date, %s)
+        values (%s, %s, %s, %s)
         on conflict (member_id, concert_id) do update
         set usage_day = excluded.usage_day,
             size_bytes = excluded.size_bytes +
                 case when usage.usage_day = excluded.usage_day then usage.size_bytes else 0 end
         """,
-        (member_id, concert_id, size),
+        (member_id, concert_id, usage["usage_day"], size),
     )
 
 
@@ -676,18 +690,26 @@ def get_content(
         size = row["size_bytes"]
         if size > maximum:
             raise HTTPException(413, "This media file exceeds the download size limit")
-        _reserve_download(connection, user.user_id, row)
         if row["storage_backend"] == "r2":
-            content = encore_photo_storage.read(media_id, size, row["storage_bucket"])
+            if (
+                not encore_photo_storage.available()
+                or encore_photo_storage.bucket() != row["storage_bucket"]
+            ):
+                raise HTTPException(503, "Encore photo storage is unavailable")
         else:
             _require_filesystem_storage()
-            try:
-                with _storage_path(media_id).open("rb") as file:
-                    content = file.read(size + 1)
-            except FileNotFoundError as exc:
-                raise HTTPException(404, "Media is no longer available") from exc
-            if len(content) != size:
-                raise HTTPException(503, "Media size does not match its saved record")
+        _reserve_download(connection, user.user_id, row)
+    # Commit the admitted bytes before contacting storage so reads cannot hold the shared lock.
+    if row["storage_backend"] == "r2":
+        content = encore_photo_storage.read(media_id, size, row["storage_bucket"])
+    else:
+        try:
+            with _storage_path(media_id).open("rb") as file:
+                content = file.read(size + 1)
+        except FileNotFoundError as exc:
+            raise HTTPException(404, "Media is no longer available") from exc
+        if len(content) != size:
+            raise HTTPException(503, "Media size does not match its saved record")
     return Response(
         content,
         media_type=row["mime_type"],

@@ -19,12 +19,20 @@ EXPECTED_TABLES = (
     "encore_media",
     "encore_rooms",
     "encore_request_limits",
+    "encore_media_transfer_request_limits",
     "encore_account_closure_requests",
 )
 
 
 def migration_files() -> list[Path]:
-    prefixes = ("20261215150000", "20261215153000", "20261215160000", "20261216", "20261217")
+    prefixes = (
+        "20261215150000",
+        "20261215153000",
+        "20261215160000",
+        "20261216",
+        "20261217",
+        "20261220100000",
+    )
     return sorted(path for path in MIGRATIONS.glob("*.sql") if path.name.startswith(prefixes))
 
 

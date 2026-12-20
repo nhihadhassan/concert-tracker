@@ -10,6 +10,15 @@ Preparation only. No invitations, provider changes, migrations, deployments, or 
 4. **Small friends pilot:** only after household checks, approvals, named support/moderation/incident owners, recovery, export, and deletion/retention gates pass. Invite a small, explicitly approved cohort. Predeclare measures; roadmap target is three friend groups with at least two completing a second show or album activity in a later event cycle. Review before widening.
 5. **Production cutover / commercial:** separate decision after pilot evidence, provider and rights approvals, deletion/retention operations, moderation, name/link migration plan, unit economics and acquisition evidence. This runbook does not authorize cutover or commercial beta. Billing remains disabled; any future billing requires a separate sandbox and approval gate.
 
+## Household rehearsal
+
+1. Sign in with each household account in a separate browser session. Confirm the expected shared library and independently attributed reviews. Test recovery using each owner's own inbox and record whether the same library and identity return.
+2. In the protected rehearsal, pick a sample show and open a concert room. Have one owner set a meetup and poll and the other RSVP. Confirm the new date needs host approval if the show is rescheduled.
+3. Open an album room, set a listening time, and each submit a score. Check that the reveal stays unavailable until the room's reveal conditions are met. Check that the album review and concert recap land in the right Diary.
+4. Upload a compact test photo as private. Confirm each deliberate audience change and withdrawal. Use a separate test account to verify that a direct link cannot expose the shared journal, drafts, or private photo. Remove the test upload after checking it.
+
+Use synthetic concerts, album records, and media for writes in the protected environment. Use the live library for read-only household parity checks. The separate rehearsal does not use the live journal database. Record outcomes and dates with account labels only.
+
 ## Invite drafts (unsent)
 
 **Household rehearsal:** “Encore Friends is ready for a private account and sharing check. Please use the preview link I send separately to sign in, confirm your journal looks right, and try sharing or withdrawing one concert or album post. This is a test environment; please do not add other people or sensitive information. Tell me if anything looks wrong, and stop if you see someone else’s private data.”
