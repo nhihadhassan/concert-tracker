@@ -53,6 +53,11 @@ React + TypeScript
 Mac launchd -> Python backup agent -> SQLite + XLSX
 ```
 
+Hosted Vercel Preview and Production environments require account sign-in. The legacy
+single-identity path is available for local use only. Encore asks crawlers to stay out through
+`robots.txt` and sends a `noindex, nofollow` header. The Vercel project firewall enforces crawler
+denials and request limits at the edge.
+
 ### Commercial preview media
 
 Postgres stores media ownership, audience, status, file size, and storage location. FastAPI

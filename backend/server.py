@@ -1,4 +1,3 @@
-import os
 from typing import Literal, Optional
 from uuid import UUID
 
@@ -24,7 +23,7 @@ from backend.friends_routes import router as friends_router
 from backend.genius_routes import router as genius_router
 from backend.identity import PublicUser, current_user
 from backend.library_routes import router as library_router
-from backend.settings import SettingsError, commercial_enabled, get_settings
+from backend.settings import SettingsError, commercial_enabled, get_settings, legacy_auth_enabled
 from backend.spotify_routes import router as spotify_router
 
 
@@ -72,7 +71,7 @@ app = FastAPI(
 
 @app.middleware("http")
 async def verify_account_request(request: Request, call_next):
-    if os.getenv("ENCORE_AUTH_MODE", "legacy").strip().lower() == "legacy":
+    if legacy_auth_enabled():
         return await call_next(request)
     if request.url.path.rstrip("/").endswith("/v1/health") and request.method == "GET":
         return await call_next(request)

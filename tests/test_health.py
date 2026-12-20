@@ -1,7 +1,9 @@
+import pytest
 from fastapi.routing import iter_route_contexts
 from fastapi.testclient import TestClient
 
 from backend.server import app
+from backend.settings import get_settings
 
 client = TestClient(app)
 
@@ -16,6 +18,23 @@ def test_health_contract() -> None:
         "version": "0.3.0",
         "data_mode": "fixtures",
     }
+
+
+@pytest.mark.parametrize("environment", ["preview", "production"])
+def test_hosted_session_refuses_legacy_auth(monkeypatch, environment: str) -> None:
+    monkeypatch.setenv("VERCEL_ENV", environment)
+    monkeypatch.setenv("ENCORE_AUTH_MODE", "legacy")
+    monkeypatch.setenv("SUPABASE_URL", "https://example.invalid")
+    monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "test-publishable-key")
+    get_settings.cache_clear()
+    try:
+        response = client.get("/v1/session")
+        assert response.status_code == 503
+        assert response.json() == {
+            "detail": "Account sign-in is required for hosted Encore deployments"
+        }
+    finally:
+        get_settings.cache_clear()
 
 
 def test_api_exposes_only_reviewed_write_routes() -> None:

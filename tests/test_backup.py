@@ -297,7 +297,7 @@ def test_launchd_config_preserves_virtual_environment_entry_path(tmp_path: Path)
     venv_python.symlink_to(Path("/usr/bin/python3"))
 
     assert configured_executable(venv_python).endswith("/.venv/bin/python")
-    assert venv_python.resolve() == Path("/usr/bin/python3")
+    assert venv_python.resolve() == Path("/usr/bin/python3").resolve()
 
 
 def test_google_sync_keeps_existing_tabs_and_writes_literals() -> None:

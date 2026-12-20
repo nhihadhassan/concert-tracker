@@ -10,6 +10,13 @@ def commercial_enabled() -> bool:
     return os.getenv("ENCORE_COMMERCIAL_ENABLED", "").strip().lower() == "true"
 
 
+def legacy_auth_enabled() -> bool:
+    return (
+        os.getenv("VERCEL_ENV") not in {"production", "preview"}
+        and os.getenv("ENCORE_AUTH_MODE", "legacy").strip().lower() == "legacy"
+    )
+
+
 class SettingsError(RuntimeError):
     pass
 
@@ -66,8 +73,11 @@ class Settings:
             deployment_host = os.getenv("VERCEL_URL", "").strip()
             if deployment_host:
                 clerk_app_origin = f"https://{deployment_host}"
-        if auth_mode == "legacy" and (not supabase_url or not publishable_key):
-            raise SettingsError("Supabase staging environment is not configured")
+        if auth_mode == "legacy":
+            if not legacy_auth_enabled():
+                raise SettingsError("Account sign-in is required for hosted Encore deployments")
+            if not supabase_url or not publishable_key:
+                raise SettingsError("Supabase staging environment is not configured")
 
         raw_user_id = os.getenv("PUBLIC_USER_ID", DEFAULT_PUBLIC_USER_ID).strip()
         try:
