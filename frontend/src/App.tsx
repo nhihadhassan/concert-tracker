@@ -92,6 +92,8 @@ type PreviewRoute = {
   people?: string
   artist?: string
   releases?: boolean
+  days?: string
+  announce?: boolean
   saved?: boolean
   importing?: boolean
   roomId?: string
@@ -137,6 +139,8 @@ const readDashboardRoute = (): DashboardRoute => {
     people: params.get('people') ?? undefined,
     artist: params.get('artist') ?? undefined,
     releases: params.get('section') === 'releases',
+    days: params.get('days') ?? undefined,
+    announce: params.get('announce') === '1',
     saved: params.get('saved') === '1',
     importing: params.get('import') === '1',
     roomId: params.get('room') ?? undefined,
@@ -182,6 +186,7 @@ const routeUrl = (route: DashboardRoute) => {
       post: route.post, people: route.people, artist: route.artist, room: route.roomId,
       chat: route.chatId, forConcert: route.concertId, forAlbum: route.albumId,
       handle: route.handle, section: route.releases ? 'releases' : undefined,
+      days: route.days, announce: route.announce ? '1' : undefined,
       saved: route.saved ? '1' : undefined, import: route.importing ? '1' : undefined,
       setup: route.setup ? '1' : undefined,
     }
@@ -743,13 +748,13 @@ function ConcertDashboard({ member }: DashboardProps) {
   const renderPreview = (preview: PreviewRoute) => {
     if (!previewScope) return <main className="encore-preview"><h1>Preview unavailable</h1><a href="/">Back to Concerts</a></main>
     switch (preview.kind) {
-      case 'home': return <Home scope={previewScope} />
+      case 'home': return <Home scope={previewScope} personalConcerts={personalConcerts} />
       case 'activity': return <Activity key={preview.post ?? 'feed'} scope={previewScope} post={preview.post} people={preview.people} />
       case 'diary': return <Diary scope={previewScope} memberId={member.user_id} albums={albumCloud.albums}
         concerts={personalConcerts} importing={preview.importing} onAddConcert={openNew}
         onFindAlbum={() => setAlbumDialogOpen(true)} loadingAlbums={albumCloud.loading} />
-      case 'discover': return <Discover key={`${preview.artist ?? ''}:${Boolean(preview.saved)}:${Boolean(preview.releases)}`} scope={previewScope}
-        artist={preview.artist} releasesOnly={preview.releases} initiallySaved={preview.saved} />
+      case 'discover': return <Discover key={`${preview.artist ?? ''}:${Boolean(preview.saved)}:${Boolean(preview.releases)}:${preview.days ?? ''}:${Boolean(preview.announce)}`} scope={previewScope}
+        artist={preview.artist} releasesOnly={preview.releases} initiallySaved={preview.saved} initialDays={preview.days} announce={preview.announce} />
       case 'groups': return <Groups scope={previewScope} roomId={preview.roomId} chatId={preview.chatId} concertId={preview.concertId}
         albumId={preview.albumId} artwork={library?.concerts.find((row) => row.id === preview.concertId)?.image} />
       case 'media': return <Media scope={previewScope} concertId={preview.concertId}

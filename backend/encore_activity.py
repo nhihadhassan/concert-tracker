@@ -21,7 +21,7 @@ from backend.settings import commercial_enabled
 
 router = APIRouter(prefix="/v1/encore", tags=["encore"])
 Audience = Literal["friends", "followers"]
-Relationship = Literal["all", "friends", "following", "me"]
+Relationship = Literal["all", "friends", "following", "me", "recent"]
 ActivityKind = Literal["all", "concert", "album"]
 
 BLOCKED = """
@@ -129,6 +129,7 @@ def activity(
         and (%(category)s = 'all' or category = %(category)s)
         and (%(relationship)s = 'all'
             or (%(relationship)s = 'me' and is_mine)
+            or (%(relationship)s = 'recent' and (is_mine or is_friend))
             or (%(relationship)s = 'friends' and is_friend)
             or (%(relationship)s = 'following' and is_following))
         and (%(before)s::timestamptz is null or (published_at, id) < (%(before)s, %(before_id)s))

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useState, type ReactNode, type ComponentProps } from 'react'
 import { AudioLines, Disc3 } from 'lucide-react'
 import { artworkSrcSet, featuredArtworkSrcSet, resizeArtwork } from '../../lib/artwork'
 
@@ -42,15 +42,17 @@ export function StagePageHero({
   image,
   children,
   kind,
+  headerProps,
 }: {
   label: string
   title?: string
   image?: string | null
   children?: ReactNode
   kind?: ArtworkKind
+  headerProps?: Pick<ComponentProps<'header'>, 'ref' | 'onMouseEnter' | 'onMouseLeave' | 'onFocus' | 'onBlur'>
 }) {
   return (
-    <header className={`encore-page-hero${image ? ' encore-page-hero-with-art' : ''}`}>
+    <header {...headerProps} className={`encore-page-hero${image ? ' encore-page-hero-with-art' : ''}`}>
       <StageArtwork image={image} hero kind={kind} />
       <div className="encore-page-hero-content">
         <h1 data-view-heading tabIndex={-1} aria-label={title === label ? undefined : `${label}, ${title}`}>

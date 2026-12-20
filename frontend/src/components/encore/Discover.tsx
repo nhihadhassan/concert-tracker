@@ -373,16 +373,14 @@ function ReleaseForm({ scope, artist: initialArtist = '' }: { scope: string; art
 export function UpcomingConcerts({
   scope,
   days,
-  excludeId,
   onDaysChange,
 }: {
   scope: string
   days: number
-  excludeId?: string
   onDaysChange: (days: number) => void
 }) {
   const result = useNearbyShows(scope, days)
-  const shows = result.data?.entries.filter((show) => show.id !== excludeId).slice(0, 4) ?? []
+  const shows = result.data?.entries.slice(0, 4) ?? []
   return (
     <section className="encore-home-section" aria-labelledby="upcoming-nearby-title">
       <header>
@@ -394,6 +392,10 @@ export function UpcomingConcerts({
           options={nearbyRanges}
         />
       </header>
+      <nav className="encore-home-section-links" aria-label="Concert discovery">
+        <a href={`/?view=discover&days=${days}`}>See more</a>
+        <a href="/?view=profile#profile-settings">Refine your taste</a>
+      </nav>
       {result.isLoading ? (
         <p role="status">Loading upcoming shows…</p>
       ) : result.error || result.data?.configured === false ? (
@@ -410,9 +412,9 @@ export function UpcomingConcerts({
             />
           ))}
         </div>
-      ) : !excludeId ? (
+      ) : (
         <p>No upcoming shows found for your area.</p>
-      ) : null}
+      )}
     </section>
   )
 }
@@ -433,7 +435,10 @@ export function UpcomingReleases({ scope }: { scope: string }) {
       ) : releases.length ? (
         <ReleaseCards releases={releases} scope={scope} preview />
       ) : (
-        <p>No upcoming release dates are available.</p>
+        <div>
+          <p>No upcoming release dates are available.</p>
+          <a href="/?view=discover&section=releases&announce=1">Add a release announcement</a>
+        </div>
       )}
     </section>
   )
@@ -444,18 +449,22 @@ export function Discover({
   artist = '',
   releasesOnly = false,
   initiallySaved = false,
+  initialDays = '30',
+  announce = false,
 }: {
   scope: string
   artist?: string
   releasesOnly?: boolean
   initiallySaved?: boolean
+  initialDays?: string
+  announce?: boolean
 }) {
   const [filters, setFilters] = useState<Filters>({
     artist,
     venue: '',
     city: '',
     festival: '',
-    days: '30',
+    days: ['7', '30', '90', '180'].includes(initialDays) ? initialDays : '30',
     savedOnly: initiallySaved,
   })
   const [searched, setSearched] = useState(filters)
@@ -605,7 +614,7 @@ export function Discover({
           ) : (
             <p>No upcoming album dates match this artist.</p>
           )}
-          <details className="discover-filter-panel">
+          <details className="discover-filter-panel" open={announce}>
             <summary>Add an announcement</summary>
             <ReleaseForm key={artist} scope={scope} artist={artist} />
           </details>

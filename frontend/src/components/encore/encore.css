@@ -560,3 +560,49 @@
 .encore-preview .date-picker-clear {
   margin-block-start: 0.25rem;
 }
+
+.encore-preview.encore-home {
+  width: 100%;
+  padding-block-start: 0;
+}
+
+.encore-home > .encore-page-hero {
+  min-block-size: clamp(26rem, 52vw, 46rem);
+  padding-inline: max(1rem, calc((100% - 76rem) / 2));
+}
+
+.encore-home > section {
+  width: min(100% - 2rem, 76rem);
+  margin-inline: auto;
+}
+
+.encore-hero-navigation {
+  display: flex;
+  gap: 0.5rem;
+  margin-block-start: 1rem;
+}
+
+.encore-hero-navigation button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--encore-ink);
+  background: #110d13d9;
+  border: 1px solid #ffffff46;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.encore-home-section-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin-block: 0.25rem 0.65rem;
+}
+
+.encore-home-section-links > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
