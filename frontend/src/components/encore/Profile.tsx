@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowUpRight, ChevronRight } from 'lucide-react'
 import type { Album, Concert } from '../../types'
 import { FriendsHighlights } from './Activity'
+import { ArtistPreferenceSettings } from './ArtistPreferences'
 import { PosterLink, StagePageHero } from './StageArtwork'
 import { apiRequest } from '../../lib/api'
 import { encoreKey, jsonWrite, previewRequest, useFavorites } from './api'
@@ -579,6 +580,7 @@ export function Profile({
           Profile preferences <ArrowUpRight size={16} aria-hidden="true" />
         </summary>
         {!setup && profile ? <PreferencesForm scope={scope} initial={profile} setup={false} /> : null}
+        {preferencesOpen ? <ArtistPreferenceSettings scope={scope} /> : null}
         <ProfileLookup scope={scope} />
       </details>
       <details className="encore-profile-disclosure">

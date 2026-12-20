@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiRequest } from '../../lib/api'
+import { ArtistFeedback, ArtistFeedbackStatus } from './ArtistPreferences'
+import { useArtistActions } from './useArtistPreferences'
 import { Dropdown } from '../Dropdown'
 import { DatePicker } from '../DatePicker'
 import { PosterLink, StageArtwork, StagePageHero } from './StageArtwork'
@@ -97,6 +99,7 @@ function useReleases(scope: string, artist: string, start = '', end = '') {
 
 function ConcertCards({ entries, scope }: { entries: ConcertEntry[]; scope: string }) {
   const cache = useQueryClient()
+  const artistActions = useArtistActions(scope)
   const [actionError, setActionError] = useState('')
   const [saving, setSaving] = useState('')
   const change = async (entry: ConcertEntry, state: 'saved' | 'hidden' | 'clear') => {
@@ -132,6 +135,7 @@ function ConcertCards({ entries, scope }: { entries: ConcertEntry[]; scope: stri
           {actionError}
         </p>
       )}
+      <ArtistFeedbackStatus actions={artistActions} />
       <div className="discover-concert-grid">
         {entries.map((entry) => {
           const ticket = safeHttpUrl(entry.ticket_url)
@@ -164,6 +168,7 @@ function ConcertCards({ entries, scope }: { entries: ConcertEntry[]; scope: stri
                   </a>
                 )}
               </div>
+              <ArtistFeedback entry={entry} actions={artistActions} />
               <div className="discover-actions">
                 <button type="button" onClick={() => void change(entry, entry.saved ? 'clear' : 'saved')}>
                   {entry.saved ? 'Saved' : 'Save show'}
@@ -380,6 +385,7 @@ export function UpcomingConcerts({
   onDaysChange: (days: number) => void
 }) {
   const result = useNearbyShows(scope, days)
+  const artistActions = useArtistActions(scope)
   const shows = result.data?.entries.slice(0, 4) ?? []
   return (
     <section className="encore-home-section" aria-labelledby="upcoming-nearby-title">
@@ -396,6 +402,7 @@ export function UpcomingConcerts({
         <a href={`/?view=discover&days=${days}`}>See more</a>
         <a href="/?view=profile#profile-settings">Refine your taste</a>
       </nav>
+      <ArtistFeedbackStatus actions={artistActions} />
       {result.isLoading ? (
         <p role="status">Loading upcoming shows…</p>
       ) : result.error || result.data?.configured === false ? (
@@ -403,13 +410,16 @@ export function UpcomingConcerts({
       ) : shows.length ? (
         <div className="encore-poster-grid">
           {shows.map((show) => (
-            <PosterLink
-              key={show.id}
-              image={show.image}
-              title={show.artist}
-              href={discoverArtistLink(show.artist)}
-              subtitle={`${show.venue} · ${dateLabel(show.date, null, null)}`}
-            />
+            <article key={show.id} className="encore-nearby-show">
+              <PosterLink
+                image={show.image}
+                title={show.artist}
+                href={discoverArtistLink(show.artist)}
+                subtitle={`${show.venue} · ${dateLabel(show.date, show.time, show.zone)}`}
+              />
+              {show.reason ? <p className="discover-source">{show.reason}</p> : null}
+              <ArtistFeedback entry={show} actions={artistActions} />
+            </article>
           ))}
         </div>
       ) : (
@@ -419,9 +429,28 @@ export function UpcomingConcerts({
   )
 }
 
+const releaseCalendarDay = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Toronto' })
+
+function RecentlyReleased({ scope }: { scope: string }) {
+  const end = new Date()
+  end.setUTCDate(end.getUTCDate() - 1)
+  const start = new Date(end)
+  start.setUTCDate(start.getUTCDate() - 89)
+  const result = useReleases(scope, '', releaseCalendarDay.format(start), releaseCalendarDay.format(end))
+  const releases = result.data?.filter((release) => release.precision === 'day').slice(-4).reverse()
+  if (!releases?.length) return null
+
+  return (
+    <div className="encore-recent-releases">
+      <h3>Recently released</h3>
+      <ReleaseCards releases={releases} scope={scope} preview />
+    </div>
+  )
+}
+
 export function UpcomingReleases({ scope }: { scope: string }) {
   const result = useReleases(scope, '')
-  const releases = useMemo(() => result.data?.slice(0, 4) ?? [], [result.data])
+  const releases = result.data?.slice(0, 4) ?? []
   return (
     <section className="encore-home-section" aria-labelledby="upcoming-albums-title">
       <header>
@@ -431,14 +460,16 @@ export function UpcomingReleases({ scope }: { scope: string }) {
       {result.isLoading ? (
         <p>Loading release dates…</p>
       ) : result.error ? (
-        <p>Release dates could not be loaded.</p>
+        <p role="alert">Release dates could not be loaded.</p>
       ) : releases.length ? (
         <ReleaseCards releases={releases} scope={scope} preview />
       ) : (
-        <div>
-          <p>No upcoming release dates are available.</p>
-          <a href="/?view=discover&section=releases&announce=1">Add a release announcement</a>
-        </div>
+        <>
+          <p>No upcoming release dates are available.{' '}
+            <a href="/?view=discover&section=releases&announce=1">Add a release announcement</a>
+          </p>
+          <RecentlyReleased scope={scope} />
+        </>
       )}
     </section>
   )

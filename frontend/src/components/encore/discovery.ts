@@ -4,6 +4,8 @@ import { apiRequest } from '../../lib/api'
 export type ConcertEntry = {
   id: string
   artist: string
+  artist_key?: string
+  artist_state?: 'interested' | 'ignored' | null
   title: string
   venue: string
   venue_id: string | null

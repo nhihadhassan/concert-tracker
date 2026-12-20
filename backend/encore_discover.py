@@ -12,8 +12,10 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import Field
 
 from backend.account_data import AccountData
+from backend.album_models import StrictAlbumInput
 from backend.discovery_routes import (
     TICKETMASTER_EVENTS_URL,
     _artist_relevance,
@@ -31,6 +33,85 @@ from backend.settings import get_settings
 
 router = APIRouter(prefix="/v1/encore", tags=["encore"])
 BASE32 = "0123456789bcdefghjkmnpqrstuvwxyz"
+
+
+def _artist_key(name: str, attraction_id: str | None = None) -> str | None:
+    if attraction_id and re.fullmatch(r"[A-Za-z0-9_-]{1,80}", attraction_id):
+        return f"artist:id:{attraction_id}"
+    normalized = re.sub(r"\s+", " ", name.strip()).casefold()
+    if re.fullmatch(r"[^|\x00-\x1f]{1,160}", normalized):
+        return f"artist:name:{normalized}"
+    return None
+
+
+class ArtistPreference(StrictAlbumInput):
+    artist_key: str = Field(min_length=8, max_length=180)
+    artist: str = Field(min_length=1, max_length=160)
+    state: Literal["interested", "ignored", "clear"]
+
+
+ARTIST_STATES = {"saved": "interested", "hidden": "ignored"}
+
+
+def _artist_preferences(rows):
+    # Event IDs cannot contain a colon or pipe. Artist rows use a reserved key namespace
+    # and the same saved/hidden database contract as event preferences.
+    preferences = {}
+    for row in rows:
+        key, _, name = row["provider_id"].partition("|")
+        if key.startswith("artist:") and name:
+            preferences[key] = {
+                "artist_key": key,
+                "artist": name,
+                "state": ARTIST_STATES[row["state"]],
+            }
+    return preferences
+
+
+@router.get("/artist-preferences", dependencies=[Depends(limit_requests("discovery"))])
+def list_artist_preferences(rest: AccountData = Depends(commercial_account)):
+    with rest._connection() as connection:
+        rows = connection.execute(
+            """
+            select provider_id, state from public.encore_discovery_preferences
+            where member_id = %s and provider_id like 'artist:%%' order by provider_id
+            """,
+            (rest.member.user_id,),
+        ).fetchall()
+    return sorted(_artist_preferences(rows).values(), key=lambda value: value["artist"].casefold())
+
+
+@router.put("/artist-preferences", dependencies=[Depends(limit_requests("discovery"))])
+def set_artist_preference(
+    payload: ArtistPreference, rest: AccountData = Depends(commercial_account)
+):
+    key, artist = payload.artist_key, payload.artist.strip()
+    provider_key = re.fullmatch(r"artist:id:[A-Za-z0-9_-]{1,80}", key)
+    if not artist or "\x00" in artist or not (provider_key or key == _artist_key(artist)):
+        raise HTTPException(422, "Invalid artist preference")
+    member = rest.member.user_id
+    with rest._connection() as connection:
+        connection.execute(
+            "select pg_advisory_xact_lock(hashtextextended(%s, 0))",
+            (f"encore-artist:{member}:{key}",),
+        )
+        connection.execute(
+            """
+            delete from public.encore_discovery_preferences
+            where member_id = %s and split_part(provider_id, '|', 1) = %s
+            """,
+            (member, key),
+        )
+        if payload.state != "clear":
+            state = "saved" if payload.state == "interested" else "hidden"
+            connection.execute(
+                """
+                insert into public.encore_discovery_preferences (member_id, provider_id, state)
+                values (%s, %s, %s)
+                """,
+                (member, f"{key}|{artist}", state),
+            )
+    return {"ok": True}
 
 
 def geohash(latitude: float, longitude: float) -> str:
@@ -109,9 +190,19 @@ def summarize_event(event, center, radius):
     artist = suggestion.artist if suggestion else str(event.get("name") or "").strip()
     if not artist or not venue_name:
         return None
+    attractions = (event.get("_embedded") or {}).get("attractions") or []
+    attraction_id = next(
+        (
+            str(attraction.get("id") or "")
+            for attraction in attractions
+            if str(attraction.get("name") or "").strip().casefold() == artist.casefold()
+        ),
+        None,
+    )
     return {
         "id": provider_id,
         "artist": artist,
+        "artist_key": _artist_key(artist, attraction_id) if len(artist) <= 160 else None,
         "title": event.get("name") or artist,
         "venue": venue_name,
         "venue_id": venue.get("id"),
@@ -142,16 +233,15 @@ def discover(
     member = rest.member.user_id
     with rest._connection() as connection:
         profile = preferences(connection, member)
-        states = {
-            row["provider_id"]: row["state"]
-            for row in connection.execute(
-                """
-                select provider_id, state from public.encore_discovery_preferences
-                    where member_id = %s
-                """,
-                (member,),
-            )
-        }
+        preference_rows = connection.execute(
+            """
+            select provider_id, state from public.encore_discovery_preferences
+            where member_id = %s
+            """,
+            (member,),
+        ).fetchall()
+        states = {row["provider_id"]: row["state"] for row in preference_rows}
+        artist_preferences = _artist_preferences(preference_rows)
         history = connection.execute(
             """
             select c.artist, count(*) as visits from public.concerts c
@@ -210,10 +300,20 @@ def discover(
         artist.strip() or festival.strip() or venue.strip(),
         int(monotonic() // 300),
     )
+    nearby_rows = [summarize_event(event, (latitude, longitude), radius) for event in events]
+    interested_genres = {}
+    for row in nearby_rows:
+        if (
+            row
+            and row["genre"]
+            and artist_preferences.get(row["artist_key"], {}).get("state") == "interested"
+        ):
+            interested_genres.setdefault(row["genre"].casefold(), row["artist"])
+
+    explicit = saved_only or any(value.strip() for value in (artist, venue, city, festival))
     matches = []
     seen = set()
-    for event in events:
-        row = summarize_event(event, (latitude, longitude), radius)
+    for row in nearby_rows:
         if not row or row["id"] in seen:
             continue
         seen.add(row["id"])
@@ -222,7 +322,10 @@ def discover(
         ):
             continue
         state = states.get(row["id"])
+        artist_state = artist_preferences.get(row["artist_key"], {}).get("state")
         if state == "hidden" or (saved_only and state != "saved"):
+            continue
+        if artist_state == "ignored" and not explicit:
             continue
         if artist.strip() and not _artist_relevance(artist.strip(), row["artist"]):
             continue
@@ -232,7 +335,10 @@ def discover(
         ):
             continue
         rank, reason = 0, None
-        if any(_artist_relevance(name, row["artist"]) for name in profile["favorite_artists"]):
+        related_to = interested_genres.get((row["genre"] or "").casefold())
+        if artist_state == "interested":
+            rank, reason = 6, "Artist you’re interested in"
+        elif any(_artist_relevance(name, row["artist"]) for name in profile["favorite_artists"]):
             rank, reason = 4, "Favorite artist"
         elif any(_artist_relevance(r["artist"], row["artist"]) for r in history):
             rank, reason = 3, "You saw this artist"
@@ -242,11 +348,13 @@ def discover(
             name.casefold() for name in profile["favorite_genres"]
         }:
             rank, reason = 1, "Favorite genre"
+        elif related_to and related_to.casefold() != row["artist"].casefold():
+            rank, reason = 1, f"Same genre as {related_to}"
         source_unavailable = row["status"] in {"cancelled", "canceled", "postponed"}
         source_venue = _venue_label(row["venue"], row["city"])
         plan_key = (row["id"], row["date"], source_venue)
         friend_count = 0 if source_unavailable else friend_counts.get(plan_key, 0)
-        if friend_count:
+        if friend_count and rank < 5:
             reason = f"{friend_count} friend{'s' if friend_count != 1 else ''} going"
             rank = 5
         linked = journal.get(row["id"])
@@ -267,6 +375,7 @@ def discover(
                     "reason": reason,
                     "friend_count": friend_count,
                     "saved": state == "saved",
+                    "artist_state": artist_state,
                     "journal_id": linked["id"] if linked else None,
                     "journal_needs_review": needs_review,
                 },

@@ -1330,7 +1330,9 @@ def test_encore_household_clip_compression(commercial_lab, monkeypatch, tmp_path
 
 def test_preview_discovery_save_and_release_precision(commercial_lab, monkeypatch):
     from backend import encore_discover
+    from backend.encore_request_limits import REQUESTS_PER_MINUTE
 
+    monkeypatch.setitem(REQUESTS_PER_MINUTE, "discovery", 40)
     lab = commercial_lab
     owner, visitor = lab.headers["owner"], lab.headers["visitor"]
     upcoming = (date.today() + timedelta(days=12)).isoformat()
@@ -1350,10 +1352,23 @@ def test_preview_discovery_save_and_release_precision(commercial_lab, monkeypatc
         },
     }
 
+    event["_embedded"]["attractions"][0]["id"] = "ArtistFixture"
+    event["classifications"] = [{"genre": {"name": "Rock"}}]
+    related = {
+        **event,
+        "id": "TesT2",
+        "name": "Other Act",
+        "_embedded": {
+            **event["_embedded"],
+            "attractions": [{"name": "Other Act", "id": "OtherFixture"}],
+        },
+    }
+    provider_events = [event]
+
     def fetch(url, params, **kwargs):
         if url.endswith("/TesT1.json"):
             return event
-        return {"_embedded": {"events": [event]}}
+        return {"_embedded": {"events": provider_events}}
 
     monkeypatch.setenv("TICKETMASTER_API_KEY", "fixture")
     monkeypatch.setattr(encore_discover, "_fetch", fetch)
@@ -1408,6 +1423,34 @@ def test_preview_discovery_save_and_release_precision(commercial_lab, monkeypatc
     assert lab.client.put(f"{base}/TesT1?state=hidden", headers=owner).status_code == 200
     assert lab.client.get(base, headers=owner).json()["entries"] == []
     assert len(lab.client.get(base, headers=visitor).json()["entries"]) == 1
+    assert lab.client.put(f"{base}/TesT1?state=clear", headers=owner).is_success
+    provider_events.append(related)
+    encore_discover.nearby_events.cache_clear()
+    preference_path = f"{PREVIEW}/artist-preferences"
+    preference = {"artist_key": "artist:id:ArtistFixture", "artist": "Fixture Act"}
+    assert lab.client.put(
+        preference_path, headers=owner, json={**preference, "state": "interested"}
+    ).is_success
+    choices = lab.client.get(preference_path, headers=owner).json()
+    assert choices == [{**preference, "state": "interested"}]
+    assert lab.client.get(preference_path, headers=visitor).json() == []
+    recommendations = lab.client.get(base, headers=owner).json()["entries"]
+    assert recommendations[0]["artist_state"] == "interested"
+    assert recommendations[1]["reason"] == "Same genre as Fixture Act"
+    assert lab.client.put(
+        preference_path, headers=owner, json={**preference, "state": "ignored"}
+    ).is_success
+    assert lab.client.get(base, headers=owner).json()["entries"][0]["artist"] == "Other Act"
+    assert (
+        lab.client.get(base, headers=owner, params={"artist": "Fixture Act"}).json()["entries"][0][
+            "artist_state"
+        ]
+        == "ignored"
+    )
+    assert lab.client.put(
+        preference_path, headers=owner, json={**preference, "state": "clear"}
+    ).is_success
+    assert lab.client.get(preference_path, headers=owner).json() == []
     release_path = f"{PREVIEW}/releases"
     for day, source in [("2099-01", "first"), ("2099-02-14", "second")]:
         row = lab.client.put(
