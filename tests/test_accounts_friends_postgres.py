@@ -987,6 +987,61 @@ def test_preview_media_authorization_and_sanitization(commercial_lab, monkeypatc
     assert lab.client.get(content, headers=owner).status_code == 404
 
 
+def test_profile_photos_are_private_and_replaceable(commercial_lab):
+    from io import BytesIO
+
+    from PIL import Image
+
+    lab = commercial_lab
+    owner, partner, visitor = (lab.headers[key] for key in ("owner", "partner", "visitor"))
+    path = f"{PREVIEW}/media/profile-photos"
+    media = f"{PREVIEW}/media"
+    assert lab.client.get(path, headers=partner).json()["available"] is False
+    assert lab.client.get(media, headers=partner).status_code == 200
+    migration = ROOT / "db/neon/migrations/20261221120000_encore_profile_photos.sql"
+    lab.db.execute(migration.read_text())
+    accepted_friendship(lab, "partner", "visitor")
+
+    photo = BytesIO()
+    metadata = Image.Exif()
+    metadata[315] = "Private fixture metadata"
+    Image.new("RGB", (60, 25), "orange").save(photo, "JPEG", exif=metadata)
+    files = {"upload": ("profile.jpg", photo.getvalue(), "image/jpeg")}
+    upload = lab.client.post(f"{path}/banner", headers=partner, files=files)
+    assert upload.status_code == 200, upload.text
+    original = upload.json()["id"]
+    original_content = f"{media}/{original}/content"
+    saved = lab.client.get(path, headers=partner).json()
+    assert saved == {"avatar": None, "banner": original, "available": True}
+    assert lab.client.get(path, headers=owner).json()["banner"] is None
+    assert lab.client.get(path, headers=visitor).json()["banner"] is None
+    image = lab.client.get(original_content, headers=partner)
+    assert image.status_code == 200, image.text
+    assert image.headers["cache-control"] == "private, no-store"
+    assert not Image.open(BytesIO(image.content)).getexif()
+    assert lab.client.get(original_content, headers=owner).status_code == 404
+    assert lab.client.get(original_content, headers=visitor).status_code == 404
+    assert lab.client.get(media, headers=partner).json() == []
+    assert (
+        lab.client.put(
+            f"{media}/{original}/audience", headers=partner, json={"audience": "friends"}
+        ).status_code
+        == 404
+    )
+    assert lab.client.delete(f"{media}/{original}", headers=partner).status_code == 404
+
+    replacement = lab.client.post(f"{path}/banner", headers=partner, files=files)
+    assert replacement.status_code == 200, replacement.text
+    replacement_id = replacement.json()["id"]
+    assert lab.client.get(original_content, headers=partner).status_code == 404
+    assert lab.client.get(path, headers=partner).json()["banner"] == replacement_id
+    assert lab.client.delete(f"{path}/banner", headers=visitor).json()["removed"] is False
+    assert lab.client.get(path, headers=partner).json()["banner"] == replacement_id
+    assert lab.client.delete(f"{path}/banner", headers=partner).json()["removed"] is True
+    assert lab.client.get(f"{media}/{replacement_id}/content", headers=partner).status_code == 404
+    assert lab.client.get(path, headers=partner).json()["banner"] is None
+
+
 def test_encore_photo_r2_private_access_and_quota(commercial_lab, monkeypatch):
     from concurrent.futures import ThreadPoolExecutor
     from io import BytesIO

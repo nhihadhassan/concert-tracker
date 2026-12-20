@@ -4,6 +4,8 @@ import { ArrowUpRight, ChevronRight } from 'lucide-react'
 import type { Album, Concert } from '../../types'
 import { FriendsHighlights } from './Activity'
 import { ArtistPreferenceSettings } from './ArtistPreferences'
+import { ProfilePhotoSettings } from './ProfilePhotos'
+import { loadProfilePhotos, profilePhotosKey, useProfilePhotoUrl } from './useProfilePhotos'
 import { PosterLink, StagePageHero } from './StageArtwork'
 import { apiRequest } from '../../lib/api'
 import { encoreKey, jsonWrite, previewRequest, useFavorites } from './api'
@@ -288,7 +290,7 @@ interface ModerationReport {
   reported_at: string
 }
 
-function AccountTools({ scope }: { scope: string }) {
+function AccountTools({ scope, admin = false }: { scope: string; admin?: boolean }) {
   const client = useQueryClient()
   const [closureConfirmation, setClosureConfirmation] = useState('')
   const closure = useQuery({
@@ -310,7 +312,7 @@ function AccountTools({ scope }: { scope: string }) {
     queryKey: [...encoreKey(scope), 'moderation-access'],
     queryFn: () => previewRequest<{ allowed: boolean }>(scope, '/moderation/access'),
   })
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(admin)
   const queue = useQuery({
     queryKey: [...encoreKey(scope), 'moderation'],
     queryFn: () => previewRequest<ModerationReport[]>(scope, '/moderation'),
@@ -382,8 +384,9 @@ function AccountTools({ scope }: { scope: string }) {
         )}
         {closure.error || closureRequest.error || closureCancel.error ? <p role="alert">{(closure.error || closureRequest.error || closureCancel.error)?.message}</p> : null}
       </section>
+      {admin && access.data && !access.data.allowed ? <p role="status">This account does not have admin access.</p> : null}
       {access.data?.allowed ? (
-        <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+        <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
           <summary>Pilot and moderation</summary>
           {pilot.data ? (
             <div className="encore-actions">
@@ -455,6 +458,7 @@ export function Profile({
   scope,
   handle,
   setup = false,
+  admin = false,
   memberName,
   concerts,
   albums,
@@ -462,6 +466,7 @@ export function Profile({
   scope: string
   handle?: string
   setup?: boolean
+  admin?: boolean
   memberName: string
   concerts: Concert[]
   albums: Album[]
@@ -472,7 +477,15 @@ export function Profile({
     enabled: !handle,
   })
   const favorites = useFavorites(scope)
+  const photos = useQuery({
+    queryKey: profilePhotosKey(scope),
+    queryFn: () => loadProfilePhotos(scope),
+    enabled: !handle,
+  })
+  const avatar = useProfilePhotoUrl(scope, handle ? null : photos.data?.avatar)
+  const banner = useProfilePhotoUrl(scope, handle ? null : photos.data?.banner)
   const [preferencesOpen, setPreferencesOpen] = useState(() => location.hash === '#profile-settings')
+  const [accountOpen, setAccountOpen] = useState(admin)
   if (handle)
     return (
       <main className="encore-preview encore-profile">
@@ -496,7 +509,8 @@ export function Profile({
   const profile = preferences.data
   return (
     <main className="encore-preview encore-profile">
-      <StagePageHero label="Profile" title={profile?.profile_name ?? memberName} image={heroArt}>
+      <StagePageHero label="Profile" title={profile?.profile_name ?? memberName} image={banner || heroArt}
+        portrait={avatar ? <img className="encore-profile-avatar" src={avatar} alt="" /> : null}>
         {profile?.handle || profile?.metro ? (
           <p>{[profile.handle ? `@${profile.handle}` : null, profile.metro].filter(Boolean).join(' · ')}</p>
         ) : null}
@@ -580,15 +594,17 @@ export function Profile({
           Profile preferences <ArrowUpRight size={16} aria-hidden="true" />
         </summary>
         {!setup && profile ? <PreferencesForm scope={scope} initial={profile} setup={false} /> : null}
+        {preferencesOpen && photos.data ? <ProfilePhotoSettings scope={scope} photos={photos.data} /> : null}
+        {preferencesOpen && photos.error ? <p role="alert">{photos.error.message}</p> : null}
         {preferencesOpen ? <ArtistPreferenceSettings scope={scope} /> : null}
         <ProfileLookup scope={scope} />
       </details>
-      <details className="encore-profile-disclosure">
+      <details className="encore-profile-disclosure" open={accountOpen} onToggle={(event) => setAccountOpen(event.currentTarget.open)}>
         <summary>
           Account and data <ArrowUpRight size={16} aria-hidden="true" />
         </summary>
         <Supporter scope={scope} />
-        <AccountTools scope={scope} />
+        <AccountTools scope={scope} admin={admin} />
       </details>
     </main>
   )

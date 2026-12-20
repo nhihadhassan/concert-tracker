@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import io
+import logging
 import os
 from pathlib import Path
 from typing import Literal, Optional
@@ -115,6 +116,26 @@ class AudienceWrite(BaseModel):
     audience: Literal["private", "friends"]
 
 
+logger = logging.getLogger(__name__)
+
+
+def _profile_photo_table_exists(connection) -> bool:
+    row = connection.execute(
+        "select to_regclass('public.encore_profile_photos') as table_name"
+    ).fetchone()
+    return row["table_name"] is not None
+
+
+def _is_profile_photo(connection, media_id: UUID) -> bool:
+    return (
+        _profile_photo_table_exists(connection)
+        and connection.execute(
+            "select 1 from public.encore_profile_photos where media_id = %s", (media_id,)
+        ).fetchone()
+        is not None
+    )
+
+
 @router.get("/capabilities")
 def media_capabilities(
     user: PublicUser = Depends(current_user), rest: AccountData = Depends(account)
@@ -123,12 +144,15 @@ def media_capabilities(
     clips = _filesystem_available() and _enabled_for_household(
         user, "ENCORE_HOUSEHOLD_CLIPS_ENABLED"
     )
+    with rest._connection() as connection:
+        profile_photos = photo_backend is not None and _profile_photo_table_exists(connection)
     return {
         "recaps": photo_backend is not None,
         "seat_views": (
             photo_backend is not None and _enabled_for_household(user, "ENCORE_SEAT_VIEWS_ENABLED")
         ),
         "clips": clips,
+        "profile_photos": profile_photos,
         "clip_compression": clips and encore_clip_compression.available(),
         "storage_mode": {
             "r2": "cloudflare-r2",
@@ -218,7 +242,9 @@ def _record(row) -> MediaItem:
     )
 
 
-def _visible(connection, user: PublicUser, media_id: UUID, *, allow_pending=False):
+def _visible(
+    connection, user: PublicUser, media_id: UUID, *, allow_pending=False, allow_profile=False
+):
     row = connection.execute(
         """
         select m.* from public.encore_media m
@@ -256,7 +282,10 @@ def _visible(connection, user: PublicUser, media_id: UUID, *, allow_pending=Fals
             user.user_id,
         ),
     ).fetchone()
-    if row is None:
+    if row is None or (
+        _is_profile_photo(connection, media_id)
+        and (not allow_profile or row["owner_id"] != user.user_id)
+    ):
         raise HTTPException(404, "Media not found")
     if row["kind"] == "seat_view" and not _enabled_for_household(user, "ENCORE_SEAT_VIEWS_ENABLED"):
         raise HTTPException(404, "Media not found")
@@ -364,7 +393,7 @@ def _lock_quota(connection, owner_id: UUID, concert_id: Optional[UUID]) -> None:
 
 
 def _check_quota(
-    connection, owner_id: UUID, concert_id: UUID, addition: int, *, clip: bool = False
+    connection, owner_id: UUID, concert_id: Optional[UUID], addition: int, *, clip: bool = False
 ) -> None:
     _lock_quota(connection, owner_id, concert_id)
     usage = connection.execute(
@@ -445,10 +474,16 @@ def list_media(
     rest: AccountData = Depends(account),
 ):
     with rest._connection() as connection:
+        exclude_profile = (
+            "and not exists (select 1 from public.encore_profile_photos p where p.media_id = m.id)"
+            if _profile_photo_table_exists(connection)
+            else ""
+        )
         rows = connection.execute(
-            """
+            f"""
                 select m.* from public.encore_media m
                 where m.deleted_at is null
+                  {exclude_profile}
                   and (m.status = 'available' or (m.status = 'rejected' and m.owner_id = %s))
                   and exists (select 1 from public.app_members owner
                               where owner.user_id = m.owner_id and owner.is_active
@@ -682,6 +717,7 @@ def get_content(
             connection,
             user,
             media_id,
+            allow_profile=True,
             allow_pending=(
                 user.role == "owner" and _enabled_for_household(user, "ENCORE_SEAT_VIEWS_ENABLED")
             ),
@@ -730,7 +766,7 @@ def remove_media(
             "where id = %s and owner_id = %s and deleted_at is null",
             (media_id, user.user_id),
         ).fetchone()
-        if row is None:
+        if row is None or _is_profile_photo(connection, media_id):
             raise HTTPException(404, "Media not found")
         _lock_quota(connection, user.user_id, row["concert_id"])
         deleted = connection.execute(
@@ -756,6 +792,8 @@ def update_audience(
     rest: AccountData = Depends(account),
 ):
     with rest._connection() as connection:
+        if _is_profile_photo(connection, media_id):
+            raise HTTPException(404, "Media not found")
         row = connection.execute(
             "update public.encore_media set audience = %s where id = %s and owner_id = %s "
             "and kind = 'recap_photo' and deleted_at is null returning id",
@@ -797,6 +835,135 @@ def seat_view_review_queue(
             (user.library_id,),
         ).fetchall()
     return [_record(row) for row in rows]
+
+
+@router.get("/profile-photos")
+def list_profile_photos(
+    user: PublicUser = Depends(current_user), rest: AccountData = Depends(account)
+):
+    with rest._connection() as connection:
+        if not _profile_photo_table_exists(connection):
+            return {"avatar": None, "banner": None, "available": False}
+        rows = connection.execute(
+            "select p.slot, p.media_id from public.encore_profile_photos p "
+            "join public.encore_media m on m.id = p.media_id "
+            "where p.owner_id = %s and m.deleted_at is null and m.status = 'available'",
+            (user.user_id,),
+        ).fetchall()
+    result = {"avatar": None, "banner": None, "available": _photo_backend() is not None}
+    for row in rows:
+        result[row["slot"]] = str(row["media_id"])
+    return result
+
+
+@transfer_router.post("/profile-photos/{slot}")
+def upload_profile_photo(
+    slot: Literal["avatar", "banner"],
+    upload: UploadFile = File(...),
+    quality: Literal["compact", "high"] = Form("high"),
+    user: PublicUser = Depends(current_user),
+    rest: AccountData = Depends(account),
+):
+    backend = _require_photo_backend()
+    bucket = encore_photo_storage.bucket() if backend == "r2" else None
+    content = _prepare_photo(upload, quality)
+    media_id = uuid4()
+    wrote_photo = False
+    try:
+        with rest._connection() as connection:
+            if not _profile_photo_table_exists(connection):
+                raise HTTPException(503, "Profile photo storage is unavailable")
+            connection.execute(
+                "select pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                (f"encore-profile-photo:{user.user_id}:{slot}",),
+            )
+            old = connection.execute(
+                "select m.id, m.size_bytes, m.storage_backend, m.storage_bucket "
+                "from public.encore_profile_photos p join public.encore_media m on m.id=p.media_id "
+                "where p.owner_id=%s and p.slot=%s and m.deleted_at is null for update of p, m",
+                (user.user_id, slot),
+            ).fetchone()
+            _check_quota(
+                connection, user.user_id, None, len(content) - (old["size_bytes"] if old else 0)
+            )
+            _save(
+                connection,
+                media_id=media_id,
+                user=user,
+                kind="recap_photo",
+                audience="private",
+                caption="",
+                concert_id=None,
+                mime_type="image/jpeg",
+                size_bytes=len(content),
+                consent_scope="photo_share",
+                metadata={},
+                storage_backend=backend,
+                storage_bucket=bucket,
+            )
+            _write_photo(media_id, content, bucket)
+            wrote_photo = True
+            connection.execute(
+                "insert into public.encore_profile_photos(owner_id, slot, media_id) "
+                "values (%s,%s,%s) "
+                "on conflict(owner_id,slot) do update set media_id=excluded.media_id",
+                (user.user_id, slot, media_id),
+            )
+            if old:
+                connection.execute(
+                    "update public.encore_media set deleted_at=now(), status='deleted' where id=%s",
+                    (old["id"],),
+                )
+    except Exception:
+        if wrote_photo:
+            _cleanup_profile_photo(media_id, bucket)
+        raise
+    if old:
+        _cleanup_profile_photo(old["id"], old["storage_bucket"])
+    return {"id": str(media_id), "slot": slot}
+
+
+def _cleanup_profile_photo(media_id: UUID, bucket: Optional[str]) -> None:
+    try:
+        if bucket is not None:
+            encore_photo_storage.delete(media_id, bucket)
+        else:
+            _require_filesystem_storage()
+            _storage_path(media_id).unlink(missing_ok=True)
+    except (HTTPException, OSError):
+        logger.warning("Could not clean up an Encore profile photo %s", media_id)
+
+
+@transfer_router.delete("/profile-photos/{slot}")
+def remove_profile_photo(
+    slot: Literal["avatar", "banner"],
+    user: PublicUser = Depends(current_user),
+    rest: AccountData = Depends(account),
+):
+    with rest._connection() as connection:
+        if not _profile_photo_table_exists(connection):
+            raise HTTPException(503, "Profile photo storage is unavailable")
+        connection.execute(
+            "select pg_advisory_xact_lock(hashtextextended(%s, 0))",
+            (f"encore-profile-photo:{user.user_id}:{slot}",),
+        )
+        old = connection.execute(
+            "delete from public.encore_profile_photos where owner_id=%s and slot=%s "
+            "returning media_id",
+            (user.user_id, slot),
+        ).fetchone()
+        if old is None:
+            return {"removed": False}
+        media = connection.execute(
+            "select storage_bucket from public.encore_media where id=%s for update",
+            (old["media_id"],),
+        ).fetchone()
+        connection.execute(
+            "update public.encore_media set deleted_at=now(), status='deleted' where id=%s",
+            (old["media_id"],),
+        )
+    _cleanup_profile_photo(old["media_id"], media["storage_bucket"])
+    return {"removed": True}
 
 
 @router.post("/seat-views/{media_id}/review/{decision}")

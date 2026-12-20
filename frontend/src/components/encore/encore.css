@@ -561,17 +561,20 @@
   margin-block-start: 0.25rem;
 }
 
-.encore-preview.encore-home {
+.encore-preview.encore-home,
+.encore-preview.encore-profile {
   width: 100%;
   padding-block-start: 0;
 }
 
-.encore-home > .encore-page-hero {
+.encore-home > .encore-page-hero,
+.encore-profile > .encore-page-hero {
   min-block-size: clamp(26rem, 52vw, 46rem);
   padding-inline: max(1rem, calc((100% - 76rem) / 2));
 }
 
-.encore-home > section {
+.encore-home > section,
+.encore-profile > :is(section, nav, details, p) {
   width: min(100% - 2rem, 76rem);
   margin-inline: auto;
 }
@@ -631,4 +634,52 @@
 .encore-artist-feedback button[aria-pressed="true"] {
   color: #ffb38b;
   border-color: #ff7149;
+}
+
+
+.encore-profile-avatar {
+  display: block;
+  width: clamp(4rem, 9vw, 7.5rem);
+  aspect-ratio: 1;
+  object-fit: cover;
+  border: 2px solid #f5eee7;
+  border-radius: 50%;
+  margin-block-end: 1rem;
+}
+
+.encore-profile-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 1.25rem;
+}
+
+.encore-profile-photo-editor {
+  display: grid;
+  align-content: start;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.encore-profile-photo-editor h4 {
+  margin: 0;
+}
+
+.encore-photo-crop {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 12 / 5;
+  object-fit: cover;
+  background: #090a0d;
+}
+
+.encore-photo-crop-avatar {
+  width: min(100%, 11rem);
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+
+.encore-photo-position {
+  display: grid;
+  gap: 0.35rem;
 }

@@ -1,9 +1,14 @@
+.encore-account-layout {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  min-height: 100dvh;
+}
+
 .encore-account-screen {
   align-content: center;
   display: grid;
   gap: 2rem;
   justify-items: center;
-  min-height: 100dvh;
   padding: 2rem 1rem;
 }
 

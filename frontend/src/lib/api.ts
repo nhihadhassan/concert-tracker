@@ -102,7 +102,7 @@ export async function apiRequest<T>(
   expectedScope?: string,
 ): Promise<T> {
   const headers = new Headers(options.headers)
-  if (options.body) headers.set('Content-Type', 'application/json')
+  if (options.body && !(options.body instanceof FormData)) headers.set('Content-Type', 'application/json')
   if (idempotencyKey) headers.set('Idempotency-Key', idempotencyKey)
   const response = await encoreFetch(path, { ...options, headers }, expectedScope)
   if (!response.ok) {

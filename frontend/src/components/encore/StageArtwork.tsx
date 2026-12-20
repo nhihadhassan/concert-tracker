@@ -43,18 +43,21 @@ export function StagePageHero({
   children,
   kind,
   headerProps,
+  portrait,
 }: {
   label: string
   title?: string
   image?: string | null
   children?: ReactNode
   kind?: ArtworkKind
+  portrait?: ReactNode
   headerProps?: Pick<ComponentProps<'header'>, 'ref' | 'onMouseEnter' | 'onMouseLeave' | 'onFocus' | 'onBlur'>
 }) {
   return (
     <header {...headerProps} className={`encore-page-hero${image ? ' encore-page-hero-with-art' : ''}`}>
       <StageArtwork image={image} hero kind={kind} />
       <div className="encore-page-hero-content">
+        {portrait}
         <h1 data-view-heading tabIndex={-1} aria-label={title === label ? undefined : `${label}, ${title}`}>
           {title}
         </h1>
