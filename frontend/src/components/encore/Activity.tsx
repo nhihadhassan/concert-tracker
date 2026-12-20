@@ -6,6 +6,7 @@ import { encoreKey, jsonWrite, previewRequest } from './api'
 import { UpcomingConcerts, UpcomingReleases } from './Discover'
 import { dateLabel, discoverArtistLink, useNearbyShows } from './discovery'
 import { PosterLink, StageArtwork, StagePageHero } from './StageArtwork'
+import { Dropdown } from '../Dropdown'
 
 interface ActivityEntry {
   id: string
@@ -242,14 +243,7 @@ export function Activity({ scope, post, people }: { scope: string; post?: string
             </button>
           ))}
         </div>
-        <label>
-          <span className="sr-only">Post type</span>
-          <select value={category} onChange={(event) => setCategory(event.target.value)}>
-            <option value="all">All posts</option>
-            <option value="concert">Concerts</option>
-            <option value="album">Albums</option>
-          </select>
-        </label>
+        <Dropdown label="Post type" value={category} onChange={setCategory} options={[{ value: 'all', label: 'All posts' }, { value: 'concert', label: 'Concerts' }, { value: 'album', label: 'Albums' }]} />
       </div>
       {feed.isPending ? <p role="status">Loading Activity…</p> : null}
       {feed.error ? <p role="alert">{feed.error.message}</p> : null}

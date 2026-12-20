@@ -5,6 +5,7 @@ import { AnimatePresence, m } from 'motion/react'
 export interface DropdownOption {
   value: string
   label: string
+  disabled?: boolean
 }
 
 interface DropdownProps {
@@ -24,7 +25,8 @@ interface DropdownProps {
 
 export function Dropdown({ options, value, defaultValue, onChange, label, name, className }: DropdownProps) {
   const isControlled = value !== undefined
-  const [internalValue, setInternalValue] = useState(defaultValue ?? options[0]?.value ?? '')
+  const initialValue = useRef(defaultValue ?? options[0]?.value ?? '')
+  const [internalValue, setInternalValue] = useState(initialValue.current)
   const current = isControlled ? value : internalValue
   const [open, setOpen] = useState(false)
   const [openAbove, setOpenAbove] = useState(false)
@@ -47,14 +49,25 @@ export function Dropdown({ options, value, defaultValue, onChange, label, name, 
     const field = selectRef.current
     if (!field) return
     const sync = () => setInternalValue(field.value)
+    const form = field.form
+    const reset = (event: Event) => queueMicrotask(() => {
+      if (event.defaultPrevented || !field.isConnected) return
+      field.value = initialValue.current
+      setInternalValue(initialValue.current)
+      setOpen(false)
+    })
     field.addEventListener('input', sync)
-    return () => field.removeEventListener('input', sync)
+    form?.addEventListener('reset', reset)
+    return () => {
+      field.removeEventListener('input', sync)
+      form?.removeEventListener('reset', reset)
+    }
   }, [isControlled])
 
   useEffect(() => {
     if (!open) return
-    const index = options.findIndex((option) => option.value === current)
-    setHighlight(index >= 0 ? index : 0)
+    const index = options.findIndex((option) => !option.disabled && option.value === current)
+    setHighlight(index >= 0 ? index : options.findIndex((option) => !option.disabled))
   }, [open, options, current])
 
   useLayoutEffect(() => {
@@ -95,7 +108,7 @@ export function Dropdown({ options, value, defaultValue, onChange, label, name, 
 
   const commit = (index: number) => {
     const option = options[index]
-    if (!option) return
+    if (!option || option.disabled) return
     if (!isControlled) setInternalValue(option.value)
     onChange?.(option.value)
     setOpen(false)
@@ -111,16 +124,18 @@ export function Dropdown({ options, value, defaultValue, onChange, label, name, 
     if (!open) return
     if (event.key === 'ArrowDown') {
       event.preventDefault()
-      setHighlight((current) => Math.min(current + 1, options.length - 1))
+      const next = options.findIndex((option, index) => index > highlight && !option.disabled)
+      if (next >= 0) setHighlight(next)
     } else if (event.key === 'ArrowUp') {
       event.preventDefault()
-      setHighlight((current) => Math.max(current - 1, 0))
+      const previous = options.findLastIndex((option, index) => index < highlight && !option.disabled)
+      if (previous >= 0) setHighlight(previous)
     } else if (event.key === 'Home') {
       event.preventDefault()
-      setHighlight(0)
+      setHighlight(options.findIndex((option) => !option.disabled))
     } else if (event.key === 'End') {
       event.preventDefault()
-      setHighlight(options.length - 1)
+      setHighlight(options.findLastIndex((option) => !option.disabled))
     } else if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
       commit(highlight)
@@ -133,7 +148,7 @@ export function Dropdown({ options, value, defaultValue, onChange, label, name, 
     <div className={`dropdown${className ? ` ${className}` : ''}`} ref={rootRef}>
       {name ? (
         <select ref={selectRef} name={name} defaultValue={current} className="sr-only" tabIndex={-1} aria-hidden="true">
-          {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+          {options.map((option) => <option key={option.value} value={option.value} disabled={option.disabled}>{option.label}</option>)}
         </select>
       ) : null}
       <button
@@ -143,7 +158,7 @@ export function Dropdown({ options, value, defaultValue, onChange, label, name, 
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={label}
-        aria-activedescendant={open ? `${listId}-${highlight}` : undefined}
+        aria-activedescendant={open && highlight >= 0 ? `${listId}-${highlight}` : undefined}
         onClick={() => setOpen((isOpen) => !isOpen)}
         onKeyDown={handleKeyDown}
       >
@@ -168,8 +183,9 @@ export function Dropdown({ options, value, defaultValue, onChange, label, name, 
                 id={`${listId}-${index}`}
                 role="option"
                 aria-selected={option.value === current}
+                aria-disabled={option.disabled || undefined}
                 className={`dropdown-option${index === highlight ? ' dropdown-option-highlight' : ''}`}
-                onMouseEnter={() => setHighlight(index)}
+                onMouseEnter={() => { if (!option.disabled) setHighlight(index) }}
                 onClick={() => commit(index)}
               >
                 <span>{option.label}</span>

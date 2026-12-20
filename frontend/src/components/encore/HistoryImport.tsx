@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { apiRequest } from '../../lib/api'
+import { Dropdown } from '../Dropdown'
 import './historyImport.css'
 
 type Field = 'artist' | 'date' | 'venue' | 'tour' | 'type' | 'source_id'
@@ -227,19 +228,7 @@ export function HistoryImport({ scope }: { scope: string }) {
               <label key={key}>
                 {label}
                 {required ? ' *' : ''}
-                <select
-                  value={mappings[key] ?? ''}
-                  onChange={(event) =>
-                    setMappings((previous) => ({ ...previous, [key]: event.target.value }))
-                  }
-                >
-                  <option value="">Skip</option>
-                  {columns.map((column) => (
-                    <option key={column} value={column}>
-                      {column}
-                    </option>
-                  ))}
-                </select>
+                <Dropdown label={`Map ${label}`} value={mappings[key] ?? ''} onChange={(value) => setMappings((previous) => ({ ...previous, [key]: value }))} options={[{ value: '', label: 'Skip' }, ...columns.map((column) => ({ value: column, label: column }))]} />
               </label>
             ))}
             <label>

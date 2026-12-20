@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { DatePicker } from '../DatePicker'
 import { profileFields, readPhoto, saveScrapbook, type buildScrapbook, type EventDetails, type ScrapbookDetails } from './scrapbookData'
 
 type ScrapbookStory = ReturnType<typeof buildScrapbook>
@@ -102,10 +103,10 @@ export function ScrapbookEditor({ storageKey, details, story, memberName, onSave
                   <input type="text" maxLength={90} value={extra?.city ?? ''} placeholder={city || 'Add city'}
                     onChange={(event) => setEvent(concert.id, { city: event.currentTarget.value })} />
                 </label>
-                <label>End date
-                  <input type="date" min={concert.date} value={extra?.endDate ?? endDate}
-                    onChange={(event) => setEvent(concert.id, { endDate: event.currentTarget.value })} />
-                </label>
+                <div>
+                  <span>End date</span>
+                  <DatePicker name={`end-date-${concert.id}`} label="End date" min={concert.date} defaultValue={extra?.endDate ?? endDate} clearable onDateChange={(value) => setEvent(concert.id, { endDate: value })} />
+                </div>
                 <label className="scrap-checkbox">
                   <input type="checkbox" checked={extra?.festival ?? festival}
                     onChange={(event) => setEvent(concert.id, { festival: event.currentTarget.checked })} />

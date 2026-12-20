@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Dropdown } from '../Dropdown'
 import { ApiError, apiRequest } from '../../lib/api'
 import { StagePageHero } from './StageArtwork'
 import './groups.css'
@@ -783,14 +784,7 @@ export function Groups({
               </label>
               <label>
                 Encore link type
-                <select
-                  value={linkKind}
-                  onChange={(event) => setLinkKind(event.target.value as typeof linkKind)}
-                >
-                  <option value="">No link</option>
-                  <option value="concert">Shared concert</option>
-                  <option value="album">Album</option>
-                </select>
+                <Dropdown label="Encore link type" value={linkKind} onChange={(value) => setLinkKind(value as typeof linkKind)} options={[{ value: '', label: 'No link' }, { value: 'concert', label: 'Shared concert' }, { value: 'album', label: 'Album' }]} />
               </label>
               {linkKind ? (
                 <label>
@@ -925,14 +919,7 @@ export function Groups({
             </label>
             <label>
               Encore link type
-              <select
-                value={linkKind}
-                onChange={(event) => setLinkKind(event.target.value as typeof linkKind)}
-              >
-                <option value="">No link</option>
-                <option value="concert">Shared concert</option>
-                <option value="album">Album</option>
-              </select>
+              <Dropdown label="Encore link type" value={linkKind} onChange={(value) => setLinkKind(value as typeof linkKind)} options={[{ value: '', label: 'No link' }, { value: 'concert', label: 'Shared concert' }, { value: 'album', label: 'Album' }]} />
             </label>
             {linkKind ? (
               <label>

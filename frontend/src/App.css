@@ -6373,24 +6373,13 @@ a.detail-setlist:hover {
   text-transform: uppercase;
 }
 
-.wrapped-period select {
-  appearance: none;
-  min-height: 25px;
-  padding: 0;
+.wrapped-period .dropdown-trigger {
+  min-height: 44px;
   border: 0;
-  outline: 0;
-  color: var(--wrapped-ink);
   background: transparent;
-  font-size: 0.88rem;
-  font-weight: 750;
+  color: inherit;
 }
 
-.wrapped-period svg {
-  position: absolute;
-  right: 12px;
-  bottom: 14px;
-  pointer-events: none;
-}
 
 .wrapped-share {
   color: oklch(0.17 0.045 280);
@@ -7880,3 +7869,10 @@ a.detail-setlist:hover {
 /* Alternate design entry point; Classic remains the default. */
 .stage-view-link { grid-column: 1 / -1; justify-self: end; color: var(--text-muted); font-size: .75rem; text-decoration: none; padding: 8px 0; }
 .stage-view-link:hover { color: var(--text); }
+
+
+.dropdown-option[aria-disabled="true"],
+.date-picker-day:disabled {
+  opacity: 0.45;
+  cursor: default;
+}

@@ -47,7 +47,8 @@ it('copies only the visible recap fields for the selected year', async () => {
     ]} memberId="me" />)
 
     fireEvent.click(screen.getByText('Album recap', { selector: 'summary' }))
-    fireEvent.change(screen.getByLabelText('Year'), { target: { value: '2025' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Year' }))
+    fireEvent.click(screen.getByRole('option', { name: '2025' }))
     fireEvent.click(screen.getByRole('button', { name: 'Copy recap' }))
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Recap copied.'))
     expect(writeText).toHaveBeenCalledWith('2025 album recap\n1 album rated\n\nArtist — Previous album · 8/10')

@@ -621,7 +621,7 @@ describe('Concert Tracker cloud shell', () => {
     expect(screen.getByRole('heading', { name: 'Nhihad’s recap', level: 2 })).toBeInTheDocument()
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
     expect(screen.getByText('Highest rated show')).toBeInTheDocument()
-    expect(screen.getByRole('combobox', { name: 'Show me' })).toHaveValue('2025')
+    expect(screen.getByRole('button', { name: 'Show me' })).toHaveTextContent('2025')
     expect(screen.getByRole('button', { name: 'Save recap card' })).toBeInTheDocument()
   })
 

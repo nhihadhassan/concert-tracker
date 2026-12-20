@@ -6,6 +6,7 @@ import { formatConcertRating100 } from '../../lib/concertRating'
 import type { FriendPost } from './Friends'
 import { encoreKey } from '../encore/api'
 import { friendsKey } from './queryKey'
+import { Dropdown } from '../Dropdown'
 
 type OwnPost = Pick<FriendPost, 'id' | 'event_id' | 'kind' | 'score' | 'review_text'> & { audience?: 'friends' | 'followers' }
 
@@ -83,11 +84,7 @@ export function ConcertSharing({ concert, scope, memberId, socialEnabled, commer
       event.preventDefault()
       void run(() => onAttendance(attendance), 'Attendance change saved to your journal.')
     }}>
-      <label>Your attendance<select value={attendance} onChange={(event) => setAttendance(event.target.value as AttendanceStatus)}>
-        <option value="Did Not Attend">Not going</option>
-        <option value="Planned" disabled={concert.status === 'Cancelled'}>Going</option>
-        <option value="Attended" disabled={concert.status === 'Cancelled'}>Attended</option>
-      </select></label>
+      <label>Your attendance<Dropdown label="Your attendance" value={attendance} onChange={(value) => setAttendance(value as AttendanceStatus)} options={[{ value: 'Did Not Attend', label: 'Not going' }, { value: 'Planned', label: 'Going', disabled: concert.status === 'Cancelled' }, { value: 'Attended', label: 'Attended', disabled: concert.status === 'Cancelled' }]} /></label>
       <button className="button button-secondary" type="submit" disabled={busy || active?.attendance_status === attendance}>Save attendance</button>
     </form>
     {error ? <p role="alert">{error}</p> : null}
@@ -106,9 +103,7 @@ export function ConcertSharing({ concert, scope, memberId, socialEnabled, commer
     {socialEnabled && !editKind && active?.attendance_status === 'Attended' && !posts.data?.some((post) => post.kind === 'review')
       ? <button className="button button-primary" type="button" onClick={() => start('review')}>Share review</button> : null}
     {editKind ? <form onSubmit={share}>
-      {commercialEnabled ? <label>Audience<select value={audience} onChange={(event) => setAudience(event.target.value as typeof audience)}>
-        <option value="friends">Friends</option><option value="followers">Followers</option>
-      </select></label> : <p>Current and future accepted friends can see this post.</p>}
+      {commercialEnabled ? <label>Audience<Dropdown label="Audience" value={audience} onChange={(value) => setAudience(value as typeof audience)} options={[{ value: 'friends', label: 'Friends' }, { value: 'followers', label: 'Followers' }]} /></label> : <p>Current and future accepted friends can see this post.</p>}
       {editKind === 'review' ? <>
         <label className="friends-check"><input type="checkbox" checked={rating} disabled={review?.final_rating == null} onChange={(event) => setRating(event.target.checked)} />
           {review?.final_rating == null ? 'No rating saved' : `Include your ${formatConcertRating100(review.final_rating)}/100 rating`}

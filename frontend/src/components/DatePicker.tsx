@@ -4,6 +4,8 @@ import { AnimatePresence, m } from 'motion/react'
 
 interface DatePickerProps {
   name: string
+  min?: string
+  max?: string
   label?: string
   clearable?: boolean
   defaultValue?: string
@@ -30,14 +32,18 @@ function daysInMonth(year: number, month: number): number {
   return new Date(year, month + 1, 0).getDate()
 }
 
-export function DatePicker({ name, label, clearable, defaultValue, required, onDateChange }: DatePickerProps) {
+export function DatePicker({ name, label, clearable, defaultValue, min, max, required, onDateChange }: DatePickerProps) {
   const initial = parseIso(defaultValue)
   const today = new Date()
+  const clampDate = (iso: string) => min && iso < min ? min : max && iso > max ? max : iso
+  const allowed = (iso: string) => iso === clampDate(iso)
+  const todayIso = toIso(today.getFullYear(), today.getMonth(), today.getDate())
+  const start = parseIso(clampDate(defaultValue || todayIso)) ?? initial
   const [selected, setSelected] = useState(initial)
-  const [viewYear, setViewYear] = useState(initial?.year ?? today.getFullYear())
-  const [viewMonth, setViewMonth] = useState(initial?.month ?? today.getMonth())
+  const [viewYear, setViewYear] = useState(start?.year ?? today.getFullYear())
+  const [viewMonth, setViewMonth] = useState(start?.month ?? today.getMonth())
   const [open, setOpen] = useState(false)
-  const [focusDay, setFocusDay] = useState(initial?.day ?? today.getDate())
+  const [focusDay, setFocusDay] = useState(start?.day ?? today.getDate())
   const rootRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const gridRef = useRef<HTMLDivElement>(null)
@@ -82,10 +88,11 @@ export function DatePicker({ name, label, clearable, defaultValue, required, onD
 
   useEffect(() => {
     if (open) gridRef.current?.querySelector<HTMLButtonElement>('[tabindex="0"]')?.focus()
-  }, [open, viewMonth, viewYear])
+  }, [open, viewMonth, viewYear, focusDay])
 
   const commit = (year: number, month: number, day: number) => {
     const iso = toIso(year, month, day)
+    if (!allowed(iso)) return
     if (inputRef.current) inputRef.current.value = iso
     setSelected({ year, month, day })
     setOpen(false)
@@ -93,18 +100,20 @@ export function DatePicker({ name, label, clearable, defaultValue, required, onD
     onDateChange?.(iso)
   }
 
-  const moveFocus = (deltaDays: number) => {
-    const base = new Date(viewYear, viewMonth, focusDay + deltaDays)
-    setViewYear(base.getFullYear())
-    setViewMonth(base.getMonth())
-    setFocusDay(base.getDate())
+  const focusDate = (target: Date) => {
+    const next = parseIso(clampDate(toIso(target.getFullYear(), target.getMonth(), target.getDate())))
+    if (!next) return
+    setViewYear(next.year)
+    setViewMonth(next.month)
+    setFocusDay(next.day)
   }
 
+  const moveFocus = (deltaDays: number) => focusDate(new Date(viewYear, viewMonth, focusDay + deltaDays))
+
   const changeMonth = (delta: number) => {
-    const base = new Date(viewYear, viewMonth + delta, 1)
-    setViewYear(base.getFullYear())
-    setViewMonth(base.getMonth())
-    setFocusDay((day) => Math.min(day, daysInMonth(base.getFullYear(), base.getMonth())))
+    const month = new Date(viewYear, viewMonth + delta, 1)
+    month.setDate(Math.min(focusDay, daysInMonth(month.getFullYear(), month.getMonth())))
+    focusDate(month)
   }
 
   const handleGridKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -114,8 +123,8 @@ export function DatePicker({ name, label, clearable, defaultValue, required, onD
     else if (event.key === 'ArrowUp') { event.preventDefault(); moveFocus(-7) }
     else if (event.key === 'PageDown') { event.preventDefault(); changeMonth(1) }
     else if (event.key === 'PageUp') { event.preventDefault(); changeMonth(-1) }
-    else if (event.key === 'Home') { event.preventDefault(); setFocusDay(1) }
-    else if (event.key === 'End') { event.preventDefault(); setFocusDay(daysInMonth(viewYear, viewMonth)) }
+    else if (event.key === 'Home') { event.preventDefault(); moveFocus(1 - focusDay) }
+    else if (event.key === 'End') { event.preventDefault(); moveFocus(daysInMonth(viewYear, viewMonth) - focusDay) }
     else if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); commit(viewYear, viewMonth, focusDay) }
   }
 
@@ -131,7 +140,7 @@ export function DatePicker({ name, label, clearable, defaultValue, required, onD
 
   return (
     <div className="date-picker" ref={rootRef}>
-      <input ref={inputRef} type="date" name={name} defaultValue={defaultValue} required={required} className="sr-only" tabIndex={-1} aria-hidden="true" />
+      <input ref={inputRef} type="date" name={name} defaultValue={defaultValue} min={min} max={max} required={required} className="sr-only" tabIndex={-1} aria-hidden="true" />
       <button
         type="button"
         ref={triggerRef}
@@ -197,6 +206,7 @@ export function DatePicker({ name, label, clearable, defaultValue, required, onD
                     key={day}
                     role="gridcell"
                     tabIndex={day === focusDay ? 0 : -1}
+                    disabled={!allowed(toIso(viewYear, viewMonth, day))}
                     aria-current={isToday(day) ? 'date' : undefined}
                     aria-selected={isSelected(day)}
                     className={`date-picker-day${isToday(day) ? ' date-picker-day-today' : ''}${isSelected(day) ? ' date-picker-day-selected' : ''}`}
@@ -206,7 +216,7 @@ export function DatePicker({ name, label, clearable, defaultValue, required, onD
                   </button>
                 ))}
             </div>
-            <button type="button" className="date-picker-today" onClick={() => commit(today.getFullYear(), today.getMonth(), today.getDate())}>Today</button>
+            <button type="button" className="date-picker-today" disabled={!allowed(todayIso)} onClick={() => commit(today.getFullYear(), today.getMonth(), today.getDate())}>Today</button>
           </m.div>
         ) : null}
       </AnimatePresence>

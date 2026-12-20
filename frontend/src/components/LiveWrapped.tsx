@@ -1,5 +1,6 @@
 import { useMemo, useState, type CSSProperties, type MouseEvent } from 'react'
-import { ChevronDown, Download, MapPin, Share2, Sparkles, Star, Ticket, Users } from 'lucide-react'
+import { Dropdown } from './Dropdown'
+import { Download, MapPin, Share2, Sparkles, Star, Ticket, Users } from 'lucide-react'
 import { m } from 'motion/react'
 import { useCinematicMotion } from '../hooks/useCinematicMotion'
 import './stage/companion.css'
@@ -145,14 +146,10 @@ export function LiveWrapped({ concerts, memberName, onOpenScrapbook }: LiveWrapp
         </div>
         <div className="wrapped-controls">
           <a className="button wrapped-share" href="/?view=scrapbook" onClick={onOpenScrapbook}>Open Scrapbook</a>
-          <label className="wrapped-period">
+          <div className="wrapped-period">
             <span>Show me</span>
-            <select value={period} onChange={(event) => setPeriod(event.target.value === 'all' ? 'all' : Number(event.target.value))}>
-              <option value="all">All time</option>
-              {years.map((year) => <option key={year} value={year}>{year}</option>)}
-            </select>
-            <ChevronDown size={15} aria-hidden="true" />
-          </label>
+            <Dropdown label="Show me" value={String(period)} onChange={(value) => setPeriod(value === 'all' ? 'all' : Number(value))} options={[{ value: 'all', label: 'All time' }, ...years.map((year) => ({ value: String(year), label: String(year) }))]} />
+          </div>
           <button className="button wrapped-share" type="button" disabled={cardBusy} onClick={() => void shareSnapshot()}><Share2 size={16} aria-hidden="true" />{cardBusy ? 'Making card…' : shareLabel}</button>
         </div>
       </header>

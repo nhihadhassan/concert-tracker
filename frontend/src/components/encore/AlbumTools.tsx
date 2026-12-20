@@ -2,6 +2,8 @@ import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Album } from '../../types'
 import { encoreKey, jsonWrite, previewRequest, useFavorites, useListens, type FavoriteKind } from './api'
+import { Dropdown } from '../Dropdown'
+import { DatePicker } from '../DatePicker'
 
 function clientDate() {
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -104,6 +106,7 @@ export function AlbumTools({ scope, album, memberId }: { scope: string; album: A
   }
   const log = (event: FormEvent) => {
     event.preventDefault()
+    if (date > clientDate()) return
     updateListen.mutate({ listenedOn: date, enabled: true })
   }
   return (
@@ -118,13 +121,7 @@ export function AlbumTools({ scope, album, memberId }: { scope: string; album: A
       <form className="encore-actions" onSubmit={log}>
         <label>
           Listen date
-          <input
-            type="date"
-            required
-            max={clientDate()}
-            value={date}
-            onChange={(event) => setDate(event.target.value)}
-          />
+          <DatePicker name="listen_date" label="Listen date" required max={clientDate()} defaultValue={date} onDateChange={setDate} />
         </label>
         <button className="button button-secondary" disabled={updateListen.isPending}>
           Log listen
@@ -176,13 +173,7 @@ export function AlbumTools({ scope, album, memberId }: { scope: string; album: A
         >
           <label>
             Audience
-            <select
-              value={audience}
-              onChange={(event) => setAudience(event.target.value as SharedAlbum['audience'])}
-            >
-              <option value="friends">Friends</option>
-              <option value="followers">Followers</option>
-            </select>
+            <Dropdown label="Audience" value={audience} onChange={(value) => setAudience(value as SharedAlbum['audience'])} options={[{ value: 'friends', label: 'Friends' }, { value: 'followers', label: 'Followers' }]} />
           </label>
           {review.overall_score !== null ? (
             <label>

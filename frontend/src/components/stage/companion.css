@@ -187,7 +187,7 @@
 .app .companion-wrapped .wrapped-header h2 { font: 900 30px var(--stage-type); letter-spacing: 0; margin-top: 8px; text-transform: uppercase; }
 .app .companion-wrapped .wrapped-range { font-size: 11px; margin-top: 8px; }
 .app .companion-wrapped :is(.wrapped-period,.wrapped-share) { background: transparent; border: 1px solid var(--border-strong); border-radius: 3px; color: var(--text); }
-.app .companion-wrapped .wrapped-period select { min-height: 44px; color: var(--text); }
+.app .companion-wrapped .wrapped-period .dropdown-trigger { min-height: 44px; color: var(--text); }
 .app .companion-wrapped .wrapped-period:focus-within { outline: 2px solid var(--focus); outline-offset: 3px; }
 .app .companion-wrapped :is(.wrapped-share, .cinema-film-controls > button) { min-width: 44px; min-height: 44px; }
 .app .companion-wrapped .wrapped-stage-film { min-height: min(800px,calc(100svh - 160px)); border: 0; border-radius: 0; margin: 0 -6vw 45px; padding: 50px 6vw 30px; overflow: clip; background: #100d13; }

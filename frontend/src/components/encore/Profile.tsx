@@ -6,6 +6,7 @@ import { FriendsHighlights } from './Activity'
 import { PosterLink, StagePageHero } from './StageArtwork'
 import { apiRequest } from '../../lib/api'
 import { encoreKey, jsonWrite, previewRequest, useFavorites } from './api'
+import { Dropdown } from '../Dropdown'
 
 interface Preferences {
   handle: string | null
@@ -180,13 +181,7 @@ function PreferencesForm({
             onChange={(event) => setProfileName(event.target.value)}
           />
         </label>
-        <label>
-          Metro
-          <select value={metro} onChange={(event) => setMetro(event.target.value as '' | 'Toronto')}>
-            <option value="">Choose later</option>
-            <option value="Toronto">Toronto</option>
-          </select>
-        </label>
+        <Dropdown label="Metro" value={metro} onChange={(value) => setMetro(value as '' | 'Toronto')} options={[{ value: '', label: 'Choose later' }, { value: 'Toronto', label: 'Toronto' }]} />
         <label>
           Travel radius (km)
           <input
@@ -269,18 +264,11 @@ function Supporter({ scope }: { scope: string }) {
       <form className="encore-actions" onSubmit={submit}>
         <label>
           What would you use?
-          <select name="feature">
-            <option value="advanced_stats">Advanced stats</option>
-            <option value="recaps">Richer recaps</option>
-            <option value="media">More media storage</option>
-          </select>
+          <Dropdown name="feature" label="Feature" defaultValue="advanced_stats" options={[{ value: 'advanced_stats', label: 'Advanced stats' }, { value: 'recaps', label: 'Richer recaps' }, { value: 'media', label: 'More media storage' }]} />
         </label>
         <label>
           Billing preference
-          <select name="billing_period">
-            <option value="monthly">Monthly</option>
-            <option value="annual">Annual</option>
-          </select>
+          <Dropdown name="billing_period" label="Billing preference" defaultValue="monthly" options={[{ value: 'monthly', label: 'Monthly' }, { value: 'annual', label: 'Annual' }]} />
         </label>
         <button className="button button-secondary" disabled={interest.isPending}>
           Record interest

@@ -108,7 +108,7 @@ const isPreviewKind = (kind: string | null): kind is PreviewView =>
 type DashboardRoute =
   | PreviewRoute
   | { kind: 'concerts' }
-  | { kind: 'stage' }
+  | { kind: 'stage'; query?: string }
   | { kind: 'albums' }
   | { kind: 'friends'; eventId?: string }
   | { kind: 'album-detail'; albumId: string; editing: boolean }
@@ -146,7 +146,7 @@ const readDashboardRoute = (): DashboardRoute => {
     handle: params.get('handle') ?? undefined,
     setup: params.get('setup') === '1',
   }
-  if (params.get('view') === 'stage') return { kind: 'stage' }
+  if (view === 'stage') return { kind: 'stage', query: params.get('q')?.trim() || undefined }
   if (params.get('view') === 'stats') {
     return { kind: 'stats', scope: params.get('scope') === 'shared' ? 'shared' : 'personal' }
   }
@@ -154,11 +154,12 @@ const readDashboardRoute = (): DashboardRoute => {
   if (params.get('view') === 'scrapbook') return { kind: 'scrapbook' }
   if (params.get('view') === 'wrapped') return { kind: 'wrapped' }
   if (params.get('view') === 'albums') return { kind: 'albums' }
-  return { kind: params.get('view') === 'classic' ? 'concerts' : 'stage' }
+  return view === 'classic' ? { kind: 'concerts' } : { kind: 'stage', query: params.get('q')?.trim() || undefined }
 }
 
 const routeUrl = (route: DashboardRoute) => {
   const params = new URLSearchParams()
+  if (route.kind === 'stage' && route.query) params.set('q', route.query)
   if (route.kind === 'albums') params.set('view', 'albums')
   if (route.kind === 'friends') params.set(route.eventId ? 'show' : 'view', route.eventId ?? 'friends')
   if (route.kind === 'album-detail') {
@@ -285,7 +286,7 @@ function ConcertDashboard({ member }: DashboardProps) {
   const [artworkSaving, setArtworkSaving] = useState(false)
   const [formError, setFormError] = useState('')
   const [artworkError, setArtworkError] = useState('')
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useState(() => route.kind === 'stage' ? route.query ?? '' : '')
   const [status, setStatus] = useState('')
   const [genre, setGenre] = useState('')
   const [sort, setSort] = useState('date-desc')
@@ -319,6 +320,8 @@ function ConcertDashboard({ member }: DashboardProps) {
   useEffect(() => {
     const previous = previousRoute.current
     previousRoute.current = route
+    if (route.kind === 'stage' && route.query !== undefined) setSearch(route.query)
+    else if (previous.kind === 'stage' && previous.query !== undefined && route.kind === 'stage') setSearch('')
     const concertOverlayTransition = route.kind === 'detail'
       || (previous.kind === 'detail' && (route.kind === 'concerts' || route.kind === 'stage'))
     if (concertOverlayTransition) return
@@ -791,6 +794,17 @@ function ConcertDashboard({ member }: DashboardProps) {
       {stageView ? concertOverlay : <AnimatePresence onExitComplete={restoreConcertFocus}>{concertOverlay}</AnimatePresence>}
       </div>
       <footer className="encore-site-footer">
+        <form action="/" role="search" aria-label="Search concerts" onSubmit={(event) => {
+          event.preventDefault()
+          const query = String(new FormData(event.currentTarget).get('q') ?? '').trim()
+          if (query) navigate({ kind: 'stage', query })
+        }}>
+          <label htmlFor="encore-footer-search">Search concerts</label>
+          <div>
+            <input id="encore-footer-search" name="q" type="search" required maxLength={120} />
+            <button className="button button-secondary" type="submit">Search</button>
+          </div>
+        </form>
         <nav aria-label="Site footer">
           <a href="/?view=classic" aria-current={route.kind === 'concerts' ? 'page' : undefined} onClick={(event) => navigateFromLink(event, { kind: 'concerts' })}>Classic view</a>
         </nav>

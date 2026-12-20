@@ -4,6 +4,7 @@ import type { Concert } from '../../types'
 import { resizeArtwork } from '../../lib/artwork'
 import { buildConcertStory } from '../../lib/concertInsights'
 import { stageDate } from '../stage/stageDate'
+import { Dropdown } from '../Dropdown'
 import { ScrapbookEditor } from './ScrapbookEditor'
 import { buildScrapbook, emptyScrapbook, profileFields, readScrapbook, type ScrapbookDetails } from './scrapbookData'
 import './scrapbook.css'
@@ -247,9 +248,8 @@ export function WrappedScrapbook({ concerts, memberId, memberName, onBack }: {
   return <main className="scrapbook">
     <header className="scrap-topline">
       <h1 data-view-heading tabIndex={-1}>Wrapped Scrapbook</h1>
-      <label>Year <select value={year} onChange={(event) => setSelectedYear(Number(event.currentTarget.value))}>
-        {years.map((value) => <option key={value} value={value}>{value}</option>)}
-      </select></label>
+      <Dropdown label="Scrapbook year" value={String(year)} onChange={(value) => setSelectedYear(Number(value))}
+        options={years.map((value) => ({ value: String(value), label: String(value) }))} />
     </header>
     <ScrapbookYear key={storageKey} storageKey={storageKey} year={year} memberName={memberName} onBack={onBack}
       archive={attended} concerts={attended.filter((concert) => concert.date.startsWith(`${year}-`))} />

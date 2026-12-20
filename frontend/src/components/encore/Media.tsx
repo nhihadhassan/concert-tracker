@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { encoreFetch } from '../../lib/api'
+import { Dropdown } from '../Dropdown'
 import type { Concert } from '../../types'
 import { StagePageHero } from './StageArtwork'
 import { formatMediaSize, preparePhotoUpload } from './mediaUpload'
@@ -59,10 +60,7 @@ function PhotoUploadFields() {
       </label>
       <label>
         Photo quality
-        <select name="quality" defaultValue="compact">
-          <option value="compact">Compact · up to 1,600 px</option>
-          <option value="high">High quality · up to 2,400 px</option>
-        </select>
+        <Dropdown name="quality" label="Photo quality" defaultValue="compact" options={[{ value: 'compact', label: 'Compact · up to 1,600 px' }, { value: 'high', label: 'High quality · up to 2,400 px' }]} />
       </label>
     </>
   )
@@ -171,13 +169,7 @@ function MediaPreview({
       {item.is_mine && item.kind === 'recap_photo' && onAudienceChange ? (
         <label>
           Who can see this?
-          <select
-            value={item.audience}
-            onChange={(event) => onAudienceChange(event.target.value as 'private' | 'friends')}
-          >
-            <option value="private">Only me</option>
-            <option value="friends">Friends</option>
-          </select>
+          <Dropdown label="Who can see this?" value={item.audience} onChange={(value) => onAudienceChange(value as 'private' | 'friends')} options={[{ value: 'private', label: 'Only me' }, { value: 'friends', label: 'Friends' }]} />
         </label>
       ) : null}
       <div className="encore-media-actions">
@@ -357,10 +349,7 @@ export function Media({
           </label>
           <label>
             Who can see this?
-            <select name="audience" defaultValue="private">
-              <option value="private">Only me</option>
-              <option value="friends">Friends</option>
-            </select>
+            <Dropdown name="audience" label="Who can see this?" defaultValue="private" options={[{ value: 'private', label: 'Only me' }, { value: 'friends', label: 'Friends' }]} />
           </label>
           <label className="encore-media-consent">
             <input name="consent" type="checkbox" value="true" required />
@@ -515,11 +504,7 @@ export function Media({
           {capabilities.data.clip_compression ? (
             <label>
               Clip quality
-              <select name="quality" defaultValue="720p">
-                <option value="720p">Compact · up to 720p</option>
-                <option value="1080p">High quality · up to 1080p</option>
-                <option value="original">Keep original · up to {formatMediaSize(capabilities.data.clip_original_bytes)}</option>
-              </select>
+              <Dropdown name="quality" label="Clip quality" defaultValue="720p" options={[{ value: '720p', label: 'Compact · up to 720p' }, { value: '1080p', label: 'High quality · up to 1080p' }, { value: 'original', label: `Keep original · up to ${formatMediaSize(capabilities.data.clip_original_bytes)}` }]} />
             </label>
           ) : (
             <input type="hidden" name="quality" value="original" />

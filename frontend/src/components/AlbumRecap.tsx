@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Dropdown } from './Dropdown'
 import { buildAlbumRecaps } from '../lib/albumRecap'
 import type { Album } from '../types'
 
@@ -31,12 +32,7 @@ export function AlbumRecap({ albums, memberId }: { albums: Album[]; memberId: st
         {recaps.length > 1 ? (
           <label>
             Year
-            <select value={recap.year} onChange={(event) => {
-              setSelectedYear(Number(event.target.value))
-              setCopyStatus('')
-            }}>
-              {recaps.map(({ year }) => <option key={year} value={year}>{year}</option>)}
-            </select>
+            <Dropdown label="Year" value={String(recap.year)} onChange={(value) => { setSelectedYear(Number(value)); setCopyStatus('') }} options={recaps.map(({ year }) => ({ value: String(year), label: String(year) }))} />
           </label>
         ) : null}
       </div>
