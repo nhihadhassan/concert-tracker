@@ -420,7 +420,7 @@ export function Home({ scope, personalConcerts }: { scope: string; personalConce
         ref: scene.ref,
         onMouseEnter: () => setHovered(true),
         onMouseLeave: () => setHovered(false),
-        onFocus: () => setFocused(true),
+        onFocus: (event) => setFocused(event.target.matches('a, button')),
         onBlur: (event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false) },
       }} controls={slideCount > 1 ? (
         <div className="encore-hero-navigation" role="group" aria-label="Featured shows">
