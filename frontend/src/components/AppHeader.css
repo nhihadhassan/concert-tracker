@@ -107,7 +107,8 @@
   box-shadow: none;
   backdrop-filter: none;
 }
-.app .encore-header .encore-navigation a {
+.app .encore-header .encore-navigation > a,
+.app .encore-header .encore-profile-trigger {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -123,11 +124,54 @@
   font-size: 12px;
   font-weight: 600;
 }
-.app .encore-header .encore-navigation a:hover { color: #ffe0c9; }
-.app .encore-header .encore-navigation a.active {
+.app .encore-header .encore-navigation > a:hover,
+.app .encore-header .encore-profile-trigger:hover { color: #ffe0c9; }
+.app .encore-header .encore-navigation > a.active,
+.app .encore-header .encore-profile-trigger:is(.active, [aria-expanded='true']) {
   color: #ffe0c9;
   background: #2a1921;
   font-weight: 750;
+}
+.encore-profile-nav { display: flex; position: relative; }
+.encore-profile-trigger { cursor: pointer; -webkit-tap-highlight-color: #ff9d8333; }
+.encore-profile-trigger span { display: inline-flex; align-items: center; gap: 4px; }
+.encore-profile-trigger[aria-expanded='true'] .encore-profile-chevron { rotate: 180deg; }
+.app .encore-header .encore-profile-trigger:focus-visible,
+.app .encore-header .encore-profile-popover a:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -3px;
+}
+.encore-profile-popover {
+  position: absolute;
+  inset: 100% 0 auto auto;
+  z-index: 1;
+  width: min(13rem, calc(100vw - 16px));
+  max-height: min(70dvh, 30rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  margin: 0;
+  padding: .35rem;
+  border: 1px solid #503943;
+  border-radius: .45rem;
+  background: #211722;
+  box-shadow: 0 12px 30px #08060980;
+}
+.app .encore-header .encore-profile-popover a {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  min-height: 44px;
+  padding: .35rem .7rem;
+  border-radius: .25rem;
+  background: transparent;
+  color: #f5eee7;
+  font-size: .875rem;
+  text-decoration: none;
+}
+.app .encore-header .encore-profile-popover a:is(:hover, [aria-current]) {
+  background: #3a2531;
+  color: #ffe0c9;
 }
 @media (max-width: 1050px) {
   .app .encore-header .header-inner { width: calc(100% - 40px); gap: 12px; }
@@ -154,7 +198,8 @@
   .app .encore-header .header-actions .export-menu { width: auto; position: static; }
   .app .encore-header .export-menu-popover { top: calc(100% + 4px); right: 0; left: auto; }
   .app .encore-header .encore-navigation { gap: 0; }
-  .app .encore-header .encore-navigation a { flex: 1; padding: 0 6px; font-size: 11px; gap: 5px; }
+  .app .encore-header .encore-navigation > a,
+  .app .encore-header .encore-profile-trigger { flex: 1; padding: 0 6px; font-size: 11px; gap: 5px; }
   .app .encore-header .encore-navigation svg { width: 14px; }
 }
 @media (max-width: 380px) {
@@ -165,7 +210,8 @@
 }
 
 @media (max-width: 380px) {
-  .app .encore-header .encore-navigation a { padding-inline: 4px; gap: 3px; }
+  .app .encore-header .encore-navigation > a,
+  .app .encore-header .encore-profile-trigger { padding-inline: 4px; gap: 3px; }
   .app .encore-header .encore-navigation svg { width: 12px; }
 }
 
@@ -184,7 +230,8 @@
     padding-bottom: env(safe-area-inset-bottom, 0px);
     background: #120e12;
   }
-  .app .encore-preview-header .encore-preview-nav a {
+  .app .encore-preview-header .encore-preview-nav > a,
+  .app .encore-preview-header .encore-profile-trigger {
     flex: 1 1 0;
     min-width: 0;
     min-height: 56px;
@@ -192,7 +239,15 @@
     gap: 4px;
     padding: 6px 2px;
   }
-  .app .encore-preview-header .encore-preview-nav a svg { width: 19px; height: 19px; }
+  .app .encore-preview-header .encore-preview-nav > a svg,
+  .app .encore-preview-header .encore-profile-trigger > svg { width: 19px; height: 19px; }
+  .app .encore-preview-header .encore-profile-trigger .encore-profile-chevron { width: 12px; height: 12px; }
+  .encore-profile-nav { flex: 1 1 0; min-width: 0; }
+  .encore-profile-popover {
+    inset: auto 8px 100% auto;
+    max-height: min(calc(100dvh - 72px - env(safe-area-inset-bottom, 0px)), 29rem);
+    box-shadow: 0 -8px 30px #08060980;
+  }
   .app:has(.encore-preview-header) #encore-main {
     padding-bottom: calc(58px + env(safe-area-inset-bottom, 0px));
     scroll-margin-bottom: calc(58px + env(safe-area-inset-bottom, 0px));

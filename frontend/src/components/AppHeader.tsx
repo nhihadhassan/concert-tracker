@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react'
-import { BarChart3, CalendarPlus, Cloud, Disc3, Download, FileJson, FileUp, House, ListMusic, LogOut, Moon, Radio, Plus, RefreshCw, Settings, Sparkles, Sun, Table2, TriangleAlert, UserRound, WifiOff } from 'lucide-react'
+import { useEffect, useId, useRef, useState, type MouseEvent } from 'react'
+import { BarChart3, CalendarPlus, ChevronDown, Cloud, Disc3, Download, FileJson, FileUp, House, ListMusic, LogOut, Moon, Radio, Plus, RefreshCw, Settings, Sparkles, Sun, Table2, TriangleAlert, UserRound, WifiOff } from 'lucide-react'
 import { AnimatePresence, m } from 'motion/react'
 import type { PreviewView } from '../lib/metadata'
 import type { SyncState } from '../types'
 
-type HeaderView = PreviewView | 'concerts' | 'albums' | 'stats' | 'wrapped' | 'settings' | 'friends'
+type HeaderView = PreviewView | 'concerts' | 'albums' | 'stats' | 'wrapped' | 'settings' | 'friends' | 'saved-shows'
 
 interface AppHeaderProps {
   activeView: HeaderView
@@ -24,7 +24,7 @@ interface AppHeaderProps {
   onRestoreBackup?: () => void
   onSignOut?: () => void
   onThemeToggle?: () => void
-  onViewNavigate?: (event: MouseEvent<HTMLAnchorElement>, view: AppHeaderProps['activeView']) => void
+  onViewNavigate?: (event: MouseEvent<HTMLAnchorElement>) => void
 }
 
 const syncDisplay = (state: SyncState, pendingCount: number) => {
@@ -41,7 +41,6 @@ const previewNavigation = [
   { href: '/?view=home', icon: House, label: 'Home', view: 'home' },
   { href: '/?view=activity', icon: Radio, label: 'Activity', view: 'activity' },
   { href: '/', icon: ListMusic, label: 'Concerts', view: 'concerts' },
-  { href: '/?view=profile', icon: UserRound, label: 'Profile', view: 'profile' },
 ] as const
 
 const legacyNavigation = [
@@ -53,6 +52,80 @@ const legacyNavigation = [
   { href: '/?view=settings', icon: Settings, label: 'Settings', view: 'settings' },
 ] as const
 
+const profileNavigation = [
+  { href: '/?view=profile', label: 'Profile', view: 'profile' },
+  { href: '/?view=diary', label: 'Diary', view: 'diary' },
+  { href: '/?view=friends', label: 'Friends', view: 'friends' },
+  { href: '/?view=groups', label: 'Groups', view: 'groups' },
+  { href: '/?view=discover&saved=1', label: 'Saved shows', view: 'saved-shows' },
+  { href: '/?view=albums', label: 'Album reviews', view: 'albums' },
+  { href: '/?view=media', label: 'Photo recaps', view: 'media' },
+  { href: '/?view=stats', label: 'Stats', view: 'stats' },
+  { href: '/?view=wrapped', label: 'Wrapped', view: 'wrapped' },
+  { href: '/?view=settings', label: 'Settings', view: 'settings' },
+] as const
+
+function ProfileNavigation({ activeView, active, onViewNavigate }: Pick<AppHeaderProps, 'activeView' | 'onViewNavigate'> & {
+  active: boolean
+}) {
+  const [mode, setMode] = useState<'hover' | 'pressed' | null>(null)
+  const root = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const links = useRef<HTMLUListElement>(null)
+  const id = useId()
+  const expanded = mode !== null
+
+  useEffect(() => {
+    if (!expanded) return
+    const closeOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !root.current?.contains(event.target)) setMode(null)
+    }
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      setMode(null)
+      if (root.current?.contains(document.activeElement)) trigger.current?.focus()
+    }
+    document.addEventListener('pointerdown', closeOutside)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [expanded])
+
+  return (
+    <div ref={root} className="encore-profile-nav"
+      onPointerEnter={(event) => {
+        if (event.pointerType === 'mouse') setMode((current) => current ?? 'hover')
+      }}
+      onPointerLeave={(event) => {
+        if (event.pointerType === 'mouse' && !links.current?.contains(document.activeElement)) {
+          setMode((current) => current === 'hover' ? null : current)
+        }
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setMode(null)
+      }}>
+      <button ref={trigger} type="button" className={`encore-profile-trigger${active ? ' active' : ''}`}
+        aria-controls={id} aria-expanded={expanded}
+        onClick={() => setMode((current) => current === 'pressed' ? null : 'pressed')}>
+        <UserRound size={17} aria-hidden="true" />
+        <span>Profile<ChevronDown className="encore-profile-chevron" size={13} aria-hidden="true" /></span>
+      </button>
+      <ul ref={links} id={id} className="encore-profile-popover" aria-label="Profile shortcuts" hidden={!expanded}>
+        {profileNavigation.map(({ href, label, view }) => (
+          <li key={view}>
+            <a href={href} aria-current={activeView === view ? 'page' : undefined} onClick={(event) => {
+              setMode(null)
+              onViewNavigate?.(event)
+            }}>{label}</a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 function PrimaryNavigation({ activeView, onViewNavigate, hasFriends, hasPreview }: Pick<AppHeaderProps, 'activeView' | 'onViewNavigate' | 'hasFriends' | 'hasPreview'>) {
   const items = hasPreview ? previewNavigation : legacyNavigation.filter((item) => hasFriends || item.view !== 'friends')
   const section = hasPreview
@@ -63,10 +136,12 @@ function PrimaryNavigation({ activeView, onViewNavigate, hasFriends, hasPreview 
       {items.map(({ href, icon: Icon, label, view }) => (
         <a key={view} href={href} className={section === view ? 'active' : ''}
           aria-current={section === view ? (activeView === view ? 'page' : 'location') : undefined}
-          onClick={(event) => onViewNavigate?.(event, view)}>
+          onClick={onViewNavigate}>
           <Icon size={17} aria-hidden="true" />{label}
         </a>
       ))}
+      {hasPreview ? <ProfileNavigation key={section} activeView={activeView} active={section === 'profile'}
+        onViewNavigate={onViewNavigate} /> : null}
     </nav>
   )
 }

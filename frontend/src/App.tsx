@@ -278,6 +278,7 @@ function ConcertDashboard({ member }: DashboardProps) {
         ? 'albums'
         : 'concerts'
   const previewScope = member.commercial_enabled ? scope : undefined
+  const headerView = route.kind === 'discover' && route.saved ? 'saved-shows' : activeView
   const profileLibrary = route.kind === 'profile' && !route.handle && Boolean(previewScope)
   const albumCloud = useAlbumLibrary(activeView === 'albums' || profileLibrary || (activeView === 'diary' && Boolean(previewScope)), scope)
   const [darkMode, setDarkMode] = useState(() => localStorage.getItem('concert-theme') !== 'light')
@@ -397,10 +398,8 @@ function ConcertDashboard({ member }: DashboardProps) {
     navigate(nextRoute, replace)
   }, [navigate])
 
-  const navigateHeader = (event: MouseEvent<HTMLAnchorElement>, view: typeof activeView) => {
-    if (view === 'stats') return navigateFromLink(event, { kind: 'stats', scope: 'personal' })
-    return navigateFromLink(event, { kind: view === 'concerts' ? 'stage' : view })
-  }
+  const navigateHeader = (event: MouseEvent<HTMLAnchorElement>) =>
+    navigateFromLink(event, readDashboardRoute(new URL(event.currentTarget.href)))
 
   const library = cloud.library
   const selectedConcert = route.kind === 'detail' ? library?.concerts.find((concert) => concert.id === route.concertId) ?? null : null
@@ -751,7 +750,7 @@ function ConcertDashboard({ member }: DashboardProps) {
   if (!library) {
     return <div className={darkMode ? 'app stage-site theme-dark' : 'app stage-site theme-light'}>
       <a className="skip-link" href="#encore-main">Skip to content</a>
-      <AppHeader activeView={activeView} hasFriends={Boolean(member.friends_enabled)} hasPreview={Boolean(previewScope)} darkMode={darkMode} loading memberName={member.display_name} pendingCount={cloud.pendingCount} syncState={cloud.syncState} onHome={(event) => navigateFromLink(event, { kind: 'stage' })} onViewNavigate={navigateHeader} />
+      <AppHeader activeView={headerView} hasFriends={Boolean(member.friends_enabled)} hasPreview={Boolean(previewScope)} darkMode={darkMode} loading memberName={member.display_name} pendingCount={cloud.pendingCount} syncState={cloud.syncState} onHome={(event) => navigateFromLink(event, { kind: 'stage' })} onViewNavigate={navigateHeader} />
       <div id="encore-main">
         {route.kind === 'settings' ? <ConcertRatingSettings /> : <main aria-label="Loading concert library" aria-busy="true">
           {syncNotices}
@@ -811,7 +810,7 @@ function ConcertDashboard({ member }: DashboardProps) {
   return (
     <div className={darkMode ? 'app stage-site theme-dark' : 'app stage-site theme-light'} data-encore-motion={!stageMotionDisabled}>
       <a className="skip-link" href="#encore-main">Skip to content</a>
-      <AppHeader activeView={activeView} hasFriends={Boolean(member.friends_enabled)} hasPreview={Boolean(previewScope)} addLabel={activeView === 'albums' ? 'Find album' : 'Add concert'} darkMode={darkMode} memberName={member.display_name} pendingCount={cloud.pendingCount} syncState={cloud.syncState} onAdd={activeView === 'albums' ? () => setAlbumDialogOpen(true) : openNew} onExportCalendar={exportCalendar} onExportCsv={() => void exportCsv()} onExportJson={exportJson} onHome={(event) => navigateFromLink(event, { kind: 'stage' })} onRestoreBackup={!member.library_id || member.role === 'owner' ? () => setRestoreOpen(true) : undefined} onSignOut={signOut} onThemeToggle={toggleTheme} onViewNavigate={navigateHeader} />
+      <AppHeader activeView={headerView} hasFriends={Boolean(member.friends_enabled)} hasPreview={Boolean(previewScope)} addLabel={activeView === 'albums' ? 'Find album' : 'Add concert'} darkMode={darkMode} memberName={member.display_name} pendingCount={cloud.pendingCount} syncState={cloud.syncState} onAdd={activeView === 'albums' ? () => setAlbumDialogOpen(true) : openNew} onExportCalendar={exportCalendar} onExportCsv={() => void exportCsv()} onExportJson={exportJson} onHome={(event) => navigateFromLink(event, { kind: 'stage' })} onRestoreBackup={!member.library_id || member.role === 'owner' ? () => setRestoreOpen(true) : undefined} onSignOut={signOut} onThemeToggle={toggleTheme} onViewNavigate={navigateHeader} />
       <div id="encore-main" tabIndex={-1}>
       {isPreviewRoute(route) ? <Suspense fallback={<ViewLoading />}>{renderPreview(route)}</Suspense> : stageView ? <Suspense fallback={<ViewLoading />}><StageConcerts chronological={sort === 'date-desc' || sort === 'date-asc'} concerts={filteredConcerts} allConcerts={archiveConcerts} personalConcerts={personalConcerts} memberId={member.user_id} queuedReviewIds={cloud.queuedReviewIds} reviewIssues={cloud.reviewIssues} onReview={(concert, opener) => openStageEditor(concert, opener, 'review')} onConfirmAttendance={(concert, opener) => openStageEditor(concert, opener, 'attendance')} onOpen={openConcert} onAdd={openNew} onClearSearch={() => setSearch('')} search={search}>
         {(yearFilter, yearActive) => <>

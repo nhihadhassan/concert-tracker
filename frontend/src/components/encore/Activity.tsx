@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowRight, ArrowUpRight, ChevronRight, Pause, Play } from 'lucide-react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowRight, ArrowUpRight, ChevronRight, Pause, Play, SlidersHorizontal, Ticket } from 'lucide-react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCinematicMotion, useCinematicScene } from '../../hooks/useCinematicMotion'
 import type { Concert } from '../../types'
@@ -42,6 +42,9 @@ interface ActivityPage {
 }
 
 const activityLink = (id: string) => `/?view=activity&post=${encodeURIComponent(id)}`
+const entryLink = (entry: ActivityEntry) => entry.audience === 'private' && entry.journal_id
+  ? `/?concert=${encodeURIComponent(entry.journal_id)}`
+  : activityLink(entry.id)
 const titleOf = (entry: ActivityEntry) => (entry.category === 'album' ? entry.title : entry.artist)
 const actionOf = (entry: ActivityEntry) =>
   entry.audience === 'private' ? 'Reviewed in Diary'
@@ -59,20 +62,28 @@ const detailOf = (entry: ActivityEntry) =>
   ]
     .filter(Boolean)
     .join(' · ')
-const formatPublished = (value: string) =>
-  new Intl.DateTimeFormat('en-CA', { month: 'short', day: 'numeric', timeZone: 'America/Toronto' }).format(
-    new Date(value),
-  )
-
-const activityMonthLabel = new Intl.DateTimeFormat('en-CA', {
-  month: 'long', year: 'numeric', timeZone: 'America/Toronto',
+const feedTimeZone = 'America/Toronto'
+const publishedDate = new Intl.DateTimeFormat('en-CA', {
+  month: 'short', day: 'numeric', timeZone: feedTimeZone,
 })
+const feedDate = new Intl.DateTimeFormat('en-CA', {
+  month: 'long', day: 'numeric', year: 'numeric', timeZone: feedTimeZone,
+})
+const civilDate = new Intl.DateTimeFormat('sv-SE', { timeZone: feedTimeZone })
+const relativeTime = new Intl.RelativeTimeFormat('en-CA', { style: 'short' })
+const formatPublished = (value: string) => publishedDate.format(new Date(value))
+
+function publishedLabel(value: string, now: Date) {
+  const date = new Date(value)
+  const minutes = Math.floor((now.getTime() - date.getTime()) / 60_000)
+  if (minutes >= 0 && minutes < 60) return relativeTime.format(-minutes, 'minute')
+  if (minutes >= 60 && minutes < 1_440) return relativeTime.format(-Math.floor(minutes / 60), 'hour')
+  return formatPublished(value)
+}
 
 function ActivityRow({ entry }: { entry: ActivityEntry }) {
   const { disabled } = useCinematicMotion()
-  const href = entry.audience === 'private' && entry.journal_id
-    ? `/?concert=${encodeURIComponent(entry.journal_id)}`
-    : activityLink(entry.id)
+  const href = entryLink(entry)
   return (
     <article className="encore-activity-row" data-motion-disabled={disabled}>
       <a href={href} className="encore-activity-art" tabIndex={-1} aria-hidden="true">
@@ -96,6 +107,90 @@ function ActivityRow({ entry }: { entry: ActivityEntry }) {
         <ChevronRight size={19} aria-hidden="true" />
       </div>
     </article>
+  )
+}
+
+function FeedEntry({ entry, now }: { entry: ActivityEntry; now: Date }) {
+  const title = titleOf(entry)
+  const href = entryLink(entry)
+  const name = entry.is_mine ? 'You' : entry.display_name
+  const initials = name.trim().split(/\s+/u).slice(0, 2).map((part) => Array.from(part)[0]).join('')
+  const avatar = <span className="encore-feed-avatar" aria-hidden="true">{initials.toLocaleUpperCase()}</span>
+  const timestamp = <time dateTime={entry.published_at} title={feedDate.format(new Date(entry.published_at))}>
+    {publishedLabel(entry.published_at, now)}
+  </time>
+  if (entry.kind === 'going') return (
+    <article className="encore-feed-going">
+      {avatar}
+      <Ticket size={16} aria-hidden="true" />
+      <p><strong>{name}</strong> {entry.is_mine ? 'are' : 'is'} going to <a href={href}>{title}</a>
+        <span className="encore-feed-meta">{detailOf(entry)}</span>
+      </p>
+      {timestamp}
+    </article>
+  )
+
+  const [score, scale] = scoreOf(entry)?.split('/') ?? []
+  return (
+    <article className="encore-feed-review">
+      <a href={href} className="encore-feed-art" tabIndex={-1} aria-hidden="true">
+        <StageArtwork image={entry.artwork_url} kind={entry.category} />
+      </a>
+      <div className="encore-feed-copy">
+        <div className="encore-feed-byline">
+          {avatar}
+          <span><strong>{name}</strong> {entry.audience === 'private' ? 'reviewed in Diary' :
+            entry.category === 'album' ? 'shared an album review' : 'shared a concert review'}</span>
+          {timestamp}
+        </div>
+        <div className="encore-feed-title">
+          <h3><a href={href}>{title}</a></h3>
+          {score != null ? <>
+            <span className="encore-feed-score" aria-hidden="true">{score}<small>/{scale}</small></span>
+            <span className="sr-only">{`Rating ${score} out of ${scale}`}</span>
+          </> : null}
+        </div>
+        {entry.category === 'concert' ? <ConcertCardMeta venue={entry.title} date={entry.local_date} /> :
+          <p className="encore-feed-meta">{[detailOf(entry), 'Album'].filter(Boolean).join(' · ')}</p>}
+        {entry.review_text ? <>
+          <p className="encore-feed-excerpt">{entry.review_text}</p>
+          <a className="encore-feed-read" href={href} aria-label={`Read review of ${title}`}>
+            Read review <ArrowRight size={14} aria-hidden="true" />
+          </a>
+        </> : null}
+      </div>
+    </article>
+  )
+}
+
+function useFriendsGoing(scope: string, enabled = true) {
+  return useQuery({
+    queryKey: [...encoreKey(scope), 'home', 'plans'],
+    queryFn: ({ signal }) => previewRequest<ActivityEntry[]>(scope, '/friends-going', { signal }),
+    enabled,
+  })
+}
+
+function FriendsGoingRail({ entries }: { entries: ActivityEntry[] }) {
+  if (!entries.length) return null
+  return (
+    <aside className="encore-feed-plans" aria-labelledby="encore-feed-plans-heading">
+      <h2 id="encore-feed-plans-heading">Friends going</h2>
+      <ul>
+        {entries.map((entry) => (
+          <li key={entry.id}>
+            <a href={entryLink(entry)}>
+              <StageArtwork image={entry.artwork_url} />
+              <span className="encore-feed-plan-copy">
+                <strong>{titleOf(entry)}</strong>
+                <ConcertCardMeta venue={entry.title} date={entry.local_date} />
+              </span>
+              <ArrowRight size={15} aria-hidden="true" />
+            </a>
+          </li>
+        ))}
+      </ul>
+    </aside>
   )
 }
 
@@ -223,6 +318,11 @@ const peopleFilters = [
   ['following', 'Following'],
   ['me', 'Me'],
 ] as const
+const postTypes = [
+  { value: 'all', label: 'All posts' },
+  { value: 'concert', label: 'Concerts' },
+  { value: 'album', label: 'Albums' },
+]
 
 export function Activity({ scope, post, people }: { scope: string; post?: string; people?: string }) {
   const [relationship, setRelationship] = useState(peopleFilters.find(([value]) => value === people)?.[0] ?? 'all')
@@ -241,6 +341,7 @@ export function Activity({ scope, post, people }: { scope: string; post?: string
     },
     getNextPageParam: (page) => page.cursor ?? undefined,
   })
+  const plans = useFriendsGoing(scope, !post)
   const sentinel = useRef<HTMLDivElement>(null)
   const { fetchNextPage, hasNextPage, isFetching, isFetchNextPageError } = feed
   useEffect(() => {
@@ -258,57 +359,63 @@ export function Activity({ scope, post, people }: { scope: string; post?: string
 
   if (post) return <DirectPost scope={scope} post={post} />
   const entries = feed.data?.pages.flatMap((page) => page.entries) ?? []
+  const now = new Date()
+  const today = civilDate.format(now)
+  const midnight = Date.parse(`${today}T00:00:00Z`)
+  const yesterday = new Date(midnight - 86_400_000).toISOString().slice(0, 10)
+  const upcoming = plans.isSuccess ? plans.data.slice(0, 3) : []
   return (
     <main className="encore-preview encore-activity">
-      <StagePageHero label="Activity" image={entries.find((entry) => entry.artwork_url)?.artwork_url} />
-      <div className="encore-activity-content">
-        <div className="encore-activity-controls">
-          <div className="encore-filters" aria-label="Filter by people" role="group">
-            {peopleFilters.map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={relationship === value}
-                onClick={() => setRelationship(value)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <Dropdown label="Post type" value={category} onChange={setCategory} options={[{ value: 'all', label: 'All posts' }, { value: 'concert', label: 'Concerts' }, { value: 'album', label: 'Albums' }]} />
+      <header className="encore-feed-header">
+        <h1 data-view-heading tabIndex={-1}>Activity</h1>
+      </header>
+      <div className="encore-feed-layout">
+        <div className="encore-feed-people" aria-label="Filter by people" role="group">
+          {peopleFilters.map(([value, label]) => (
+            <button key={value} type="button" aria-pressed={relationship === value}
+              onClick={() => setRelationship(value)}>{label}</button>
+          ))}
         </div>
-        {feed.isPending ? <p role="status">Loading Activity…</p> : null}
-        {feed.error ? <p role="alert">{feed.error.message}</p> : null}
-        {feed.isSuccess && !entries.length ? (
-          <div className="encore-activity-empty">
-            <h2>{relationship === 'friends' || relationship === 'following' ? 'No shared posts yet' : 'No activity yet'}</h2>
-            <a href={relationship === 'friends' || relationship === 'following' ? '/?view=friends' : '/?view=diary'}>
-              {relationship === 'friends' || relationship === 'following' ? 'Open Friends' : 'Open your diary'}
-              <ArrowRight size={16} aria-hidden="true" />
-            </a>
-          </div>
-        ) : null}
-        <div className="encore-activity-stream">
+        <div className="encore-feed-filter">
+          <SlidersHorizontal size={17} aria-hidden="true" />
+          <Dropdown label="Post type" value={category} onChange={setCategory} options={postTypes} />
+        </div>
+        <section className="encore-feed-stream" aria-label="Activity feed">
+          {feed.isPending ? <p role="status">Loading Activity…</p> : null}
+          {feed.error ? <p role="alert">{feed.error.message}</p> : null}
+          {feed.isSuccess && !entries.length ? (
+            <div className="encore-feed-empty">
+              <h2>{relationship === 'friends' || relationship === 'following' ? 'No shared posts yet' : 'No activity yet'}</h2>
+              <a href={relationship === 'friends' || relationship === 'following' ? '/?view=friends' : '/?view=diary'}>
+                {relationship === 'friends' || relationship === 'following' ? 'Open Friends' : 'Open your diary'}
+                <ArrowRight size={16} aria-hidden="true" />
+              </a>
+            </div>
+          ) : null}
           {entries.map((entry, index) => {
-            const month = activityMonthLabel.format(new Date(entry.published_at))
+            const date = new Date(entry.published_at)
+            const day = civilDate.format(date)
             const previous = entries[index - 1]
-            const startsMonth = !previous || month !== activityMonthLabel.format(new Date(previous.published_at))
+            const startsDay = !previous || day !== civilDate.format(new Date(previous.published_at))
             return (
-              <div key={`${entry.audience}:${entry.id}`}>
-                {startsMonth ? <p className="encore-activity-month">{month}</p> : null}
-                <ActivityRow entry={entry} />
-              </div>
+              <Fragment key={`${entry.audience}:${entry.id}`}>
+                {startsDay ? <h2 className="encore-feed-day">
+                  {day === today ? 'Today' : day === yesterday ? 'Yesterday' : feedDate.format(date)}
+                </h2> : null}
+                <FeedEntry entry={entry} now={now} />
+              </Fragment>
             )
           })}
-        </div>
-        {feed.hasNextPage ? (
-          <div ref={sentinel} className="encore-activity-pagination">
-            <button className="button button-secondary" type="button"
-              onClick={() => void fetchNextPage({ cancelRefetch: false })} disabled={isFetching}>
-              {feed.isFetchingNextPage ? 'Loading older activity…' : isFetchNextPageError ? 'Retry older activity' : 'Load older activity'}
-            </button>
-          </div>
-        ) : null}
+          {feed.hasNextPage ? (
+            <div ref={sentinel} className="encore-activity-pagination">
+              <button className="button button-secondary" type="button"
+                onClick={() => void fetchNextPage({ cancelRefetch: false })} disabled={isFetching}>
+                {feed.isFetchingNextPage ? 'Loading older activity…' : isFetchNextPageError ? 'Retry older activity' : 'Load older activity'}
+              </button>
+            </div>
+          ) : null}
+        </section>
+        <FriendsGoingRail entries={upcoming} />
       </div>
     </main>
   )
@@ -397,10 +504,7 @@ export function Home({ scope, personalConcerts }: { scope: string; personalConce
     return () => window.clearInterval(timer)
   }, [rotating, slideCount])
 
-  const plans = useQuery({
-    queryKey: [...encoreKey(scope), 'home', 'plans'],
-    queryFn: () => previewRequest<ActivityEntry[]>(scope, '/friends-going'),
-  })
+  const plans = useFriendsGoing(scope)
   const popular = useQuery({
     queryKey: [...encoreKey(scope), 'home', 'popular'],
     queryFn: () => previewRequest<PopularShow[]>(scope, '/popular'),
