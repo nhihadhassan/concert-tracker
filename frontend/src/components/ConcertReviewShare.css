@@ -124,15 +124,123 @@
   outline-offset: 3px;
 }
 
+.review-card-controls > p {
+  order: -2;
+}
+
+.review-card-editor {
+  order: -1;
+}
+
+.concert-review-share .review-card-edit {
+  display: none;
+}
+
+.review-card-action-icon {
+  display: grid;
+  place-items: center;
+}
+
 @media (max-width: 600px) {
   .concert-review-share {
-    padding: 14px;
+    position: fixed;
+    inset: auto 8px max(8px, env(safe-area-inset-bottom)) 8px;
+    width: auto;
+    max-width: none;
+    max-height: calc(100dvh - 24px - env(safe-area-inset-bottom));
+    margin: 0;
+    padding: 12px 0 16px;
+    border-color: #4e3c46;
+    border-radius: 28px;
+    background: linear-gradient(160deg, #2a2029, #1c171d 65%);
+    box-shadow: 0 -16px 48px #08070b60;
   }
+
+  .concert-review-share::backdrop {
+    background: #08070ba8;
+  }
+
+  .concert-review-share > header {
+    padding-inline: 20px 12px;
+  }
+
+  .concert-review-share h2 {
+    font-size: 27px;
+  }
+
+  .review-card-close {
+    border-color: transparent;
+    border-radius: 50%;
+    background: #ffffff12;
+  }
+
   .review-card-layout {
     grid-template-columns: 1fr;
-    gap: 12px;
+    margin-top: 4px;
+    gap: 16px;
   }
+
   .review-card-preview {
-    width: min(100%, 240px, 28dvh);
+    width: min(56vw, 29dvh, 260px);
+    border-radius: 12px;
+    box-shadow: 0 8px 22px #08080c90;
+  }
+
+  .review-card-controls {
+    gap: 10px;
+  }
+
+  .review-card-controls > p:first-child {
+    display: none;
+  }
+
+  .review-card-editor {
+    order: 0;
+    margin: 0 16px;
+  }
+
+  .review-card-editor:not(.is-open) {
+    display: none;
+  }
+
+  .review-card-actions {
+    justify-content: center;
+    gap: clamp(8px, 4vw, 18px);
+    padding: 12px 10px 0;
+    border-top: 1px solid #ffffff24;
+  }
+
+  .app .concert-detail-overlay .concert-review-share .review-card-actions .review-card-action {
+    display: inline-flex;
+    flex-direction: column;
+    gap: 6px;
+    width: clamp(72px, 20vw, 96px);
+    padding: 0 0 4px;
+    border: 0;
+    background: transparent;
+    color: #f5eee7;
+    box-shadow: none;
+    font-size: 0.75rem;
+    line-height: 1.3;
+  }
+
+  .review-card-action-icon {
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    background: #ffffff17;
+  }
+
+  .review-card-action.button-primary .review-card-action-icon {
+    background: #ff986e;
+    color: #1a0e12;
+  }
+
+  .review-card-controls > [role='alert'] {
+    padding-inline: 16px;
+  }
+
+  .concert-review-share textarea {
+    font-size: 16px;
   }
 }

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { Download, Share, X } from 'lucide-react'
+import { Download, PencilLine, Share, X } from 'lucide-react'
 import { useConcertRating } from '../hooks/useConcertRating'
 import { resizeArtwork } from '../lib/artwork'
 import { downloadBlob } from '../lib/exports'
@@ -21,7 +21,10 @@ export function ConcertReviewShare({ concert, notes }: { concert: Concert; notes
   const trigger = useRef<HTMLButtonElement>(null)
   const modal = useRef<HTMLDialogElement>(null)
   const headingId = useId()
+  const editorId = useId()
+  const editor = useRef<HTMLLabelElement>(null)
   const [open, setOpen] = useState(false)
+  const [editing, setEditing] = useState(false)
   const [line, setLine] = useState('')
   const [card, setCard] = useState<{ line: string; file: File; url: string } | null>(null)
   const [error, setError] = useState('')
@@ -34,6 +37,10 @@ export function ConcertReviewShare({ concert, notes }: { concert: Concert; notes
     const dialog = modal.current
     if (open && dialog && !dialog.open) dialog.showModal()
   }, [open])
+
+  useEffect(() => {
+    if (editing) editor.current?.scrollIntoView({ block: 'nearest' })
+  }, [editing])
 
   useEffect(() => {
     if (!open) return
@@ -80,6 +87,7 @@ export function ConcertReviewShare({ concert, notes }: { concert: Concert; notes
   return <>
     <button ref={trigger} className="button button-primary" type="button" aria-haspopup="dialog" onClick={() => {
       setCard(null)
+      setEditing(false)
       setError('')
       setLine(reviewExcerpt(notes))
       setOpen(true)
@@ -88,6 +96,13 @@ export function ConcertReviewShare({ concert, notes }: { concert: Concert; notes
     </button>
     {open ? <dialog ref={modal} className="concert-review-share" aria-labelledby={headingId}
       onCancel={(event) => event.stopPropagation()}
+      onClick={(event) => {
+        if (event.target !== event.currentTarget) return
+        const bounds = event.currentTarget.getBoundingClientRect()
+        if (event.clientX < bounds.left || event.clientX >= bounds.right || event.clientY < bounds.top || event.clientY >= bounds.bottom) {
+          modal.current?.close()
+        }
+      }}
       onClose={() => {
         setOpen(false)
         trigger.current?.focus({ preventScroll: true })
@@ -106,19 +121,27 @@ export function ConcertReviewShare({ concert, notes }: { concert: Concert; notes
         </div>
         <div className="review-card-controls">
           <p>1080 × 1920 · Instagram Story</p>
-          <label>Review line <span>(optional)</span>
+          <div className="review-card-actions">
+            {nativeShare ? <button className="button button-primary review-card-action" type="button" disabled={sharing} onClick={() => void shareCard()}>
+              <span className="review-card-action-icon"><Share size={20} aria-hidden="true" /></span>Share card
+            </button> : null}
+            <button className={`button ${nativeShare ? 'button-secondary' : 'button-primary'} review-card-action`} type="button" disabled={!ready} onClick={() => {
+              if (ready) downloadBlob(ready.file, ready.file.name)
+            }}>
+              <span className="review-card-action-icon"><Download size={20} aria-hidden="true" /></span>Save PNG
+            </button>
+            <button className="button button-secondary review-card-action review-card-edit" type="button" aria-expanded={editing}
+              aria-controls={editorId} onClick={() => setEditing((value) => !value)}>
+              <span className="review-card-action-icon"><PencilLine size={20} aria-hidden="true" /></span>Edit line
+            </button>
+          </div>
+          <label id={editorId} ref={editor} className={`review-card-editor${editing ? ' is-open' : ''}`}>Review line <span>(optional)</span>
             <textarea rows={3} maxLength={lineLimit} value={line} onChange={(event) => {
               setCard(null)
               setError('')
               setLine(event.target.value)
             }} />
           </label>
-          <div className="review-card-actions">
-            {nativeShare ? <button className="button button-primary" type="button" disabled={sharing} onClick={() => void shareCard()}><Share size={16} aria-hidden="true" />Share card</button> : null}
-            <button className={`button ${nativeShare ? 'button-secondary' : 'button-primary'}`} type="button" disabled={!ready} onClick={() => {
-              if (ready) downloadBlob(ready.file, ready.file.name)
-            }}><Download size={16} aria-hidden="true" />Save PNG</button>
-          </div>
           {ready && error ? <p role="alert">{error}</p> : null}
         </div>
       </div>
