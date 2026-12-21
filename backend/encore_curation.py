@@ -6,18 +6,19 @@
 from __future__ import annotations
 
 import calendar
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Literal, Optional
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from pydantic import Field, HttpUrl, model_validator
 
 from backend.account_data import AccountData
 from backend.album_models import StrictAlbumInput
 from backend.album_routes import _find_album
 from backend.encore_activity import BLOCKED, commercial_account
+from backend.encore_release_catalog import CATALOG_DAYS, artist_key, personalized_releases
 from backend.friends_routes import _needs_profile
 from backend.library_routes import _find_concert
 
@@ -300,6 +301,28 @@ def releases(
     end: Optional[date] = None,
     rest: AccountData = Depends(commercial_account),
 ):
+    return _release_entries(rest, artist, start, end)
+
+
+@router.get("/releases/calendar")
+def release_calendar(
+    background: BackgroundTasks,
+    artist: str = Query("", max_length=160),
+    start: Optional[date] = None,
+    end: Optional[date] = None,
+    rest: AccountData = Depends(commercial_account),
+):
+    today = datetime.now(ZoneInfo("America/Toronto")).date()
+    start = start or today
+    if end and end < start:
+        raise HTTPException(422, "End date must follow the start date")
+    automatic, status = [], "outside_window"
+    if start <= today + timedelta(days=CATALOG_DAYS) and (end is None or end >= today):
+        automatic, status = personalized_releases(rest, background, today)
+    return {"entries": _release_entries(rest, artist, start, end, automatic), "catalog": status}
+
+
+def _release_entries(rest, artist, start, end, automatic=()):
     start = start or datetime.now(ZoneInfo("America/Toronto")).date()
     if end and end < start:
         raise HTTPException(422, "End date must follow the start date")
@@ -354,13 +377,18 @@ def releases(
         )
     matches = []
     known = {}
-    for record in records:
+    saved_count = len(records)
+    for index, record in enumerate([*records, *automatic]):
         try:
             first, last, precision = date_span(record["date"])
         except ValueError:
             continue
-        key = (record["artist"].casefold(), record["title"].casefold())
-        known.setdefault(key, []).append((first, last))
+        key = (artist_key(record["artist"]), artist_key(record["title"]))
+        # Preserve a journal or saved-source entry when the catalog corroborates its date.
+        recorded = known.setdefault(key, [])
+        if index >= saved_count and (first, last) in recorded:
+            continue
+        recorded.append((first, last))
         if (
             artist.strip().casefold() in record["artist"].casefold()
             and last >= start

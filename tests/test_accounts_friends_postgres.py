@@ -1547,3 +1547,80 @@ def test_preview_discovery_save_and_release_precision(commercial_lab, monkeypatc
     assert [row["precision"] for row in dates] == ["month", "day"]
     assert all(row["conflicting"] for row in dates)
     assert lab.client.get(release_path, headers=visitor).json() == []
+
+
+def test_upcoming_catalog_refresh_and_personalization(commercial_lab, monkeypatch):
+    from backend import encore_release_catalog
+
+    lab = commercial_lab
+    migration = ROOT / "db/neon/migrations/20261221130000_encore_release_catalog.sql"
+    lab.db.execute(migration.read_text())
+    monkeypatch.setenv("ENCORE_AUTOMATIC_RELEASES", "1")
+    calls = []
+
+    def catalog(url, *, params, **_):
+        import httpx
+
+        assert url == "https://api.listenbrainz.org/1/explore/fresh-releases/"
+        assert params["past"] == "false" and params["future"] == "true"
+        assert set(params) == {"release_date", "days", "past", "future"}
+        calls.append(params)
+        today = date.fromisoformat(params["release_date"])
+        announced = (today + timedelta(days=12)).isoformat()
+        return httpx.Response(
+            200,
+            request=httpx.Request("GET", url),
+            json={
+                "payload": {
+                    "releases": [
+                        {
+                            "release_group_mbid": str(uuid4()),
+                            "artist_credit_name": artist,
+                            "release_name": title,
+                            "release_date": announced,
+                            "release_group_primary_type": kind,
+                        }
+                        for artist, title, kind in (
+                            ("Followed Artist", "New Album", "Album"),
+                            ("Listened Artist", "New EP", "EP"),
+                            ("Listened Artist", "New Single", "Single"),
+                            ("Unrelated Artist", "Unrelated Album", "Album"),
+                        )
+                    ]
+                }
+            },
+        )
+
+    monkeypatch.setattr(encore_release_catalog.httpx, "get", catalog)
+    owner, visitor = lab.headers["owner"], lab.headers["visitor"]
+    base = f"{PREVIEW}/releases/calendar"
+    assert lab.client.get(base, headers=visitor).json() == {"entries": [], "catalog": "no_artists"}
+    preference = {
+        "artist_key": "artist:name:followed artist",
+        "artist": "Followed Artist",
+        "state": "interested",
+    }
+    assert lab.client.put(
+        f"{PREVIEW}/artist-preferences", headers=owner, json=preference
+    ).is_success
+    album_id = lab.client.get("/v1/albums", headers=owner).json()["albums"][0]["id"]
+    lab.db.execute("update public.albums set artist = 'Listened Artist' where id = %s", (album_id,))
+    listened = (date.today() - timedelta(days=2)).isoformat()
+    assert lab.client.put(f"{PREVIEW}/listens/{album_id}/{listened}", headers=owner).is_success
+    assert lab.client.get(base, headers=owner).json()["catalog"] == "refreshing"
+    result = lab.client.get(base, headers=owner).json()
+    assert result["catalog"] == "current"
+    assert {entry["title"] for entry in result["entries"]} == {"New Album", "New EP"}
+    assert all(
+        entry["source_url"].startswith("https://musicbrainz.org/release-group/")
+        for entry in result["entries"]
+    )
+    assert len(calls) == 1
+    assert lab.client.get(base, headers=visitor).json()["entries"] == []
+    assert lab.client.put(
+        f"{PREVIEW}/artist-preferences", headers=owner, json={**preference, "state": "ignored"}
+    ).is_success
+    assert [entry["title"] for entry in lab.client.get(base, headers=owner).json()["entries"]] == [
+        "New EP"
+    ]
+    assert lab.client.get(f"{base}?end={listened}", headers=owner).status_code == 422

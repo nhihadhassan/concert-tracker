@@ -9,6 +9,7 @@ Use a fresh local Postgres database with synthetic accounts and records. Run `py
 | Setting | Effect |
 | --- | --- |
 | `ENCORE_COMMERCIAL_ENABLED=true` | Exposes preview navigation and endpoints for signed-in accounts with Friends enabled. |
+| `ENCORE_AUTOMATIC_RELEASES=0` | Turns off the automatic Upcoming Albums feed from the public ListenBrainz catalog. Automatic matching is enabled by default in the signed-in preview. |
 | `ENCORE_GROUP_CHAT_ENABLED=true` | Enables the additional named chat and direct message prototypes. |
 | `ENCORE_HOUSEHOLD_LIBRARY_ID` | Identifies the single isolated library permitted to use the two media experiments. |
 | `ENCORE_SEAT_VIEWS_ENABLED=true` | Allows the identified household to submit and review seat photos. |

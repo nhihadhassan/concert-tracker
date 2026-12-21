@@ -31,6 +31,11 @@ type ReleaseEntry = {
   album_id: string | null
   conflicting: boolean
 }
+type ReleaseCalendar = {
+  entries: ReleaseEntry[]
+  catalog: 'current' | 'refreshing' | 'stale' | 'unavailable' | 'no_artists' | 'outside_window'
+}
+
 const nearbyRanges = [
   { value: '7', label: 'Next 7 days' },
   { value: '30', label: 'Next 30 days' },
@@ -93,7 +98,10 @@ function useReleases(scope: string, artist: string, start = '', end = '') {
   if (end) params.set('end', end)
   return useQuery({
     queryKey: ['encore-releases', scope, params.toString()],
-    queryFn: () => apiRequest<ReleaseEntry[]>(`${base}/releases?${params}`, {}, undefined, scope),
+    queryFn: () =>
+      apiRequest<ReleaseCalendar>(`${base}/releases/calendar?${params}`, {}, undefined, scope),
+    refetchInterval: (query) =>
+      query.state.data?.catalog === 'refreshing' && query.state.dataUpdateCount < 15 ? 8_000 : false,
     staleTime: 60_000,
   })
 }
@@ -439,7 +447,7 @@ function RecentlyReleased({ scope }: { scope: string }) {
   const start = new Date(end)
   start.setUTCDate(start.getUTCDate() - 89)
   const result = useReleases(scope, '', releaseCalendarDay.format(start), releaseCalendarDay.format(end))
-  const releases = result.data?.filter((release) => release.precision === 'day').slice(-4).reverse()
+  const releases = result.data?.entries.filter((release) => release.precision === 'day').slice(-4).reverse()
   if (!releases?.length) return null
 
   return (
@@ -450,9 +458,21 @@ function RecentlyReleased({ scope }: { scope: string }) {
   )
 }
 
+function releaseEmptyMessage(catalog: ReleaseCalendar['catalog'] | undefined, filtered = false) {
+  if (catalog === 'refreshing') return 'Checking for newly announced releases…'
+  if (catalog === 'unavailable' || catalog === 'stale') {
+    return 'Automatic release dates are temporarily unavailable.'
+  }
+  if (filtered || catalog === 'outside_window') return 'No release dates match these filters.'
+  if (catalog === 'no_artists') {
+    return 'Mark an artist Interested or log a listen to get automatic release dates here.'
+  }
+  return 'No albums are currently listed for your artists in the next 90 days.'
+}
+
 export function UpcomingReleases({ scope }: { scope: string }) {
   const result = useReleases(scope, '')
-  const releases = result.data?.slice(0, 4) ?? []
+  const releases = result.data?.entries.slice(0, 4) ?? []
   return (
     <section className="encore-home-section" aria-labelledby="upcoming-albums-title">
       <header>
@@ -467,9 +487,7 @@ export function UpcomingReleases({ scope }: { scope: string }) {
         <ReleaseCards releases={releases} scope={scope} preview />
       ) : (
         <>
-          <p>No upcoming release dates are available.{' '}
-            <a href="/?view=discover&section=releases&announce=1">Add a release announcement</a>
-          </p>
+          <p role="status">{releaseEmptyMessage(result.data?.catalog)}</p>
           <RecentlyReleased scope={scope} />
         </>
       )}
@@ -507,7 +525,7 @@ export function Discover({
   const [section, setSection] = useState<'events' | 'releases'>(releasesOnly ? 'releases' : 'events')
   const related = useMemo(() => {
     const names = new Set(events.data?.entries.map((entry) => entry.artist.toLocaleLowerCase()) ?? [])
-    return (releases.data ?? []).filter((release) => names.has(release.artist.toLocaleLowerCase()))
+    return (releases.data?.entries ?? []).filter((release) => names.has(release.artist.toLocaleLowerCase()))
   }, [events.data, releases.data])
   const update = (key: keyof Filters, value: string | boolean) =>
     setFilters((current) => ({ ...current, [key]: value }))
@@ -518,7 +536,7 @@ export function Discover({
         image={
           section === 'events'
             ? events.data?.entries.find((entry) => entry.image)?.image
-            : releases.data?.find((entry) => entry.image_url)?.image_url
+            : releases.data?.entries.find((entry) => entry.image_url)?.image_url
         }
       />
       <nav className="discover-tabs" aria-label="Discover sections">
@@ -640,12 +658,17 @@ export function Discover({
             <p>Loading album release dates…</p>
           ) : releases.error ? (
             <p role="alert">Release dates are unavailable right now.</p>
-          ) : releases.data?.length ? (
+          ) : releases.data?.entries.length ? (
             <>
-              <ReleaseCards releases={releases.data} scope={scope} />
+              <ReleaseCards releases={releases.data.entries} scope={scope} />
             </>
           ) : (
-            <p>No upcoming album dates match this artist.</p>
+            <p role="status">
+              {releaseEmptyMessage(
+                releases.data?.catalog,
+                Boolean(releaseFilters.artist || releaseFilters.start || releaseFilters.end),
+              )}
+            </p>
           )}
           <details className="discover-filter-panel" open={announce}>
             <summary>Add an announcement</summary>

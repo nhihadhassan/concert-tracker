@@ -22,6 +22,7 @@ export function useArtistMutation(scope: string) {
     onSuccess: () => Promise.all([
       client.invalidateQueries({ queryKey: [...encoreKey(scope), 'artist-preferences'] }),
       client.invalidateQueries({ queryKey: ['encore-discover', scope] }),
+      client.invalidateQueries({ queryKey: ['encore-releases', scope] }),
     ]),
   })
 }
