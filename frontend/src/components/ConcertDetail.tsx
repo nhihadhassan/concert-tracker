@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { useConcertRating } from '../hooks/useConcertRating'
-import { Armchair, ArrowRight, CalendarDays, Disc3, Ellipsis, ExternalLink, Image, MapPin, Music2, Pencil, Plus, Star, Ticket, Trash2, Users, WalletCards, X } from 'lucide-react'
+import { Armchair, ArrowRight, CalendarDays, Disc3, Ellipsis, ExternalLink, Eye, EyeOff, Image, MapPin, Music2, Pencil, Plus, Star, Ticket, Trash2, Users, WalletCards, X } from 'lucide-react'
 import { m, useReducedMotion } from 'motion/react'
 import { useCinematicMotion } from '../hooks/useCinematicMotion'
 import { downloadConcertCalendar } from '../lib/exports'
@@ -18,6 +18,8 @@ import './ConcertDetail.css'
 interface ConcertDetailProps {
   onAttendance?: (status: AttendanceStatus) => Promise<void>
   cinematic?: boolean
+  hiddenFromArchive?: boolean
+  onToggleArchiveVisibility?: () => void
   concert: Concert
   member: SessionMember
   milestones: Milestone[]
@@ -30,7 +32,7 @@ interface ConcertDetailProps {
 const formatDate = (value: string) => new Intl.DateTimeFormat('en-CA', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }).format(new Date(`${value}T12:00:00`))
 const formatMoney = (value: number) => new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' }).format(value)
 
-export function ConcertDetail({ cinematic = false, concert, member, milestones, onArtwork, onClose, onDelete, onEdit, onAttendance }: ConcertDetailProps) {
+export function ConcertDetail({ cinematic = false, concert, member, milestones, onArtwork, onClose, onDelete, onEdit, onAttendance, hiddenFromArchive = false, onToggleArchiveVisibility }: ConcertDetailProps) {
   const options = useRef<HTMLDetailsElement>(null)
   const rating = useConcertRating()
   const reduced = useReducedMotion()
@@ -61,13 +63,15 @@ export function ConcertDetail({ cinematic = false, concert, member, milestones, 
   ] as const
   const ratedScores = scores.filter(([, score]) => score != null)
   const hasRating = concert.personal_rating !== null || concert.combined_rating !== null || ratedScores.length > 0
+  const archiveActionLabel = hiddenFromArchive ? 'Show in archive' : 'Hide from archive'
+  const ArchiveIcon = hiddenFromArchive ? Eye : EyeOff
   const closeButton = <button className="detail-round-button concert-detail-close" type="button" onClick={onClose} aria-label="Close concert details" autoFocus><X size={20} aria-hidden="true" /></button>
-  const openEditor = (action: (concert: Concert) => void) => {
+  const runOption = (action: () => void) => {
     if (options.current) {
       options.current.open = false
       options.current.querySelector('summary')?.focus({ preventScroll: true })
     }
-    action(concert)
+    action()
   }
 
   const content = (
@@ -81,11 +85,14 @@ export function ConcertDetail({ cinematic = false, concert, member, milestones, 
       <div className="detail-panel">
         <header className="detail-heading">
           {!cinematic ? <div className="detail-top-actions">
-            <div><button className="detail-round-button" type="button" onClick={() => onArtwork(concert)} aria-label={`Choose artwork for ${concert.artist}`}><Image size={18} /></button><button className="detail-round-button" type="button" onClick={() => onEdit(concert)} aria-label={`Edit ${concert.artist}`}><Pencil size={18} /></button>{canArchive ? <button className="detail-round-button detail-delete" type="button" onClick={() => onDelete(concert)} aria-label={`Delete ${concert.artist}`}><Trash2 size={18} /></button> : null}</div>
+            <div><button className="detail-round-button" type="button" onClick={() => onArtwork(concert)} aria-label={`Choose artwork for ${concert.artist}`}><Image size={18} /></button><button className="detail-round-button" type="button" onClick={() => onEdit(concert)} aria-label={`Edit ${concert.artist}`}><Pencil size={18} /></button>{onToggleArchiveVisibility ? (
+              <button className="detail-round-button" type="button" onClick={onToggleArchiveVisibility} aria-label={archiveActionLabel} title={archiveActionLabel}><ArchiveIcon size={18} aria-hidden="true" /></button>
+            ) : null}{canArchive ? <button className="detail-round-button detail-delete" type="button" onClick={() => onDelete(concert)} aria-label={`Delete ${concert.artist}`}><Trash2 size={18} /></button> : null}</div>
           </div> : null}
           <div className="detail-tags">
             {concert.genre ? <span className="genre-chip">{cinematic ? concert.genre : `#${concert.genre.replaceAll(' ', '')}`}</span> : null}
             {showEventStatus ? <span className={`status-chip status-${concert.status.toLowerCase().replaceAll(' ', '-')}`}>{concert.status}</span> : null}
+            {hiddenFromArchive ? <span className="chip">Hidden from archive</span> : null}
             {concert.pending ? <span className="chip pending-chip">Pending sync</span> : null}
           </div>
           <h1 id="detail-title" data-view-heading tabIndex={-1}>{concert.artist}</h1>
@@ -195,9 +202,10 @@ export function ConcertDetail({ cinematic = false, concert, member, milestones, 
           }}>
           <summary className="detail-round-button" aria-label="Concert options"><Ellipsis size={20} aria-hidden="true" /></summary>
           <div className="detail-options-list">
-            <button type="button" onClick={() => openEditor(onArtwork)}><Image size={16} aria-hidden="true" />Choose artwork</button>
-            <button type="button" onClick={() => openEditor(onEdit)}><Pencil size={16} aria-hidden="true" />Edit concert</button>
-            {canArchive ? <button type="button" onClick={() => openEditor(onDelete)}><Trash2 size={16} aria-hidden="true" />Delete concert</button> : null}
+            <button type="button" onClick={() => runOption(() => onArtwork(concert))}><Image size={16} aria-hidden="true" />Choose artwork</button>
+            <button type="button" onClick={() => runOption(() => onEdit(concert))}><Pencil size={16} aria-hidden="true" />Edit concert</button>
+            {onToggleArchiveVisibility ? <button type="button" onClick={() => runOption(onToggleArchiveVisibility)}><ArchiveIcon size={16} aria-hidden="true" />{archiveActionLabel}</button> : null}
+            {canArchive ? <button type="button" onClick={() => runOption(() => onDelete(concert))}><Trash2 size={16} aria-hidden="true" />Delete concert</button> : null}
           </div>
         </details>
       </div>

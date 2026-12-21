@@ -450,6 +450,21 @@
   padding-left: 41px;
 }
 
+.archive-visibility {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-block: 4px;
+  color: var(--text);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.archive-visibility input {
+  accent-color: var(--primary);
+}
+
 .list-meta {
   margin: 34px 0 14px;
   color: var(--text-muted);

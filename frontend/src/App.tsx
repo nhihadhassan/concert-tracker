@@ -299,6 +299,16 @@ function ConcertDashboard({ member }: DashboardProps) {
   const [status, setStatus] = useState('')
   const [genre, setGenre] = useState('')
   const [sort, setSort] = useState('date-desc')
+  const archiveStorageKey = `encore-hidden-concerts:${member.user_id}`
+  const [hiddenConcertIds, setHiddenConcertIds] = useState<string[]>(() => {
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem(archiveStorageKey) ?? 'null')
+      return Array.isArray(saved) ? saved.filter((id): id is string => typeof id === 'string') : []
+    } catch {
+      return []
+    }
+  })
+  const [showHiddenConcerts, setShowHiddenConcerts] = useState(false)
   const [notice, setNotice] = useState<{ message: string; celebratory: boolean } | null>(null)
   const noticeTimer = useRef<number | null>(null)
   const returnFocusConcertId = useRef<string | null>(null)
@@ -413,16 +423,38 @@ function ConcertDashboard({ member }: DashboardProps) {
     if (attendance.attendance_status === 'Did Not Attend') return []
     return [{ ...concert, status: attendance.attendance_status === 'Attended' ? 'Attended' as const : 'Want to Go' as const }]
   }) ?? [], [library, member.library_id, member.user_id])
-  const filteredConcerts = useMemo(() => {
+  const hiddenConcerts = useMemo(() => {
+    const savedIds = new Set(hiddenConcertIds)
+    return new Set(library?.concerts.filter((concert) => concert.status === 'Cancelled' && savedIds.has(concert.id)).map((concert) => concert.id))
+  }, [hiddenConcertIds, library])
+  const archiveConcerts = useMemo(() => {
     if (!library) return []
+    return showHiddenConcerts ? library.concerts : library.concerts.filter((concert) => !hiddenConcerts.has(concert.id))
+  }, [hiddenConcerts, library, showHiddenConcerts])
+  const toggleConcertArchiveVisibility = (concert: Concert) => {
+    const hidden = hiddenConcerts.has(concert.id)
+    const next = hidden ? hiddenConcertIds.filter((id) => id !== concert.id) : [...hiddenConcertIds, concert.id]
+    setHiddenConcertIds(next)
+    if (!hidden) setShowHiddenConcerts(false)
+    try {
+      localStorage.setItem(archiveStorageKey, JSON.stringify(next))
+    } catch {
+      // Keep the archive preference active in this session.
+    }
+  }
+  const archiveVisibility = hiddenConcerts.size > 0 ? <label className="archive-visibility">
+    <input type="checkbox" checked={showHiddenConcerts} onChange={(event) => setShowHiddenConcerts(event.target.checked)} />
+    Show hidden concerts ({hiddenConcerts.size})
+  </label> : null
+  const filteredConcerts = useMemo(() => {
     const query = search.trim().toLowerCase()
-    return sortConcerts(library.concerts.filter((concert) => {
+    return sortConcerts(archiveConcerts.filter((concert) => {
       if (status && concert.status !== status) return false
       if (genre && concert.genre !== genre) return false
       if (query && !`${concert.artist} ${concert.venue}`.toLowerCase().includes(query)) return false
       return true
     }), sort)
-  }, [genre, library, search, sort, status])
+  }, [archiveConcerts, genre, search, sort, status])
   const memory = useMemo(() => buildMemoryLane(library?.concerts ?? []), [library])
   const milestones = useMemo(() => buildMilestones(library?.concerts ?? []), [library])
   const genres = useMemo(() => [...new Set(
@@ -771,17 +803,21 @@ function ConcertDashboard({ member }: DashboardProps) {
   }
 
   const concertOverlay = route.kind === 'detail' ? <ConcertDetailOverlay key={route.concertId} onClose={closeConcertOverlay} cinematic={stageView}>
-    {selectedConcert ? <Suspense fallback={<ViewLoading compact label="Loading concert details" />}><ConcertDetail cinematic={stageView} concert={selectedConcert} member={member} onAttendance={(value) => setAttendance(selectedConcert, value)} milestones={milestones.get(selectedConcert.id) ?? []} onArtwork={openArtwork} onClose={closeConcertOverlay} onEdit={(row) => { setEditing(row); setFormError(''); setDialogOpen(true) }} onDelete={(row) => { void deleteConcert(row).then((deleted) => { if (deleted) navigate({ kind: stageView ? 'stage' : 'concerts' }, true) }) }} /></Suspense> : <section className="detail-not-found"><ArrowLeft size={22} aria-hidden="true" /><h1 id="detail-title" tabIndex={-1}>Concert not found</h1><p>This concert may have been deleted or is not available in your library.</p><button className="button button-primary" type="button" onClick={closeConcertOverlay}>Back to concerts</button></section>}
+    {selectedConcert ? <Suspense fallback={<ViewLoading compact label="Loading concert details" />}><ConcertDetail cinematic={stageView} concert={selectedConcert} member={member}
+      hiddenFromArchive={hiddenConcerts.has(selectedConcert.id)}
+      onToggleArchiveVisibility={selectedConcert.status === 'Cancelled' ? () => toggleConcertArchiveVisibility(selectedConcert) : undefined}
+      onAttendance={(value) => setAttendance(selectedConcert, value)} milestones={milestones.get(selectedConcert.id) ?? []} onArtwork={openArtwork} onClose={closeConcertOverlay} onEdit={(row) => { setEditing(row); setFormError(''); setDialogOpen(true) }} onDelete={(row) => { void deleteConcert(row).then((deleted) => { if (deleted) navigate({ kind: stageView ? 'stage' : 'concerts' }, true) }) }} /></Suspense> : <section className="detail-not-found"><ArrowLeft size={22} aria-hidden="true" /><h1 id="detail-title" tabIndex={-1}>Concert not found</h1><p>This concert may have been deleted or is not available in your library.</p><button className="button button-primary" type="button" onClick={closeConcertOverlay}>Back to concerts</button></section>}
   </ConcertDetailOverlay> : null
   return (
     <div className={darkMode ? 'app stage-site theme-dark' : 'app stage-site theme-light'} data-encore-motion={!stageMotionDisabled}>
       <a className="skip-link" href="#encore-main">Skip to content</a>
       <AppHeader activeView={activeView} hasFriends={Boolean(member.friends_enabled)} hasPreview={Boolean(previewScope)} addLabel={activeView === 'albums' ? 'Find album' : 'Add concert'} darkMode={darkMode} memberName={member.display_name} pendingCount={cloud.pendingCount} syncState={cloud.syncState} onAdd={activeView === 'albums' ? () => setAlbumDialogOpen(true) : openNew} onExportCalendar={exportCalendar} onExportCsv={() => void exportCsv()} onExportJson={exportJson} onHome={(event) => navigateFromLink(event, { kind: 'stage' })} onRestoreBackup={!member.library_id || member.role === 'owner' ? () => setRestoreOpen(true) : undefined} onSignOut={signOut} onThemeToggle={toggleTheme} onViewNavigate={navigateHeader} />
       <div id="encore-main" tabIndex={-1}>
-      {isPreviewRoute(route) ? <Suspense fallback={<ViewLoading />}>{renderPreview(route)}</Suspense> : stageView ? <Suspense fallback={<ViewLoading />}><StageConcerts chronological={sort === 'date-desc' || sort === 'date-asc'} concerts={filteredConcerts} allConcerts={library.concerts} personalConcerts={personalConcerts} memberId={member.user_id} queuedReviewIds={cloud.queuedReviewIds} reviewIssues={cloud.reviewIssues} onReview={(concert, opener) => openStageEditor(concert, opener, 'review')} onConfirmAttendance={(concert, opener) => openStageEditor(concert, opener, 'attendance')} onOpen={openConcert} onAdd={openNew} onClearSearch={() => setSearch('')} search={search}>
+      {isPreviewRoute(route) ? <Suspense fallback={<ViewLoading />}>{renderPreview(route)}</Suspense> : stageView ? <Suspense fallback={<ViewLoading />}><StageConcerts chronological={sort === 'date-desc' || sort === 'date-asc'} concerts={filteredConcerts} allConcerts={archiveConcerts} personalConcerts={personalConcerts} memberId={member.user_id} queuedReviewIds={cloud.queuedReviewIds} reviewIssues={cloud.reviewIssues} onReview={(concert, opener) => openStageEditor(concert, opener, 'review')} onConfirmAttendance={(concert, opener) => openStageEditor(concert, opener, 'attendance')} onOpen={openConcert} onAdd={openNew} onClearSearch={() => setSearch('')} search={search}>
         {(yearFilter, yearActive) => <>
           {syncNotices}
           <FiltersBar genres={genres} genre={genre} search={search} sort={sort} status={status} onGenreChange={setGenre} onSearchChange={setSearch} onSortChange={setSort} onStatusChange={setStatus} footer={yearFilter} additionalActiveCount={yearActive ? 1 : 0} quickSorts={[{ value: 'date-desc', label: 'Most recent' }, { value: 'rating-desc', label: 'Highest score' }]} />
+          {archiveVisibility}
         </>}
       </StageConcerts></Suspense> : route.kind === 'concerts' || route.kind === 'detail' ? <main className="page-shell page-shell-feed stage-surface stage-classic">
         <h1 className="sr-only" data-view-heading tabIndex={-1}>Concert Archive</h1>
@@ -796,7 +832,8 @@ function ConcertDashboard({ member }: DashboardProps) {
           }} />
           {syncNotices}
           <FiltersBar genres={genres} genre={genre} search={search} sort={sort} status={status} onGenreChange={setGenre} onSearchChange={setSearch} onSortChange={setSort} onStatusChange={setStatus} />
-          <p className="list-meta">Showing {filteredConcerts.length} of {library.concerts.length} cloud concerts</p>
+          {archiveVisibility}
+          <p className="list-meta">Showing {filteredConcerts.length} of {archiveConcerts.length} concerts</p>
           {filteredConcerts.length ? <><h2 className="sr-only" id="concert-archive-title">Concert archive</h2><section className="concert-grid" aria-labelledby="concert-archive-title">{filteredConcerts.map((concert, index) => <ConcertCard key={concert.id} concert={concert} index={index} onArtwork={openArtwork} onDelete={(row) => void deleteConcert(row)} onEdit={(row) => { setEditing(row); setFormError(''); setDialogOpen(true) }} onOpen={openConcert} />)}</section></> : <section className="empty-state"><h2>{library.concerts.length ? 'No concerts match' : 'Add the first staging concert'}</h2><p>{library.concerts.length ? 'Clear a filter or try another artist or venue.' : 'The shared normalized library is empty and ready for testing.'}</p>{!library.concerts.length ? <button className="button button-primary" type="button" onClick={openNew}>Add concert</button> : null}</section>}
         </div>
         <div className="ranking-column"><RankedSummary personal={personalScopedRankings} /></div>

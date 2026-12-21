@@ -205,6 +205,7 @@ describe('Concert Tracker cloud shell', () => {
     cloudState.queuedReviewIds = new Set()
     cloudState.library = null
     localStorage.removeItem(`encore-concert-rating:${member.user_id}`)
+    localStorage.removeItem(`encore-hidden-concerts:${member.user_id}`)
     cloudState.executeMutation.mockClear()
     cloudState.calculateConcertRating.mockReset()
     cloudState.replaceRejectedReview.mockClear()
@@ -371,6 +372,42 @@ describe('Concert Tracker cloud shell', () => {
     expect(yearHeadings()).toEqual([])
     expect(within(archive).getByRole('button', { name: 'Open Kali Uchis concert' })).toBeInTheDocument()
     expect(within(archive).queryByRole('button', { name: 'Open J. Cole concert' })).not.toBeInTheDocument()
+  })
+
+  it('hides cancelled concerts from the member’s archive and restores them without a library write', async () => {
+    window.history.replaceState({}, '', '/')
+    const cancelled = { ...library.concerts[1], id: 'cancelled-show', artist: 'Cancelled show', status: 'Cancelled' as const }
+    cloudState.library = { ...library, concerts: [...library.concerts, cancelled] }
+    const archiveStorageKey = `encore-hidden-concerts:${member.user_id}`
+    const view = render(<Dashboard member={member} />)
+    const archive = await screen.findByRole('region', { name: 'Your shows.' })
+    const openCancelled = () => within(archive).queryByRole('button', { name: 'Open Cancelled show concert' })
+    fireEvent.click(openCancelled()!)
+    let dialog = await screen.findByRole('dialog', { name: cancelled.artist })
+    fireEvent.click(within(dialog).getByLabelText('Concert options'))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Hide from archive' }))
+    expect(within(dialog).getByText('Hidden from archive')).toBeInTheDocument()
+    expect(openCancelled()).not.toBeInTheDocument()
+    expect(cloudState.executeMutation).not.toHaveBeenCalled()
+
+    view.unmount()
+    window.history.replaceState({}, '', '/?view=classic')
+    const restoredView = render(<Dashboard member={member} />)
+    expect(screen.queryByRole('button', { name: 'View Cancelled show details' })).not.toBeInTheDocument()
+    const showHidden = screen.getByRole('checkbox', { name: 'Show hidden concerts (1)' })
+    expect(showHidden).not.toBeChecked()
+    fireEvent.click(showHidden)
+    expect(screen.getByRole('button', { name: 'View Cancelled show details' })).toBeInTheDocument()
+
+    restoredView.unmount()
+    window.history.replaceState({}, '', '/?concert=cancelled-show')
+    render(<Dashboard member={member} />)
+    dialog = await screen.findByRole('dialog', { name: cancelled.artist })
+    fireEvent.click(within(dialog).getByLabelText('Concert options'))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Show in archive' }))
+    expect(within(dialog).queryByText('Hidden from archive')).not.toBeInTheDocument()
+    expect(JSON.parse(localStorage.getItem(archiveStorageKey)!)).toEqual([])
+    expect(cloudState.executeMutation).not.toHaveBeenCalled()
   })
 
   it('remembers the concert rating scale and saves a star score using the existing rating scale', async () => {
