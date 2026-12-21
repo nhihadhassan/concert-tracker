@@ -25,9 +25,10 @@ export interface Listen {
   listened_on: string
 }
 
-export function useFavorites(scope: string) {
+export function useFavorites(scope: string, enabled = true) {
   return useQuery({
     queryKey: [...encoreKey(scope), 'favorites'],
+    enabled,
     queryFn: () => previewRequest<Record<FavoriteKind, Favorite[]>>(scope, '/favorites'),
   })
 }

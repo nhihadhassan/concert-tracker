@@ -369,15 +369,13 @@
 .encore-preview > section > header { justify-content: space-between; margin-bottom: .85rem; }
 .encore-preview > section > header a { display: inline-flex; align-items: center; gap: .25rem; }
 
-.encore-poster-grid,
-.encore-profile-posters {
+.encore-poster-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: clamp(.65rem, 2vw, 1.35rem);
   align-items: start;
 }
 
-.encore-profile-posters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
 .encore-preview a.encore-poster-link {
   display: grid;
@@ -505,7 +503,6 @@
     background: linear-gradient(0deg, #100a11f2 2%, #140b13aa 50%, #150d1522 100%);
   }
   .encore-poster-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .encore-profile-posters .encore-poster-caption strong { font-size: clamp(1.25rem, 5vw, 2rem); }
   .encore-activity-aside > svg { display: none; }
 }
 
@@ -514,26 +511,6 @@
 }
 
 .encore-profile .encore-page-hero-content h1 { font-size: clamp(3.2rem, 8vw, 6.4rem); }
-.encore-profile > .encore-profile-library { margin-top: clamp(1.6rem, 3vw, 3rem); }
-
-.encore-profile-posters .encore-poster-link { position: relative; }
-.encore-profile-posters .encore-artwork {
-  aspect-ratio: auto;
-  height: clamp(6.5rem, 15vw, 11rem);
-}
-.encore-profile-posters .encore-artwork::after {
-  position: absolute;
-  inset: 0;
-  content: '';
-  background: linear-gradient(0deg, #130a13ed, #150c171f 78%);
-}
-.encore-profile-posters .encore-poster-caption {
-  position: absolute;
-  bottom: 0;
-  inset-inline: 0;
-  padding: .65rem;
-}
-
 .encore-preview .encore-control-field {
   display: grid;
   gap: 0.4rem;
@@ -648,16 +625,6 @@
   border-color: #ff7149;
 }
 
-
-.encore-profile-avatar {
-  display: block;
-  width: clamp(4rem, 9vw, 7.5rem);
-  aspect-ratio: 1;
-  object-fit: cover;
-  border: 2px solid #f5eee7;
-  border-radius: 50%;
-  margin-block-end: 1rem;
-}
 
 .encore-profile-photo-grid {
   display: grid;

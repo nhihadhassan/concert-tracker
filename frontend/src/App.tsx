@@ -797,7 +797,8 @@ function ConcertDashboard({ member }: DashboardProps) {
         albumId={preview.albumId} artwork={library?.concerts.find((row) => row.id === preview.concertId)?.image} />
       case 'media': return <Media scope={previewScope} concertId={preview.concertId}
         concert={library?.concerts.find((row) => row.id === preview.concertId)} />
-      case 'profile': return <Profile scope={previewScope} handle={preview.handle} setup={preview.setup} admin={preview.admin} memberName={member.display_name} concerts={personalConcerts} albums={albumCloud.albums} />
+      case 'profile': return <Profile scope={previewScope} handle={preview.handle} setup={preview.setup} admin={preview.admin} memberId={member.user_id} memberName={member.display_name} concerts={personalConcerts}
+        libraryConcerts={library?.concerts ?? []} albums={albumCloud.albums} />
     }
   }
 

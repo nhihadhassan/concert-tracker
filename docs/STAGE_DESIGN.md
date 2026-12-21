@@ -156,8 +156,10 @@ saving the recap card. Chapters reset when the selected period changes. No autop
 #### Commercial preview
 
 The preview uses four primary destinations. Home leads with discovered show artwork, Activity
-pairs each shared post with its catalog artwork when available, and Profile opens the member’s
-Diary, Album reviews, Wrapped, Friends, Stats, and Settings. The four destinations move to a
+pairs each shared post with its catalog artwork when available. The signed-in member’s Profile
+shows their favorite concert posters, recent reviews, ticket-style diary, and personal rating
+distribution. On phones the posters use two columns and the journal sections stack. Profile
+shortcuts retain Diary, Album reviews, Wrapped, Friends, Stats, and Settings. The four destinations move to a
 safe-area-aware bottom bar on phones. Large type, artwork, and extra space mark section
 boundaries across Stage and its companion pages. Concert ticket details and form focus indicators
 retain their own visual treatments.

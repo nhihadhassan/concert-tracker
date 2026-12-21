@@ -4,12 +4,14 @@ import { ArrowUpRight, ChevronRight } from 'lucide-react'
 import type { Album, Concert } from '../../types'
 import { FriendsHighlights } from './Activity'
 import { ArtistPreferenceSettings } from './ArtistPreferences'
+import { ProfileJournal } from './ProfileJournal'
 import { ProfilePhotoSettings } from './ProfilePhotos'
 import { loadProfilePhotos, profilePhotosKey, useProfilePhotoUrl } from './useProfilePhotos'
 import { PosterLink, StagePageHero } from './StageArtwork'
 import { apiRequest } from '../../lib/api'
 import { encoreKey, jsonWrite, previewRequest, useFavorites } from './api'
 import { Dropdown } from '../Dropdown'
+import './ProfileJournal.css'
 
 interface Preferences {
   handle: string | null
@@ -446,6 +448,9 @@ function AccountTools({ scope, admin = false }: { scope: string; admin?: boolean
 }
 
 const profileLinks = [
+  { href: '/?view=diary', label: 'Diary' },
+  { href: '/?view=albums', label: 'Album reviews' },
+  { href: '/?view=wrapped', label: 'Wrapped' },
   { href: '/?view=friends', label: 'Friends' },
   { href: '/?view=stats', label: 'Stats' },
   { href: '/?view=groups', label: 'Groups' },
@@ -459,16 +464,20 @@ export function Profile({
   handle,
   setup = false,
   admin = false,
+  memberId,
   memberName,
   concerts,
+  libraryConcerts,
   albums,
 }: {
   scope: string
   handle?: string
   setup?: boolean
   admin?: boolean
+  memberId: string
   memberName: string
   concerts: Concert[]
+  libraryConcerts: Concert[]
   albums: Album[]
 }) {
   const preferences = useQuery({
@@ -476,7 +485,7 @@ export function Profile({
     queryFn: () => previewRequest<Preferences>(scope, '/preferences'),
     enabled: !handle,
   })
-  const favorites = useFavorites(scope)
+  const favorites = useFavorites(scope, !handle)
   const photos = useQuery({
     queryKey: profilePhotosKey(scope),
     queryFn: () => loadProfilePhotos(scope),
@@ -495,27 +504,33 @@ export function Profile({
         <ProfileLookup key={handle} scope={scope} initialHandle={handle} />
       </main>
     )
-  const recentShow = [...concerts]
+  const attended = concerts.filter((concert) => concert.status === 'Attended')
     .sort((left, right) => right.date.localeCompare(left.date))
-    .find((concert) => concert.status === 'Attended' && concert.image)
-  const favoriteShow = concerts.find(
-    (concert) => concert.image && favorites.data?.concert.some((row) => row.id === concert.id),
-  )
-  const favoriteAlbum = albums.find(
-    (album) => album.image_url && favorites.data?.album.some((row) => row.id === album.id),
-  )
-  const albumArt = favoriteAlbum?.image_url ?? albums.find((album) => album.image_url)?.image_url
-  const heroArt = favoriteShow?.image ?? recentShow?.image ?? albumArt
+  const catalog = new Map(libraryConcerts.map((concert) => [concert.id, concert]))
+  const favoriteShows = favorites.data?.concert ?? []
+  const favoriteArt = favoriteShows.map((show) => catalog.get(show.id)?.image).find(Boolean)
+  const recentArt = attended.find((concert) => concert.image)?.image
+  const favoriteAlbum = albums.find((album) => album.image_url && favorites.data?.album.some((row) => row.id === album.id))
+  const heroArt = banner || favoriteArt || recentArt || favoriteAlbum?.image_url || albums.find((album) => album.image_url)?.image_url
   const profile = preferences.data
+  const name = profile?.profile_name || memberName
+  const initials = name.trim().split(/\s+/).slice(0, 2).map((part) => Array.from(part)[0]).join('')
+  const year = String(new Date().getFullYear())
+
   return (
-    <main className="encore-preview encore-profile">
-      <StagePageHero label="Profile" title={profile?.profile_name ?? memberName} image={banner || heroArt}
-        portrait={avatar ? <img className="encore-profile-avatar" src={avatar} alt="" /> : null}>
+    <main className="encore-preview encore-profile encore-profile-journal" id="profile-overview">
+      <StagePageHero label="Profile" title={name} image={heroArt}
+        portrait={<span className="profile-portrait" aria-hidden="true">{avatar ? <img src={avatar} alt="" /> : initials}</span>}
+        controls={<dl className="profile-totals">
+          <div><dt>Shows attended</dt><dd>{attended.length}</dd></div>
+          <div><dt>In {year}</dt><dd>{attended.filter(({ date }) => date.startsWith(year)).length}</dd></div>
+          <div><dt>Rated shows</dt><dd>{attended.filter((concert) => concert.personal_rating != null).length}</dd></div>
+        </dl>}>
         {profile?.handle || profile?.metro ? (
           <p>{[profile.handle ? `@${profile.handle}` : null, profile.metro].filter(Boolean).join(' · ')}</p>
         ) : null}
         {!setup ? (
-          <a href="#profile-settings" onClick={() => setPreferencesOpen(true)}>
+          <a className="profile-edit-link" href="#profile-settings" onClick={() => setPreferencesOpen(true)}>
             Edit profile
           </a>
         ) : null}
@@ -523,21 +538,9 @@ export function Profile({
       {preferences.isPending ? <p role="status">Loading your profile…</p> : null}
       {preferences.error ? <p role="alert">{preferences.error.message}</p> : null}
       {setup && profile ? <PreferencesForm scope={scope} initial={profile} setup /> : null}
-      <section className="encore-profile-library">
-        <header>
-          <h2>Your library</h2>
-        </header>
-        <div className="encore-profile-posters">
-          <PosterLink title="Diary" image={recentShow?.image} href="/?view=diary" />
-          <PosterLink title="Album reviews" image={albumArt} kind="album" href="/?view=albums" />
-          <PosterLink
-            title="Wrapped"
-            image={concerts.find((concert) => concert.image && concert.id !== recentShow?.id)?.image}
-            href="/?view=wrapped"
-          />
-        </div>
-      </section>
-      <nav className="encore-profile-menu" aria-label="Profile sections">
+      <ProfileJournal attended={attended} favorites={favoriteShows} catalog={catalog} memberId={memberId}
+        loadingFavorites={favorites.isPending} favoritesError={favorites.error?.message} />
+      <nav className="encore-profile-menu" aria-label="Profile shortcuts">
         {profileLinks.map(({ href, label }) => (
           <a key={href} href={href}>
             {label}
@@ -546,10 +549,10 @@ export function Profile({
         ))}
       </nav>
       <FriendsHighlights scope={scope} />
-      {favorites.data && Object.values(favorites.data).some((items) => items.length) ? (
+      {favorites.data && (favorites.data.album.length > 0 || favorites.data.track.length > 0) ? (
         <section>
           <header>
-            <h2>Favorites</h2>
+            <h2>Favorite albums and tracks</h2>
           </header>
           <div className="encore-poster-grid">
             {favorites.data.album.map((row) => (
@@ -560,15 +563,6 @@ export function Profile({
                 subtitle={row.artist}
                 href={`/?album=${row.id}`}
                 image={albums.find((album) => album.id === row.id)?.image_url}
-              />
-            ))}
-            {favorites.data.concert.map((row) => (
-              <PosterLink
-                key={row.id}
-                title={row.artist ?? 'Concert'}
-                subtitle={row.venue}
-                href={`/?concert=${row.id}`}
-                image={concerts.find((concert) => concert.id === row.id)?.image}
               />
             ))}
           </div>
@@ -583,7 +577,6 @@ export function Profile({
           ) : null}
         </section>
       ) : null}
-      {favorites.error ? <p role="alert">{favorites.error.message}</p> : null}
       <details
         id="profile-settings"
         className="encore-profile-disclosure"
