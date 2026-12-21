@@ -22,7 +22,7 @@ Use a fresh local Postgres database with synthetic accounts and records. Run `py
 
 ## Product boundaries
 
-- Toronto is the first supported metro. The release calendar combines future dates from the account's Spotify shelf with announcements the member saves with a source link. Conflicting source dates stay visible. An independent release feed, provider agreements and catalog reconciliation remain commercial release work.
+- Toronto is the first supported metro. The release calendar combines the personal shelf and saved announcements with the public ListenBrainz release catalog. Members can import the music history and followed artists in their Spotify data export from the Release Calendar. The browser stores only artist names for the active account, and Encore uses them in release requests without saving the import on the server. Import a fresh export to update the snapshot. Conflicting dates stay visible.
 - Popular this week uses visible Friends plans. Three distinct eligible friends must share an upcoming performance during the preceding seven days for it to appear. Concurrent tour dates and repeated source performance IDs retain separate journal identities.
 - Recap photos and seat views can use private R2 storage. Recap audiences and household seat-view approval are checked by Encore before each file is served. Household clips use private local storage.
 - Account export covers preview preferences and content authored by the account. The existing journal exports remain available in the header. Members can request closure or cancel a pending request. Staff can review the queue. Verified deletion, retention schedules, media restoration, an incident contact, and phone checks remain pilot gates.

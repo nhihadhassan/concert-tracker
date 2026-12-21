@@ -8,6 +8,8 @@ import { Dropdown } from '../Dropdown'
 import { DatePicker } from '../DatePicker'
 import { ConcertCardMeta } from './ConcertCardMeta'
 import { PosterLink, StageArtwork, StagePageHero } from './StageArtwork'
+import { SpotifyReleaseImportControls } from './SpotifyReleaseImportControls'
+import { spotifyReleaseArtists, useSpotifyReleaseImport } from './spotifyReleaseImport'
 import {
   dateLabel,
   discoverArtistLink,
@@ -92,14 +94,22 @@ async function putPreference(scope: string, id: string, state: 'saved' | 'hidden
   )
 }
 
-function useReleases(scope: string, artist: string, start = '', end = '') {
+function useReleases(scope: string, artist: string, start = '', end = '', includeImport = true) {
+  const snapshot = useSpotifyReleaseImport(scope)
+  const imported = includeImport ? snapshot : null
+  const artists = spotifyReleaseArtists(imported)
   const params = new URLSearchParams({ artist })
   if (start) params.set('start', start)
   if (end) params.set('end', end)
   return useQuery({
-    queryKey: ['encore-releases', scope, params.toString()],
-    queryFn: () =>
-      apiRequest<ReleaseCalendar>(`${base}/releases/calendar?${params}`, {}, undefined, scope),
+    queryKey: ['encore-releases', scope, params.toString(), imported?.revision],
+    queryFn: ({ signal }) =>
+      apiRequest<ReleaseCalendar>(
+        `${base}/releases/calendar?${params}`,
+        artists.length ? { signal, method: 'POST', body: JSON.stringify({ artists }) } : { signal },
+        undefined,
+        scope,
+      ),
     refetchInterval: (query) =>
       query.state.data?.catalog === 'refreshing' && query.state.dataUpdateCount < 15 ? 8_000 : false,
     staleTime: 60_000,
@@ -446,7 +456,7 @@ function RecentlyReleased({ scope }: { scope: string }) {
   end.setUTCDate(end.getUTCDate() - 1)
   const start = new Date(end)
   start.setUTCDate(start.getUTCDate() - 89)
-  const result = useReleases(scope, '', releaseCalendarDay.format(start), releaseCalendarDay.format(end))
+  const result = useReleases(scope, '', releaseCalendarDay.format(start), releaseCalendarDay.format(end), false)
   const releases = result.data?.entries.filter((release) => release.precision === 'day').slice(-4).reverse()
   if (!releases?.length) return null
 
@@ -670,6 +680,7 @@ export function Discover({
               )}
             </p>
           )}
+          <SpotifyReleaseImportControls key={scope} scope={scope} />
           <details className="discover-filter-panel" open={announce}>
             <summary>Add an announcement</summary>
             <ReleaseForm key={artist} scope={scope} artist={artist} />

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import calendar
 from datetime import date, datetime, timedelta
-from typing import Literal, Optional
+from typing import Annotated, Literal, Optional
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -312,13 +312,33 @@ def release_calendar(
     end: Optional[date] = None,
     rest: AccountData = Depends(commercial_account),
 ):
+    return _release_calendar(rest, background, artist, start, end)
+
+
+class ReleaseArtistImport(StrictAlbumInput):
+    artists: list[Annotated[str, Field(min_length=1, max_length=200)]] = Field(max_length=5000)
+
+
+@router.post("/releases/calendar")
+def release_calendar_from_import(
+    payload: ReleaseArtistImport,
+    background: BackgroundTasks,
+    artist: str = Query("", max_length=160),
+    start: Optional[date] = None,
+    end: Optional[date] = None,
+    rest: AccountData = Depends(commercial_account),
+):
+    return _release_calendar(rest, background, artist, start, end, payload.artists)
+
+
+def _release_calendar(rest, background, artist, start, end, imported_artists=()):
     today = datetime.now(ZoneInfo("America/Toronto")).date()
     start = start or today
     if end and end < start:
         raise HTTPException(422, "End date must follow the start date")
     automatic, status = [], "outside_window"
     if start <= today + timedelta(days=CATALOG_DAYS) and (end is None or end >= today):
-        automatic, status = personalized_releases(rest, background, today)
+        automatic, status = personalized_releases(rest, background, today, imported_artists)
     return {"entries": _release_entries(rest, artist, start, end, automatic), "catalog": status}
 
 

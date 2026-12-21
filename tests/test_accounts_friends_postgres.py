@@ -1616,6 +1616,11 @@ def test_upcoming_catalog_refresh_and_personalization(commercial_lab, monkeypatc
         for entry in result["entries"]
     )
     assert len(calls) == 1
+    imported = lab.client.post(
+        base, headers=visitor, json={"artists": ["  FOLLOWED ARTIST ", "Listened Artist"]}
+    )
+    assert imported.status_code == 200, imported.text
+    assert {entry["title"] for entry in imported.json()["entries"]} == {"New Album", "New EP"}
     assert lab.client.get(base, headers=visitor).json()["entries"] == []
     assert lab.client.put(
         f"{PREVIEW}/artist-preferences", headers=owner, json={**preference, "state": "ignored"}
@@ -1623,4 +1628,6 @@ def test_upcoming_catalog_refresh_and_personalization(commercial_lab, monkeypatc
     assert [entry["title"] for entry in lab.client.get(base, headers=owner).json()["entries"]] == [
         "New EP"
     ]
+    ignored = lab.client.post(base, headers=owner, json={"artists": ["Followed Artist"]})
+    assert [entry["title"] for entry in ignored.json()["entries"]] == ["New EP"]
     assert lab.client.get(f"{base}?end={listened}", headers=owner).status_code == 422

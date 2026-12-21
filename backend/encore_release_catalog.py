@@ -20,7 +20,7 @@ def artist_key(name: str) -> str:
     return " ".join(unicodedata.normalize("NFKC", name).casefold().split())
 
 
-def member_artists(connection, rest):
+def member_artists(connection, rest, imported_artists):
     rows = connection.execute(
         """
         with member_albums as (
@@ -54,7 +54,8 @@ def member_artists(connection, rest):
         """,
         {"member": rest.member.user_id, "library": rest.library_id},
     ).fetchall()
-    followed = {artist_key(row["artist"]) for row in rows if not row["hidden"]}
+    followed = {artist_key(name) for name in imported_artists}
+    followed.update(artist_key(row["artist"]) for row in rows if not row["hidden"])
     hidden = {artist_key(row["artist"]) for row in rows if row["hidden"]}
     return followed - hidden - {""}
 
@@ -124,11 +125,11 @@ def _refresh(rest, refresh_id, today):
         )
 
 
-def personalized_releases(rest, background, today):
+def personalized_releases(rest, background, today, imported_artists):
     if os.environ.get("ENCORE_AUTOMATIC_RELEASES", "1") == "0":
         return [], "unavailable"
     with rest._connection() as connection:
-        followed = member_artists(connection, rest)
+        followed = member_artists(connection, rest, imported_artists)
         if not followed:
             return [], "no_artists"
         catalog = connection.execute(
