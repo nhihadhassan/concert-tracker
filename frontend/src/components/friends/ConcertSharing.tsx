@@ -19,9 +19,10 @@ interface Props {
   commercialEnabled?: boolean
   onAttendance: (value: AttendanceStatus) => Promise<void>
   favorite?: ReactNode
+  reviewCard?: ReactNode
 }
 
-export function ConcertSharing({ concert, scope, memberId, socialEnabled, commercialEnabled = false, onAttendance, favorite }: Props) {
+export function ConcertSharing({ concert, scope, memberId, socialEnabled, commercialEnabled = false, onAttendance, favorite, reviewCard }: Props) {
   const queryClient = useQueryClient()
   const active = concert.attendees.find((attendee) => attendee.user_id === memberId)
   const review = concert.reviews.find((item) => item.reviewer_user_id === memberId)
@@ -91,9 +92,9 @@ export function ConcertSharing({ concert, scope, memberId, socialEnabled, commer
       setEditKind(null)
     }, commercialEnabled ? 'Shared in Activity.' : 'Shared with friends.')
   }
-  const shareKind = socialEnabled && active?.attendance_status === 'Planned' && !posts.data?.some((post) => post.kind === 'going')
-    ? 'going' : socialEnabled && active?.attendance_status === 'Attended' && !posts.data?.some((post) => post.kind === 'review')
-      ? 'review' : null
+  const canSharePlan = socialEnabled && active?.attendance_status === 'Planned' && !posts.data?.some((post) => post.kind === 'going')
+  const canPostReview = socialEnabled && active?.attendance_status === 'Attended' && !posts.data?.some((post) => post.kind === 'review')
+  const postReviewLabel = commercialEnabled ? 'Post review to Activity' : 'Post review for friends'
   const closeAttendance = () => {
     setAttendance(null)
     attendanceTrigger.current?.focus({ preventScroll: true })
@@ -108,10 +109,11 @@ export function ConcertSharing({ concert, scope, memberId, socialEnabled, commer
         <AttendanceIcon size={16} aria-hidden="true" />{active ? savedAttendanceLabel : 'Set attendance'}<ChevronDown size={14} aria-hidden="true" />
       </button>
       {favorite}
-      {shareKind ? <button className="button button-primary" type="button" disabled={busy}
-        aria-expanded={editKind === shareKind} aria-controls={shareEditorId}
-        onClick={() => editKind === shareKind ? setEditKind(null) : start(shareKind)}>
-        <Share size={16} aria-hidden="true" />{shareKind === 'going' ? 'Share Going' : 'Share review'}
+      {reviewCard}
+      {canSharePlan ? <button className="button button-primary" type="button" disabled={busy}
+        aria-expanded={editKind === 'going'} aria-controls={shareEditorId}
+        onClick={() => editKind === 'going' ? setEditKind(null) : start('going')}>
+        <Share size={16} aria-hidden="true" />Share Going
       </button> : null}
     </div>
     <div id={attendanceEditorId} hidden={attendance === null}>
@@ -144,6 +146,13 @@ export function ConcertSharing({ concert, scope, memberId, socialEnabled, commer
           await apiRequest(`/v1/friends/posts/${post.id}`, { method: 'DELETE' }, undefined, scope)
         }, 'Post withdrawn.')}>Withdraw</button>
     </div>)}
+    {canPostReview ? <div className="friends-actions">
+      <button className="button button-secondary" type="button" disabled={busy}
+        aria-expanded={editKind === 'review'} aria-controls={shareEditorId}
+        onClick={() => editKind === 'review' ? setEditKind(null) : start('review')}>
+        {postReviewLabel}
+      </button>
+    </div> : null}
     <div id={shareEditorId} hidden={!editKind}>
       {editKind ? <form className="detail-share-form" onSubmit={share}>
         {commercialEnabled ? <label>Audience<Dropdown label="Audience" value={audience} onChange={(value) => setAudience(value as typeof audience)} options={[{ value: 'friends', label: 'Friends' }, { value: 'followers', label: 'Followers' }]} /></label> : <p>Current and future accepted friends can see this post.</p>}

@@ -1,8 +1,8 @@
-.concert-detail-overlay :is(.concert-sharing, .detail-favorite-only, .detail-related) {
+.concert-detail-overlay :is(.concert-sharing, .detail-standalone-actions, .detail-related) {
   grid-column: 1 / -1;
 }
 
-.concert-detail-overlay :is(.concert-sharing, .detail-favorite-only) {
+.concert-detail-overlay :is(.concert-sharing, .detail-standalone-actions) {
   margin-top: 18px;
 }
 
@@ -322,11 +322,11 @@
   gap: 22px;
 }
 
-.app .concert-detail-overlay-stage :is(.concert-sharing, .detail-favorite-only) {
+.app .concert-detail-overlay-stage :is(.concert-sharing, .detail-standalone-actions) {
   margin-top: 18px;
 }
 
-.app .concert-detail-overlay-stage :is(.concert-sharing, .detail-favorite-only) + .detail-related {
+.app .concert-detail-overlay-stage :is(.concert-sharing, .detail-standalone-actions) + .detail-related {
   margin-top: -15px;
 }
 
@@ -455,7 +455,7 @@
     gap: 6px;
   }
 
-  .app .concert-detail-overlay-stage :is(.concert-sharing, .detail-favorite-only) {
+  .app .concert-detail-overlay-stage :is(.concert-sharing, .detail-standalone-actions) {
     margin-top: 10px;
   }
 

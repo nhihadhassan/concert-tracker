@@ -5,6 +5,7 @@ import { m, useReducedMotion } from 'motion/react'
 import { useCinematicMotion } from '../hooks/useCinematicMotion'
 import { downloadConcertCalendar } from '../lib/exports'
 import { ConcertRatingBadge } from './ConcertRatingBadge'
+import { ConcertReviewShare } from './ConcertReviewShare'
 import { spotifySearchUrl, verifiedSetlistsByConcertId } from '../lib/verifiedSetlists'
 import type { Milestone } from '../lib/archiveInsights'
 import type { SessionMember } from '../session/useSession'
@@ -50,6 +51,9 @@ export function ConcertDetail({ cinematic = false, concert, member, milestones, 
   const showEventStatus = !cinematic || !scope || !onAttendance || (
     concert.status !== personalAttendance && !(concert.status === 'Want to Go' && personalAttendance === 'Planned')
   )
+  const reviewCard = concert.status !== 'Cancelled' && (
+    personalReview || concert.personal_rating !== null || personalAttendance === 'Attended' || (!scope && concert.status === 'Attended')
+  ) ? <ConcertReviewShare concert={concert} notes={personalReview?.notes} /> : null
   const favorite = scope && member.commercial_enabled
     ? <FavoriteButton scope={scope} kind="concert" id={concert.id} label={concert.artist} showIcon={cinematic} />
     : null
@@ -101,8 +105,8 @@ export function ConcertDetail({ cinematic = false, concert, member, milestones, 
 
         <div className="detail-content">
           {scope && onAttendance
-            ? <ConcertSharing concert={concert} memberId={member.user_id} socialEnabled={Boolean(member.friends_enabled)} commercialEnabled={member.commercial_enabled} scope={scope} onAttendance={onAttendance} favorite={favorite} />
-            : favorite ? <div className="detail-action-row detail-favorite-only">{favorite}</div> : null}
+            ? <ConcertSharing concert={concert} memberId={member.user_id} socialEnabled={Boolean(member.friends_enabled)} commercialEnabled={member.commercial_enabled} scope={scope} onAttendance={onAttendance} favorite={favorite} reviewCard={reviewCard} />
+            : favorite || reviewCard ? <div className="detail-action-row detail-standalone-actions">{favorite}{reviewCard}</div> : null}
           {favorite ? <nav className="detail-related" aria-label="More about this concert">
             <a href={`/?view=groups&forConcert=${concert.id}`}><Users size={16} aria-hidden="true" />Plan with friends<ArrowRight size={13} aria-hidden="true" /></a>
             <a href={`/?view=media&forConcert=${concert.id}`}><Image size={16} aria-hidden="true" />Photo recap<ArrowRight size={13} aria-hidden="true" /></a>

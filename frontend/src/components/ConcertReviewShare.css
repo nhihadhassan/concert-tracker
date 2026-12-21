@@ -1,0 +1,138 @@
+.concert-review-share {
+  width: min(720px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 20px;
+  border: 1px solid #6d505a;
+  border-radius: 12px;
+  background: #181319;
+  color: #f5eee7;
+  color-scheme: dark;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.concert-review-share::backdrop {
+  background: #08070bd9;
+}
+
+.concert-review-share > header,
+.review-card-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.concert-review-share h2 {
+  margin: 0;
+  font: 900 36px/1 'Stage Condensed', sans-serif;
+  text-transform: uppercase;
+}
+
+.review-card-close {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 6px;
+  border: 1px solid #6d505a;
+  background: #241b22;
+  color: inherit;
+}
+
+.review-card-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr);
+  gap: 20px;
+  margin-top: 12px;
+}
+
+.review-card-preview {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 9 / 16;
+  width: min(100%, 290px, 42dvh);
+  margin-inline: auto;
+  border: 1px solid #493940;
+  border-radius: 7px;
+  background: #0d0b10;
+  overflow: hidden;
+}
+
+.review-card-preview img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.review-card-preview p {
+  margin: 12px;
+  text-align: center;
+}
+
+.review-card-controls {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+
+.review-card-controls > p,
+.review-card-controls label > span {
+  margin: 0;
+  color: #cbb9c3;
+  font-size: 0.875rem;
+}
+
+.review-card-controls label {
+  display: block;
+  min-width: 0;
+}
+
+.concert-review-share textarea {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 9px;
+  border: 1px solid #6d505a;
+  border-radius: 6px;
+  background: #100d12;
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+
+.review-card-actions {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+
+.concert-review-share .button {
+  min-height: 44px;
+  border-radius: 6px;
+  gap: 6px;
+}
+
+.concert-review-share .button-primary {
+  background: #ff7149;
+  border-color: #ff7149;
+  color: #160c08;
+}
+
+.concert-review-share :is(button, textarea):focus-visible {
+  outline: 2px solid #ffbd99;
+  outline-offset: 3px;
+}
+
+@media (max-width: 600px) {
+  .concert-review-share {
+    padding: 14px;
+  }
+  .review-card-layout {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .review-card-preview {
+    width: min(100%, 240px, 28dvh);
+  }
+}

@@ -1,0 +1,127 @@
+import { useEffect, useId, useRef, useState } from 'react'
+import { Download, Share, X } from 'lucide-react'
+import { useConcertRating } from '../hooks/useConcertRating'
+import { resizeArtwork } from '../lib/artwork'
+import { downloadBlob } from '../lib/exports'
+import { createConcertReviewCard } from '../lib/showShareCard'
+import type { Concert } from '../types'
+import './ConcertReviewShare.css'
+
+const lineLimit = 120
+
+function reviewExcerpt(notes: string | null | undefined) {
+  const paragraph = notes?.trim().split(/\r?\n/)[0]?.trim() ?? ''
+  const sentence = paragraph.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? paragraph
+  if (sentence.length <= lineLimit) return sentence
+  const clipped = sentence.slice(0, lineLimit - 1)
+  return `${clipped.replace(/\s+\S*$/, '')}…`
+}
+
+export function ConcertReviewShare({ concert, notes }: { concert: Concert; notes?: string | null }) {
+  const trigger = useRef<HTMLButtonElement>(null)
+  const modal = useRef<HTMLDialogElement>(null)
+  const headingId = useId()
+  const [open, setOpen] = useState(false)
+  const [line, setLine] = useState('')
+  const [card, setCard] = useState<{ line: string; file: File; url: string } | null>(null)
+  const [error, setError] = useState('')
+  const [sharing, setSharing] = useState(false)
+  const { artist, date, image, venue, personal_rating: score } = concert
+  const rating = useConcertRating()
+  const { scale } = rating
+
+  useEffect(() => {
+    const dialog = modal.current
+    if (open && dialog && !dialog.open) dialog.showModal()
+  }, [open])
+
+  useEffect(() => {
+    if (!open) return
+    let active = true
+    let url: string | undefined
+    const timer = window.setTimeout(() => {
+      void createConcertReviewCard({
+        artist, date, venue, image: image ? resizeArtwork(image, 1200) : null,
+        rating: score, ratingScale: scale, reviewLine: line,
+      }).then((blob) => {
+        if (!active) return
+        const name = artist.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'concert'
+        const file = new File([blob], `encore-${name}-${date}.png`, { type: 'image/png' })
+        url = URL.createObjectURL(file)
+        setCard({ line, file, url })
+      }).catch(() => {
+        if (active) setError('Could not create the card. Close it and try again.')
+      })
+    }, 150)
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [artist, date, image, line, open, scale, score, venue])
+
+  const ready = card?.line === line ? card : null
+  const nativeShare = Boolean(ready && typeof navigator.share === 'function' && navigator.canShare?.({ files: [ready.file] }))
+  const shareCard = async () => {
+    if (!ready) return
+    setSharing(true)
+    setError('')
+    try {
+      await navigator.share({ files: [ready.file] })
+    } catch (reason) {
+      if (!(reason instanceof DOMException && reason.name === 'AbortError')) {
+        setError('Could not open sharing. You can still save the PNG.')
+      }
+    } finally {
+      setSharing(false)
+    }
+  }
+
+  return <>
+    <button ref={trigger} className="button button-primary" type="button" aria-haspopup="dialog" onClick={() => {
+      setCard(null)
+      setError('')
+      setLine(reviewExcerpt(notes))
+      setOpen(true)
+    }}>
+      <Share size={16} aria-hidden="true" />Share review
+    </button>
+    {open ? <dialog ref={modal} className="concert-review-share" aria-labelledby={headingId}
+      onCancel={(event) => event.stopPropagation()}
+      onClose={() => {
+        setOpen(false)
+        trigger.current?.focus({ preventScroll: true })
+      }}>
+      <header>
+        <h2 id={headingId}>Share review</h2>
+        <button className="review-card-close" type="button" aria-label="Close share review" onClick={() => modal.current?.close()} autoFocus>
+          <X size={20} aria-hidden="true" />
+        </button>
+      </header>
+      <div className="review-card-layout">
+        <div className="review-card-preview">
+          {ready ? <img src={ready.url} alt={[artist, venue.split(' (')[0], score !== null ? rating.accessible(score) : null].filter(Boolean).join(' · ')} /> : (
+            <p role="status">{error || 'Creating preview…'}</p>
+          )}
+        </div>
+        <div className="review-card-controls">
+          <p>1080 × 1920 · Instagram Story</p>
+          <label>Review line <span>(optional)</span>
+            <textarea rows={3} maxLength={lineLimit} value={line} onChange={(event) => {
+              setCard(null)
+              setError('')
+              setLine(event.target.value)
+            }} />
+          </label>
+          <div className="review-card-actions">
+            {nativeShare ? <button className="button button-primary" type="button" disabled={sharing} onClick={() => void shareCard()}><Share size={16} aria-hidden="true" />Share card</button> : null}
+            <button className={`button ${nativeShare ? 'button-secondary' : 'button-primary'}`} type="button" disabled={!ready} onClick={() => {
+              if (ready) downloadBlob(ready.file, ready.file.name)
+            }}><Download size={16} aria-hidden="true" />Save PNG</button>
+          </div>
+          {ready && error ? <p role="alert">{error}</p> : null}
+        </div>
+      </div>
+    </dialog> : null}
+  </>
+}
