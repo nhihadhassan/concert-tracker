@@ -161,8 +161,29 @@
 }
 
 .app .stage-surface.concert-detail-overlay-stage {
+  --detail-inline-padding: clamp(24px, 6.4vw, 92px);
   background: radial-gradient(ellipse at 26% 28%, #172139 0%, #10141e 27%, #090a0d 72%);
-  padding: clamp(30px, 4.45vw, 64px) clamp(24px, 6.4vw, 92px) 45px;
+  padding: clamp(30px, 4.45vw, 64px) var(--detail-inline-padding) 45px;
+}
+
+.app .stage-surface.concert-detail-overlay-stage:has(> .detail-stage-layout) {
+  padding: 0;
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+
+.concert-detail-overlay-stage .detail-stage-layout {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.concert-detail-overlay-stage .detail-stage-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 8px var(--detail-inline-padding) 45px;
 }
 
 .app .concert-detail-overlay-stage .detail-page {
@@ -173,12 +194,13 @@
 }
 
 .app .concert-detail-overlay-stage .detail-utility {
-  position: sticky;
-  top: 0;
+  position: relative;
   z-index: 5;
-  grid-area: 1 / 2;
-  align-self: start;
-  justify-self: end;
+  flex: none;
+  width: 100%;
+  max-width: calc(1256px + var(--detail-inline-padding) + var(--detail-inline-padding));
+  margin-inline: auto;
+  padding: 14px var(--detail-inline-padding) 8px;
   display: flex;
   flex-direction: row-reverse;
   align-items: center;
@@ -269,7 +291,7 @@
 
 .app .concert-detail-overlay-stage .detail-panel {
   grid-area: 1 / 2;
-  padding: 56px 0 24px;
+  padding: 8px 0 24px;
 }
 
 .app .concert-detail-overlay-stage .detail-heading {
@@ -379,7 +401,8 @@
 
 @media (max-width: 780px) {
   .app .stage-surface.concert-detail-overlay-stage {
-    padding: 14px clamp(16px, 5.1vw, 26px) 36px;
+    --detail-inline-padding: clamp(16px, 5.1vw, 26px);
+    padding: 14px var(--detail-inline-padding) 36px;
   }
 
   .app .concert-detail-overlay-stage .detail-page {
@@ -389,8 +412,8 @@
     gap: 15px;
   }
 
-  .app .concert-detail-overlay-stage .detail-utility {
-    align-self: flex-end;
+  .concert-detail-overlay-stage .detail-stage-scroll {
+    padding-bottom: 36px;
   }
 
   .app .concert-detail-overlay-stage .detail-hero {

@@ -70,28 +70,8 @@ export function ConcertDetail({ cinematic = false, concert, member, milestones, 
     action(concert)
   }
 
-  return (
-    <article className="detail-page" aria-labelledby="detail-title">
-      {cinematic ? <div className="detail-utility">
-        {closeButton}
-        <details ref={options} className="detail-options"
-          onBlur={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false
-          }}
-          onKeyDown={(event) => {
-            if (event.key !== 'Escape' || !event.currentTarget.open) return
-            event.preventDefault()
-            event.currentTarget.open = false
-            event.currentTarget.querySelector('summary')?.focus()
-          }}>
-          <summary className="detail-round-button" aria-label="Concert options"><Ellipsis size={20} aria-hidden="true" /></summary>
-          <div className="detail-options-list">
-            <button type="button" onClick={() => openEditor(onArtwork)}><Image size={16} aria-hidden="true" />Choose artwork</button>
-            <button type="button" onClick={() => openEditor(onEdit)}><Pencil size={16} aria-hidden="true" />Edit concert</button>
-            {canArchive ? <button type="button" onClick={() => openEditor(onDelete)}><Trash2 size={16} aria-hidden="true" />Delete concert</button> : null}
-          </div>
-        </details>
-      </div> : null}
+  const content = (
+    <>
       <section className={`detail-hero${concert.image ? '' : ' detail-hero-empty'}`}>
         {concert.image ? <m.img style={cinematic ? { viewTransitionName: 'stage-artwork' } : undefined} layoutId={reduceMotion || cinematic ? undefined : `concert-art-${concert.id}`} src={concert.image} alt={`${concert.artist} concert artwork`} decoding="async" /> : <span className="detail-art-fallback" aria-hidden="true"><Image size={54} /></span>}
         <span className="detail-hero-scrim" aria-hidden="true" />
@@ -191,6 +171,38 @@ export function ConcertDetail({ cinematic = false, concert, member, milestones, 
           {concert.spotify_url ? <a className="detail-setlist" href={concert.spotify_url} target="_blank" rel="noreferrer"><Music2 aria-hidden="true" /><span><strong>Open playlist</strong><small>Play the saved Spotify setlist playlist.</small></span></a> : null}
           {concert.status === 'Want to Go' ? <button className="detail-setlist" type="button" onClick={() => downloadConcertCalendar(concert)}><Plus aria-hidden="true" /><span><strong>Add to calendar</strong><small>Download this concert as an all-day calendar event.</small></span></button> : null}
         </div>
+      </div>
+    </>
+  )
+
+  if (!cinematic) {
+    return <article className="detail-page" aria-labelledby="detail-title">{content}</article>
+  }
+
+  return (
+    <article className="detail-stage-layout" aria-labelledby="detail-title">
+      <div className="detail-utility">
+        {closeButton}
+        <details ref={options} className="detail-options"
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape' || !event.currentTarget.open) return
+            event.preventDefault()
+            event.currentTarget.open = false
+            event.currentTarget.querySelector('summary')?.focus()
+          }}>
+          <summary className="detail-round-button" aria-label="Concert options"><Ellipsis size={20} aria-hidden="true" /></summary>
+          <div className="detail-options-list">
+            <button type="button" onClick={() => openEditor(onArtwork)}><Image size={16} aria-hidden="true" />Choose artwork</button>
+            <button type="button" onClick={() => openEditor(onEdit)}><Pencil size={16} aria-hidden="true" />Edit concert</button>
+            {canArchive ? <button type="button" onClick={() => openEditor(onDelete)}><Trash2 size={16} aria-hidden="true" />Delete concert</button> : null}
+          </div>
+        </details>
+      </div>
+      <div className="detail-stage-scroll">
+        <div className="detail-page">{content}</div>
       </div>
     </article>
   )
