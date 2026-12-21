@@ -1,5 +1,7 @@
 import { useState, type ReactNode, type ComponentProps } from 'react'
 import { AudioLines, Disc3 } from 'lucide-react'
+import { AnimatePresence, m } from 'motion/react'
+import { useCinematicMotion, useCinematicScene } from '../../hooks/useCinematicMotion'
 import { artworkSrcSet, featuredArtworkSrcSet, resizeArtwork } from '../../lib/artwork'
 
 type ArtworkKind = 'concert' | 'album'
@@ -44,6 +46,7 @@ export function StagePageHero({
   kind,
   headerProps,
   portrait,
+  controls,
 }: {
   label: string
   title?: string
@@ -51,11 +54,26 @@ export function StagePageHero({
   children?: ReactNode
   kind?: ArtworkKind
   portrait?: ReactNode
+  controls?: ReactNode
   headerProps?: Pick<ComponentProps<'header'>, 'ref' | 'onMouseEnter' | 'onMouseLeave' | 'onFocus' | 'onBlur'>
 }) {
+  const scene = useCinematicScene()
+  const { disabled } = useCinematicMotion()
   return (
-    <header {...headerProps} className={`encore-page-hero${image ? ' encore-page-hero-with-art' : ''}`}>
-      <StageArtwork image={image} hero kind={kind} />
+    <header {...headerProps} ref={(element) => {
+      scene.ref.current = element
+      const callerRef = headerProps?.ref
+      if (typeof callerRef === 'function') callerRef(element)
+      else if (callerRef) callerRef.current = element
+    }} data-scene-active={scene.playing} className={`encore-page-hero${image ? ' encore-page-hero-with-art' : ''}`}>
+      <AnimatePresence initial={false}>
+        <m.div key={image ?? 'stage-light'} className="encore-hero-artwork" aria-hidden="true"
+          initial={{ opacity: disabled ? 1 : 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+          transition={{ duration: disabled ? 0 : 0.55 }}>
+          <StageArtwork image={image} hero kind={kind} />
+        </m.div>
+      </AnimatePresence>
+      <span className="encore-hero-light" aria-hidden="true" />
       <div className="encore-page-hero-content">
         {portrait}
         <h1 data-view-heading tabIndex={-1} aria-label={title === label ? undefined : `${label}, ${title}`}>
@@ -63,6 +81,7 @@ export function StagePageHero({
         </h1>
         {children}
       </div>
+      {controls}
     </header>
   )
 }
@@ -78,16 +97,17 @@ export function PosterLink({
   image?: string | null
   kind?: ArtworkKind
   title: string
-  subtitle?: string
+  subtitle?: ReactNode
   href: string
   score?: string
 }) {
+  const { disabled } = useCinematicMotion()
   return (
-    <a className="encore-poster-link" href={href}>
+    <a className="encore-poster-link" data-motion-disabled={disabled} href={href}>
       <StageArtwork image={image} kind={kind} />
       <span className="encore-poster-caption">
         <strong>{title}</strong>
-        {subtitle ? <small>{subtitle}</small> : null}
+        {typeof subtitle === 'string' ? <small>{subtitle}</small> : subtitle}
         {score ? <b className="encore-poster-score">{score}</b> : null}
       </span>
     </a>

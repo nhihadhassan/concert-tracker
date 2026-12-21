@@ -1,3 +1,4 @@
+import { EncoreStatus } from '../components/EncoreStatus'
 import { AppHeader } from '../components/AppHeader'
 import { previewViews, type PreviewView } from '../lib/metadata'
 
@@ -42,13 +43,10 @@ export function SessionError({ message }: { message: string }) {
   return (
     <div className={`app ${darkMode ? 'theme-dark' : 'theme-light'}`}>
       <AppHeader activeView={initialView()} darkMode={darkMode} loading />
-      <main className="status-page">
-        <section className="status-panel" aria-labelledby="session-error-title">
-          <h1 id="session-error-title">Library unavailable</h1>
-          <p>{message || 'The concert library could not be reached.'}</p>
-          <button className="button button-primary" type="button" onClick={() => location.reload()}>Try again</button>
-        </section>
-      </main>
+      <EncoreStatus title="Library unavailable"
+        message={message || 'The concert library could not be reached.'}>
+        <button className="button button-primary" type="button" onClick={() => location.reload()}>Try again</button>
+      </EncoreStatus>
     </div>
   )
 }

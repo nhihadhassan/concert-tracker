@@ -120,26 +120,57 @@ def activity(
     before: Optional[datetime] = None,
     before_id: Optional[UUID] = None,
     limit: int = Query(24, ge=1, le=50),
+    include_journal: bool = False,
     rest: AccountData = Depends(commercial_account),
 ):
     if bool(before) != bool(before_id) or (before and before.tzinfo is None):
         raise HTTPException(422, "Use both values from the Activity cursor")
-    query = RELATED + f"select {FIELDS} from related where ({VISIBLE}) and not is_muted"
-    query += """
-        and (%(category)s = 'all' or category = %(category)s)
-        and (%(relationship)s = 'all'
-            or (%(relationship)s = 'me' and is_mine)
-            or (%(relationship)s = 'recent' and (is_mine or is_friend))
-            or (%(relationship)s = 'friends' and is_friend)
-            or (%(relationship)s = 'following' and is_following))
-        and (%(before)s::timestamptz is null or (published_at, id) < (%(before)s, %(before_id)s))
+    query = (
+        RELATED
+        + f"""
+        , feed as (
+            select {FIELDS} from related where ({VISIBLE}) and not is_muted
+                and (%(category)s = 'all' or category = %(category)s)
+                and (%(relationship)s = 'all'
+                    or (%(relationship)s = 'me' and is_mine)
+                    or (%(relationship)s = 'recent' and (is_mine or is_friend))
+                    or (%(relationship)s = 'friends' and is_friend)
+                    or (%(relationship)s = 'following' and is_following))
+            union all
+            select r.id, c.id, c.id, 'concert', 'review', r.updated_at,
+                   'private', null, null, c.artist, c.venue, c.concert_date,
+                   '', m.display_name, true, c.image_url
+            from public.concert_reviews r
+            join public.app_members m on m.user_id = r.reviewer_user_id
+            join public.concerts c on c.id = r.concert_id and c.deleted_at is null
+            join public.library_concerts l on l.concert_id = c.id and l.library_id = %(library)s
+            join public.concert_attendees a on a.concert_id = c.id
+                 and a.user_id = r.reviewer_user_id
+                 and a.attendance_status = 'Attended' and a.deleted_at is null
+            where %(include_journal)s and %(relationship)s in ('all', 'me', 'recent')
+              and %(category)s in ('all', 'concert')
+              and r.reviewer_user_id = %(member)s and r.deleted_at is null
+              and c.status <> 'Cancelled'
+              and (coalesce(r.enjoyment_score, r.stage_score, r.setlist_score, r.seat_score,
+                            r.performance_score, r.rating_override) is not null
+                   or nullif(btrim(r.review_notes), '') is not null)
+              and not exists (
+                  select 1 from related p where p.is_mine and p.journal_id = c.id
+                    and p.category = 'concert' and p.kind = 'review'
+              )
+        )
+        select * from feed
+        where (%(before)s::timestamptz is null or (published_at, id) < (%(before)s, %(before_id)s))
         order by published_at desc, id desc limit %(limit)s
     """
+    )
     with rest._connection() as connection:
         rows = connection.execute(
             query,
             {
                 "member": rest.member.user_id,
+                "library": rest.library_id,
+                "include_journal": include_journal,
                 "category": category,
                 "relationship": relationship,
                 "before": before,

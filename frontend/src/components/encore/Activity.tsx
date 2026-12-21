@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { ArrowUpRight, ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowRight, ArrowUpRight, ChevronRight, Pause, Play } from 'lucide-react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCinematicMotion, useCinematicScene } from '../../hooks/useCinematicMotion'
 import type { Concert } from '../../types'
@@ -7,6 +7,8 @@ import { formatConcertRating100 } from '../../lib/concertRating'
 import { encoreKey, jsonWrite, previewRequest } from './api'
 import { UpcomingConcerts, UpcomingReleases } from './Discover'
 import { dateLabel, discoverArtistLink, useNearbyShows } from './discovery'
+import { ConcertCardMeta } from './ConcertCardMeta'
+import { venueName } from './concertMetadata'
 import { PosterLink, StageArtwork, StagePageHero } from './StageArtwork'
 import { Dropdown } from '../Dropdown'
 
@@ -20,7 +22,7 @@ interface ActivityEntry {
   review_text: string | null
   published_at: string
   local_date: string | null
-  audience: 'friends' | 'followers'
+  audience: 'friends' | 'followers' | 'private'
   artist: string
   title: string
   handle: string
@@ -42,7 +44,8 @@ interface ActivityPage {
 const activityLink = (id: string) => `/?view=activity&post=${encodeURIComponent(id)}`
 const titleOf = (entry: ActivityEntry) => (entry.category === 'album' ? entry.title : entry.artist)
 const actionOf = (entry: ActivityEntry) =>
-  entry.kind === 'going' ? 'Going' : entry.category === 'album' ? 'Album review' : 'Concert review'
+  entry.audience === 'private' ? 'Reviewed in Diary'
+    : entry.kind === 'going' ? 'Going' : entry.category === 'album' ? 'Album review' : 'Concert review'
 const scoreOf = (entry: ActivityEntry) =>
   entry.score == null
     ? undefined
@@ -51,7 +54,7 @@ const scoreOf = (entry: ActivityEntry) =>
       : `${formatConcertRating100(entry.score)}/100`
 const detailOf = (entry: ActivityEntry) =>
   [
-    entry.category === 'album' ? entry.artist : entry.title,
+    entry.category === 'album' ? entry.artist : venueName(entry.title),
     entry.local_date ? dateLabel(entry.local_date, null, null) : '',
   ]
     .filter(Boolean)
@@ -61,10 +64,18 @@ const formatPublished = (value: string) =>
     new Date(value),
   )
 
+const activityMonthLabel = new Intl.DateTimeFormat('en-CA', {
+  month: 'long', year: 'numeric', timeZone: 'America/Toronto',
+})
+
 function ActivityRow({ entry }: { entry: ActivityEntry }) {
+  const { disabled } = useCinematicMotion()
+  const href = entry.audience === 'private' && entry.journal_id
+    ? `/?concert=${encodeURIComponent(entry.journal_id)}`
+    : activityLink(entry.id)
   return (
-    <article className="encore-activity-row">
-      <a href={activityLink(entry.id)} className="encore-activity-art" tabIndex={-1} aria-hidden="true">
+    <article className="encore-activity-row" data-motion-disabled={disabled}>
+      <a href={href} className="encore-activity-art" tabIndex={-1} aria-hidden="true">
         <StageArtwork image={entry.artwork_url} kind={entry.category} />
       </a>
       <div className="encore-activity-body">
@@ -72,9 +83,11 @@ function ActivityRow({ entry }: { entry: ActivityEntry }) {
           {entry.is_mine ? 'You' : entry.display_name} <span>· {actionOf(entry)}</span>
         </p>
         <h2>
-          <a href={activityLink(entry.id)}>{titleOf(entry)}</a>
+          <a href={href}>{titleOf(entry)}</a>
         </h2>
-        <p className="encore-activity-detail">{detailOf(entry)}</p>
+        {entry.category === 'concert'
+          ? <ConcertCardMeta venue={entry.title} date={entry.local_date} />
+          : <p className="encore-activity-detail">{detailOf(entry)}</p>}
         {entry.review_text ? <p className="encore-activity-excerpt">{entry.review_text}</p> : null}
       </div>
       <div className="encore-activity-aside">
@@ -219,7 +232,7 @@ export function Activity({ scope, post, people }: { scope: string; post?: string
     enabled: !post,
     initialPageParam: null as Cursor | null,
     queryFn: ({ pageParam, signal }) => {
-      const params = new URLSearchParams({ relationship, category })
+      const params = new URLSearchParams({ relationship, category, include_journal: 'true' })
       if (pageParam) {
         params.set('before', pageParam.before)
         params.set('before_id', pageParam.before_id)
@@ -228,44 +241,75 @@ export function Activity({ scope, post, people }: { scope: string; post?: string
     },
     getNextPageParam: (page) => page.cursor ?? undefined,
   })
+  const sentinel = useRef<HTMLDivElement>(null)
+  const { fetchNextPage, hasNextPage, isFetching, isFetchNextPageError } = feed
+  useEffect(() => {
+    const target = sentinel.current
+    if (post || !target || !hasNextPage || isFetching || isFetchNextPageError
+      || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return
+      observer.disconnect()
+      void fetchNextPage({ cancelRefetch: false })
+    }, { rootMargin: '0px 0px 400px' })
+    observer.observe(target)
+    return () => observer.disconnect()
+  }, [post, fetchNextPage, hasNextPage, isFetching, isFetchNextPageError])
+
   if (post) return <DirectPost scope={scope} post={post} />
-  const entries = feed.isError ? [] : (feed.data?.pages.flatMap((page) => page.entries) ?? [])
+  const entries = feed.data?.pages.flatMap((page) => page.entries) ?? []
   return (
     <main className="encore-preview encore-activity">
       <StagePageHero label="Activity" image={entries.find((entry) => entry.artwork_url)?.artwork_url} />
-      <div className="encore-activity-controls">
-        <div className="encore-filters" aria-label="Filter by people" role="group">
-          {peopleFilters.map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={relationship === value}
-              onClick={() => setRelationship(value)}
-            >
-              {label}
-            </button>
-          ))}
+      <div className="encore-activity-content">
+        <div className="encore-activity-controls">
+          <div className="encore-filters" aria-label="Filter by people" role="group">
+            {peopleFilters.map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={relationship === value}
+                onClick={() => setRelationship(value)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <Dropdown label="Post type" value={category} onChange={setCategory} options={[{ value: 'all', label: 'All posts' }, { value: 'concert', label: 'Concerts' }, { value: 'album', label: 'Albums' }]} />
         </div>
-        <Dropdown label="Post type" value={category} onChange={setCategory} options={[{ value: 'all', label: 'All posts' }, { value: 'concert', label: 'Concerts' }, { value: 'album', label: 'Albums' }]} />
+        {feed.isPending ? <p role="status">Loading Activity…</p> : null}
+        {feed.error ? <p role="alert">{feed.error.message}</p> : null}
+        {feed.isSuccess && !entries.length ? (
+          <div className="encore-activity-empty">
+            <h2>{relationship === 'friends' || relationship === 'following' ? 'No shared posts yet' : 'No activity yet'}</h2>
+            <a href={relationship === 'friends' || relationship === 'following' ? '/?view=friends' : '/?view=diary'}>
+              {relationship === 'friends' || relationship === 'following' ? 'Open Friends' : 'Open your diary'}
+              <ArrowRight size={16} aria-hidden="true" />
+            </a>
+          </div>
+        ) : null}
+        <div className="encore-activity-stream">
+          {entries.map((entry, index) => {
+            const month = activityMonthLabel.format(new Date(entry.published_at))
+            const previous = entries[index - 1]
+            const startsMonth = !previous || month !== activityMonthLabel.format(new Date(previous.published_at))
+            return (
+              <div key={`${entry.audience}:${entry.id}`}>
+                {startsMonth ? <p className="encore-activity-month">{month}</p> : null}
+                <ActivityRow entry={entry} />
+              </div>
+            )
+          })}
+        </div>
+        {feed.hasNextPage ? (
+          <div ref={sentinel} className="encore-activity-pagination">
+            <button className="button button-secondary" type="button"
+              onClick={() => void fetchNextPage({ cancelRefetch: false })} disabled={isFetching}>
+              {feed.isFetchingNextPage ? 'Loading older activity…' : isFetchNextPageError ? 'Retry older activity' : 'Load older activity'}
+            </button>
+          </div>
+        ) : null}
       </div>
-      {feed.isPending ? <p role="status">Loading Activity…</p> : null}
-      {feed.error ? <p role="alert">{feed.error.message}</p> : null}
-      {feed.isSuccess && !entries.length ? <p>No shared posts in this view.</p> : null}
-      <div className="encore-activity-stream">
-        {entries.map((entry) => (
-          <ActivityRow key={entry.id} entry={entry} />
-        ))}
-      </div>
-      {feed.hasNextPage ? (
-        <button
-          className="button button-secondary"
-          type="button"
-          onClick={() => void feed.fetchNextPage()}
-          disabled={feed.isFetchingNextPage}
-        >
-          Load older posts
-        </button>
-      ) : null}
     </main>
   )
 }
@@ -279,11 +323,12 @@ interface PopularShow {
 }
 
 export function FriendsHighlights({ scope, personalConcerts }: { scope: string; personalConcerts?: Concert[] }) {
+  const { disabled } = useCinematicMotion()
   const isHome = personalConcerts !== undefined
   const relationship = isHome ? 'recent' : 'friends'
   const results = useQuery({
     queryKey: [...encoreKey(scope), 'highlights', relationship],
-    queryFn: () => previewRequest<ActivityPage>(scope, `/activity?relationship=${relationship}&limit=4`),
+    queryFn: () => previewRequest<ActivityPage>(scope, `/activity?relationship=${relationship}&limit=4&include_journal=${isHome}`),
   })
   const diary = useMemo(() => (personalConcerts ?? [])
     .filter((concert) => concert.status === 'Attended')
@@ -291,11 +336,11 @@ export function FriendsHighlights({ scope, personalConcerts }: { scope: string; 
     .slice(0, 2), [personalConcerts])
 
   return (
-    <section>
+    <section className="encore-activity-highlights" data-motion-disabled={disabled}>
       <header>
         <h2>{isHome ? 'Recent activity' : 'Friends’ activity'}</h2>
-        <a href={`/?view=activity&people=${relationship}`}>
-          See all <ArrowUpRight size={16} aria-hidden="true" />
+        <a className="encore-forward-link" href={`/?view=activity&people=${relationship}`}>
+          See all <ArrowRight size={16} aria-hidden="true" />
         </a>
       </header>
       {results.error ? (
@@ -311,10 +356,10 @@ export function FriendsHighlights({ scope, personalConcerts }: { scope: string; 
       ) : diary.length ? (
         <>
           <h3>From your diary</h3>
-          <div className="encore-poster-grid">
+          <div className="encore-poster-grid encore-diary-highlights">
             {diary.map((concert) => (
               <PosterLink key={concert.id} title={concert.artist} image={concert.image} href={`/?concert=${concert.id}`}
-                subtitle={`${concert.venue} · ${dateLabel(concert.date, null, null)}`} />
+                subtitle={<ConcertCardMeta venue={concert.venue} date={concert.date} />} />
             ))}
           </div>
         </>
@@ -342,7 +387,8 @@ export function Home({ scope, personalConcerts }: { scope: string; personalConce
   const { paused: motionPaused, reduced } = useCinematicMotion()
   const scene = useCinematicScene()
   const slideCount = featured.length
-  const lead = slideCount ? featured[slide % slideCount] : undefined
+  const activeSlide = slideCount ? slide % slideCount : 0
+  const lead = featured[activeSlide]
   const rotating = slideCount > 1 && scene.playing && !paused && !hovered && !focused
 
   useEffect(() => {
@@ -351,7 +397,6 @@ export function Home({ scope, personalConcerts }: { scope: string; personalConce
     return () => window.clearInterval(timer)
   }, [rotating, slideCount])
 
-  const move = (direction: number) => setSlide((current) => (current + direction + slideCount) % slideCount)
   const plans = useQuery({
     queryKey: [...encoreKey(scope), 'home', 'plans'],
     queryFn: () => previewRequest<ActivityEntry[]>(scope, '/friends-going'),
@@ -377,10 +422,25 @@ export function Home({ scope, personalConcerts }: { scope: string; personalConce
         onMouseLeave: () => setHovered(false),
         onFocus: () => setFocused(true),
         onBlur: (event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false) },
-      }}>
+      }} controls={slideCount > 1 ? (
+        <div className="encore-hero-navigation" role="group" aria-label="Featured shows">
+          {featured.map((show, index) => (
+            <button key={show.id} type="button" className="encore-hero-dot"
+              aria-label={`Show ${show.artist} (${index + 1} of ${slideCount})`}
+              aria-current={index === activeSlide ? 'true' : undefined}
+              onClick={() => setSlide(index)} />
+          ))}
+          {!reduced && !motionPaused ? (
+            <button type="button" className="encore-hero-pause" data-paused={paused}
+              aria-label={paused ? 'Play featured shows' : 'Pause featured shows'} onClick={() => setPaused(!paused)}>
+              {paused ? <Play size={15} aria-hidden="true" /> : <Pause size={15} aria-hidden="true" />}
+            </button>
+          ) : null}
+        </div>
+      ) : null}>
         {lead ? (
           <p>
-            {lead.venue} · {dateLabel(lead.date, lead.time, lead.zone)}
+            {venueName(lead.venue)} · {dateLabel(lead.date, lead.time, lead.zone)}
           </p>
         ) : null}
         <div className="encore-actions">
@@ -392,17 +452,6 @@ export function Home({ scope, personalConcerts }: { scope: string; personalConce
             <a href="/?view=profile&setup=1">Set up your profile</a>
           ) : null}
         </div>
-        {slideCount > 1 ? (
-          <div className="encore-hero-navigation" role="group" aria-label="Featured shows">
-            <button type="button" aria-label="Previous featured show" onClick={() => move(-1)}><ChevronLeft size={20} aria-hidden="true" /></button>
-            {!reduced && !motionPaused ? (
-              <button type="button" aria-label={paused ? 'Play featured shows' : 'Pause featured shows'} onClick={() => setPaused(!paused)}>
-                {paused ? <Play size={17} aria-hidden="true" /> : <Pause size={17} aria-hidden="true" />}
-              </button>
-            ) : null}
-            <button type="button" aria-label="Next featured show" onClick={() => move(1)}><ChevronRight size={20} aria-hidden="true" /></button>
-          </div>
-        ) : null}
       </StagePageHero>
       <UpcomingConcerts scope={scope} days={days} onDaysChange={(nextDays) => { setDays(nextDays); setSlide(0) }} />
       {popular.error ? <p role="alert">{popular.error.message}</p> : null}

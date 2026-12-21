@@ -2,17 +2,69 @@
   display: grid;
   grid-template-rows: 1fr auto;
   min-height: 100dvh;
+  background: #100c13;
 }
 
 .encore-account-screen {
-  align-content: center;
+  position: relative;
+  isolation: isolate;
   display: grid;
-  gap: 2rem;
-  justify-items: center;
-  padding: 2rem 1rem;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 28rem);
+  gap: clamp(1.5rem, 7vw, 7rem);
+  align-items: center;
+  align-content: center;
+  min-height: 68svh;
+  padding: clamp(2rem, 7vw, 7rem);
+  overflow: hidden;
+  color: #f5eee7;
 }
 
-.encore-account-screen > .brand-lockup {
-  margin: 0;
-  width: auto;
+.encore-account-screen::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  content: '';
+  background: radial-gradient(ellipse at 19% 28%, #663638aa, transparent 56%),
+    linear-gradient(121deg, transparent 21%, #ff966f29 34%, transparent 54%);
+  pointer-events: none;
+  transform: scale(1.17);
+}
+
+.encore-account-screen[data-motion-disabled='false']::before {
+  animation: encore-stage-light 18s ease-in-out infinite alternate;
+}
+
+.encore-account-wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: .65rem;
+  color: #f5eee7;
+  text-decoration: none;
+  font: 900 clamp(2.6rem, 5.5vw, 5rem) / .9 'Stage Condensed', 'Arial Narrow', sans-serif;
+}
+
+.encore-account-wordmark > span > span { color: #ff966f; }
+.encore-account-wordmark img { width: clamp(2.2rem, 5vw, 3.5rem); height: auto; }
+
+.encore-account-intro h1 {
+  max-width: 12ch;
+  margin: .75rem 0 0;
+  font: 900 clamp(2.55rem, 7vw, 7rem) / .88 'Stage Condensed', 'Arial Narrow', sans-serif;
+  text-transform: uppercase;
+}
+
+.encore-account-form {
+  min-width: 0;
+  display: grid;
+  justify-content: center;
+}
+
+@media (max-width: 760px) {
+  .encore-account-screen {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 1.5rem 1rem 2rem;
+  }
+
+  .encore-account-intro { text-align: center; }
+  .encore-account-intro h1 { max-width: none; }
 }

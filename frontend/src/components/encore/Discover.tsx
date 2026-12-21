@@ -6,6 +6,7 @@ import { ArtistFeedback, ArtistFeedbackStatus } from './ArtistPreferences'
 import { useArtistActions } from './useArtistPreferences'
 import { Dropdown } from '../Dropdown'
 import { DatePicker } from '../DatePicker'
+import { ConcertCardMeta } from './ConcertCardMeta'
 import { PosterLink, StageArtwork, StagePageHero } from './StageArtwork'
 import {
   dateLabel,
@@ -392,6 +393,7 @@ export function UpcomingConcerts({
       <header>
         <h2 id="upcoming-nearby-title">Upcoming near you</h2>
         <Dropdown
+          className="encore-nearby-range"
           label="Upcoming timeframe"
           value={String(days)}
           onChange={(value) => onDaysChange(Number(value))}
@@ -415,7 +417,7 @@ export function UpcomingConcerts({
                 image={show.image}
                 title={show.artist}
                 href={discoverArtistLink(show.artist)}
-                subtitle={`${show.venue} · ${dateLabel(show.date, show.time, show.zone)}`}
+                subtitle={<ConcertCardMeta venue={show.venue} date={show.date} />}
               />
               {show.reason ? <p className="discover-source">{show.reason}</p> : null}
               <ArtistFeedback entry={show} actions={artistActions} />

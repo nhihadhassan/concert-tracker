@@ -482,12 +482,36 @@ def test_preview_album_and_concert_activity_audiences(commercial_lab, monkeypatc
     assert visible.json()["artwork_url"] == catalog_art
     assert visible.json()["review_text"] is None and visible.json()["journal_id"] is None
 
+    path = f"{PREVIEW}/activity"
+    diary_filters = {"include_journal": "true", "category": "concert", "limit": 1}
+    own = lab.client.get(path, params=diary_filters, headers=partner).json()
+    assert len(own["entries"]) == 1
+    private_review = own["entries"][0]
+    assert private_review["audience"] == "private"
+    assert private_review["subject_id"] == str(lab.past)
+    assert private_review["is_mine"] and private_review["review_text"] is None
+    for actor in (owner, visitor):
+        assert lab.client.get(path, params=diary_filters, headers=actor).json()["entries"] == []
+        assert lab.client.get(f"{path}/{private_review['id']}", headers=actor).status_code == 404
+    first = lab.client.get(path, params={"include_journal": "true", "limit": 1}, headers=partner)
+    page = first.json()
+    next_page = lab.client.get(
+        path, params={"include_journal": "true", **page["cursor"]}, headers=partner
+    ).json()
+    assert {item["id"] for item in page["entries"] + next_page["entries"]} == {
+        private_review["id"],
+        post_id,
+    }
+
     concert = lab.client.post(
         f"/v1/friends/concerts/{lab.past}/posts",
         headers=partner,
         json={"kind": "review", "share_rating": True},
     )
     assert concert.status_code == 200, concert.text
+    shared_only = lab.client.get(path, params=diary_filters, headers=partner).json()
+    assert [entry["id"] for entry in shared_only["entries"]] == [concert.json()["id"]]
+
     concert_post = lab.client.get(
         f"{PREVIEW}/activity/{concert.json()['id']}", headers=visitor
     ).json()

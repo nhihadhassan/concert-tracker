@@ -1,0 +1,33 @@
+.encore-preview.encore-status {
+  padding-bottom: 0;
+}
+
+.encore-status > .encore-page-hero {
+  align-items: center;
+  min-height: clamp(25rem, 66svh, 47rem);
+}
+
+.encore-status .encore-page-hero-content {
+  width: min(100%, 68rem);
+  margin-inline: auto;
+}
+
+.encore-status .encore-page-hero-content h1 {
+  font-size: clamp(3.25rem, 8vw, 7.75rem);
+  max-inline-size: min(14ch, 100%);
+  line-height: .9;
+}
+
+.encore-status .encore-page-hero-content p {
+  max-width: 42ch;
+  line-height: 1.5;
+  color: var(--encore-muted);
+}
+
+.encore-status-code {
+  display: block;
+  margin-bottom: .8rem;
+  color: var(--encore-link);
+  font-weight: 750;
+  letter-spacing: .15em;
+}

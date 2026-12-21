@@ -4,12 +4,14 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { EncoreLoading } from './SessionScreens'
 import { bindApiSession } from '../lib/api'
 import { SignOutContext } from './AccountActions'
+import { useCinematicMotion } from '../hooks/useCinematicMotion'
 import { SiteFooter } from '../components/SiteFooter'
 import './account.css'
 
 function AccountSession({ children }: { children: ReactNode }) {
   const { getToken, isLoaded, isSignedIn, sessionId } = useAuth()
   const { signOut } = useClerk()
+  const { disabled } = useCinematicMotion()
   const queryClient = useQueryClient()
   const [boundSession, setBoundSession] = useState<string | null>(null)
 
@@ -31,11 +33,19 @@ function AccountSession({ children }: { children: ReactNode }) {
     const adminLogin = params.get('view') === 'profile' && params.get('admin') === '1'
     return (
       <div className="encore-account-layout">
-        <main className="encore-account-screen" aria-label="Sign in to Encore">
-          <a className="brand-lockup" href="/" aria-label="Encore"><span className="brand-title">ENCORE<span className="brand-period">.</span></span></a>
-          {acceptingInvite ? <SignUp routing="hash" /> : (
-            <SignIn routing="hash" forceRedirectUrl={adminLogin ? '/?view=profile&admin=1' : undefined} />
-          )}
+        <main className="encore-account-screen" data-motion-disabled={disabled} aria-label="Sign in to Encore">
+          <div className="encore-account-intro">
+            <a className="encore-account-wordmark" href="/" aria-label="Encore">
+              <img src="/favicon.svg" width="56" height="56" alt="" />
+              <span>ENCORE<span>.</span></span>
+            </a>
+            <h1>Your concert and album journal</h1>
+          </div>
+          <div className="encore-account-form">
+            {acceptingInvite ? <SignUp routing="hash" /> : (
+              <SignIn routing="hash" forceRedirectUrl={adminLogin ? '/?view=profile&admin=1' : undefined} />
+            )}
+          </div>
         </main>
         <SiteFooter adminLogin={adminLogin} />
       </div>

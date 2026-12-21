@@ -121,6 +121,15 @@ keep their established behavior when changing the shared motion provider.
 
 ## Companion pages
 
+Home, Activity, Discover, Diary, Profile, Groups, and Photo recaps share the full-bleed Stage
+artwork treatment and a responsive content gutter. Ambient lighting pauses outside the viewport
+or when shared motion is disabled. On Home, slides rotate automatically with artwork crossfades,
+selectable dots, and a pause button revealed on hover or focus. Touch and keyboard users can reach
+the controls, and the dots still work with reduced motion. Use compact venue names and calendar
+dates on Home cards. Activity loads older entries as the reader scrolls, and shows saved concert
+reviews privately to their author alongside eligible shared posts. Keep the manual pagination
+button for keyboard access and retry.
+
 Albums, Stats, and Wrapped extend the approved Stage direction. Shared companion styles live
 in `frontend/src/components/stage/companion.css`, scoped beneath `.stage-companion` and the
 surface classes `.companion-albums`, `.companion-stats`, and `.companion-wrapped`. They use the

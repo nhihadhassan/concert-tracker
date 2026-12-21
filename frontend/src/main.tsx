@@ -21,7 +21,7 @@ createRoot(document.getElementById('root')!).render(
     <QueryClientProvider client={queryClient}>
       <MotionConfig reducedMotion="user" transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}>
         <LazyMotion features={domAnimation} strict>
-          <AppErrorBoundary><CinematicMotionProvider><RootApp /></CinematicMotionProvider></AppErrorBoundary>
+          <CinematicMotionProvider><AppErrorBoundary><RootApp /></AppErrorBoundary></CinematicMotionProvider>
         </LazyMotion>
       </MotionConfig>
     </QueryClientProvider>
