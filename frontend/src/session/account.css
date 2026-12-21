@@ -46,7 +46,7 @@
 .encore-account-wordmark > span > span { color: #ff966f; }
 .encore-account-wordmark img { width: clamp(2.2rem, 5vw, 3.5rem); height: auto; }
 
-.encore-account-intro h1 {
+.encore-account-intro p {
   max-width: 12ch;
   margin: .75rem 0 0;
   font: 900 clamp(2.55rem, 7vw, 7rem) / .88 'Stage Condensed', 'Arial Narrow', sans-serif;
@@ -66,5 +66,5 @@
   }
 
   .encore-account-intro { text-align: center; }
-  .encore-account-intro h1 { max-width: none; }
+  .encore-account-intro p { max-width: none; }
 }

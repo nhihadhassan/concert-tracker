@@ -39,7 +39,7 @@ function AccountSession({ children }: { children: ReactNode }) {
               <img src="/favicon.svg" width="56" height="56" alt="" />
               <span>ENCORE<span>.</span></span>
             </a>
-            <h1>Your concert and album journal</h1>
+            <p>Your concert and album journal</p>
           </div>
           <div className="encore-account-form">
             {acceptingInvite ? <SignUp routing="hash" /> : (
