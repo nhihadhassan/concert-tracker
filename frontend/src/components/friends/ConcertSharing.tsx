@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react'
+import { ChevronDown, CircleCheck, CircleMinus, Share } from 'lucide-react'
+import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiRequest } from '../../lib/api'
 import type { AttendanceStatus, Concert } from '../../types'
@@ -17,13 +18,25 @@ interface Props {
   socialEnabled: boolean
   commercialEnabled?: boolean
   onAttendance: (value: AttendanceStatus) => Promise<void>
+  favorite?: ReactNode
 }
 
-export function ConcertSharing({ concert, scope, memberId, socialEnabled, commercialEnabled = false, onAttendance }: Props) {
+export function ConcertSharing({ concert, scope, memberId, socialEnabled, commercialEnabled = false, onAttendance, favorite }: Props) {
   const queryClient = useQueryClient()
   const active = concert.attendees.find((attendee) => attendee.user_id === memberId)
   const review = concert.reviews.find((item) => item.reviewer_user_id === memberId)
-  const [attendance, setAttendance] = useState<AttendanceStatus>(active?.attendance_status ?? 'Did Not Attend')
+  const attendanceEditorId = useId()
+  const shareEditorId = useId()
+  const attendanceTrigger = useRef<HTMLButtonElement>(null)
+  const [attendance, setAttendance] = useState<AttendanceStatus | null>(null)
+  const attendanceOptions = [
+    { value: 'Did Not Attend', label: 'Not going' },
+    { value: 'Planned', label: 'Going', disabled: concert.status === 'Cancelled' },
+    { value: 'Attended', label: 'Attended', disabled: concert.status === 'Cancelled' },
+  ] satisfies { value: AttendanceStatus; label: string; disabled?: boolean }[]
+  const savedAttendance = active?.attendance_status ?? 'Did Not Attend'
+  const savedAttendanceLabel = attendanceOptions.find(({ value }) => value === savedAttendance)?.label
+  const AttendanceIcon = active && savedAttendance !== 'Did Not Attend' ? CircleCheck : CircleMinus
   const [editKind, setEditKind] = useState<'going' | 'review' | null>(null)
   const [audience, setAudience] = useState<'friends' | 'followers'>('friends')
   const [text, setText] = useState('')
@@ -78,15 +91,48 @@ export function ConcertSharing({ concert, scope, memberId, socialEnabled, commer
       setEditKind(null)
     }, commercialEnabled ? 'Shared in Activity.' : 'Shared with friends.')
   }
-  return <section className="friends-panel concert-sharing" aria-labelledby="concert-sharing-title">
-    <h2 id="concert-sharing-title">{socialEnabled ? 'Attendance and sharing' : 'Your attendance'}</h2>
-    <form onSubmit={(event) => {
-      event.preventDefault()
-      void run(() => onAttendance(attendance), 'Attendance change saved to your journal.')
-    }}>
-      <label>Your attendance<Dropdown label="Your attendance" value={attendance} onChange={(value) => setAttendance(value as AttendanceStatus)} options={[{ value: 'Did Not Attend', label: 'Not going' }, { value: 'Planned', label: 'Going', disabled: concert.status === 'Cancelled' }, { value: 'Attended', label: 'Attended', disabled: concert.status === 'Cancelled' }]} /></label>
-      <button className="button button-secondary" type="submit" disabled={busy || active?.attendance_status === attendance}>Save attendance</button>
-    </form>
+  const shareKind = socialEnabled && active?.attendance_status === 'Planned' && !posts.data?.some((post) => post.kind === 'going')
+    ? 'going' : socialEnabled && active?.attendance_status === 'Attended' && !posts.data?.some((post) => post.kind === 'review')
+      ? 'review' : null
+  const closeAttendance = () => {
+    setAttendance(null)
+    attendanceTrigger.current?.focus({ preventScroll: true })
+  }
+
+  return <section className="concert-sharing" aria-label={socialEnabled ? 'Attendance and sharing' : 'Your attendance'}>
+    <div className="detail-action-row">
+      <button ref={attendanceTrigger} className="button button-secondary detail-attendance-trigger" type="button"
+        aria-label={active ? `Your attendance: ${savedAttendanceLabel}` : 'Set attendance'}
+        aria-expanded={attendance !== null} aria-controls={attendanceEditorId}
+        onClick={() => setAttendance(attendance === null ? savedAttendance : null)}>
+        <AttendanceIcon size={16} aria-hidden="true" />{active ? savedAttendanceLabel : 'Set attendance'}<ChevronDown size={14} aria-hidden="true" />
+      </button>
+      {favorite}
+      {shareKind ? <button className="button button-primary" type="button" disabled={busy}
+        aria-expanded={editKind === shareKind} aria-controls={shareEditorId}
+        onClick={() => editKind === shareKind ? setEditKind(null) : start(shareKind)}>
+        <Share size={16} aria-hidden="true" />{shareKind === 'going' ? 'Share Going' : 'Share review'}
+      </button> : null}
+    </div>
+    <div id={attendanceEditorId} hidden={attendance === null}>
+      {attendance !== null ? <form className="detail-attendance-form" onKeyDown={(event) => {
+        if (event.key !== 'Escape' || busy || (event.target instanceof Element && event.target.getAttribute('aria-expanded') === 'true')) return
+        event.preventDefault()
+        closeAttendance()
+      }} onSubmit={(event) => {
+        event.preventDefault()
+        void run(async () => {
+          await onAttendance(attendance)
+          closeAttendance()
+        }, 'Attendance change submitted.')
+      }}>
+        <div className="detail-attendance-field">
+          <span>Your attendance</span>
+          <Dropdown label="Your attendance" value={attendance} onChange={(value) => setAttendance(value as AttendanceStatus)} options={attendanceOptions} />
+        </div>
+        <button className="button button-secondary" type="submit" disabled={busy || active?.attendance_status === attendance}>Save attendance</button>
+      </form> : null}
+    </div>
     {error ? <p role="alert">{error}</p> : null}
     {notice ? <p role="status">{notice}</p> : null}
     {posts.error ? <p role="alert">{posts.error.message}</p> : null}
@@ -98,23 +144,21 @@ export function ConcertSharing({ concert, scope, memberId, socialEnabled, commer
           await apiRequest(`/v1/friends/posts/${post.id}`, { method: 'DELETE' }, undefined, scope)
         }, 'Post withdrawn.')}>Withdraw</button>
     </div>)}
-    {socialEnabled && !editKind && active?.attendance_status === 'Planned' && !posts.data?.some((post) => post.kind === 'going')
-      ? <button className="button button-primary" type="button" onClick={() => start('going')}>Share Going</button> : null}
-    {socialEnabled && !editKind && active?.attendance_status === 'Attended' && !posts.data?.some((post) => post.kind === 'review')
-      ? <button className="button button-primary" type="button" onClick={() => start('review')}>Share review</button> : null}
-    {editKind ? <form onSubmit={share}>
-      {commercialEnabled ? <label>Audience<Dropdown label="Audience" value={audience} onChange={(value) => setAudience(value as typeof audience)} options={[{ value: 'friends', label: 'Friends' }, { value: 'followers', label: 'Followers' }]} /></label> : <p>Current and future accepted friends can see this post.</p>}
-      {editKind === 'review' ? <>
-        <label className="friends-check"><input type="checkbox" checked={rating} disabled={review?.final_rating == null} onChange={(event) => setRating(event.target.checked)} />
-          {review?.final_rating == null ? 'No rating saved' : `Include your ${formatConcertRating100(review.final_rating)}/100 rating`}
-        </label>
-        <label>Text to share<textarea value={text} onChange={(event) => setText(event.target.value)} maxLength={1000} /></label>
-      </> : null}
-      <label>Venue time zone<input value={zone} onChange={(event) => setZone(event.target.value)} required /></label>
-      <div className="friends-actions">
-        <button className="button button-primary" type="submit" disabled={busy || (editKind === 'review' && !rating && !text.trim())}>{commercialEnabled ? 'Share in Activity' : 'Share with friends'}</button>
-        <button className="button button-secondary" type="button" onClick={() => setEditKind(null)}>Cancel</button>
-      </div>
-    </form> : null}
+    <div id={shareEditorId} hidden={!editKind}>
+      {editKind ? <form className="detail-share-form" onSubmit={share}>
+        {commercialEnabled ? <label>Audience<Dropdown label="Audience" value={audience} onChange={(value) => setAudience(value as typeof audience)} options={[{ value: 'friends', label: 'Friends' }, { value: 'followers', label: 'Followers' }]} /></label> : <p>Current and future accepted friends can see this post.</p>}
+        {editKind === 'review' ? <>
+          <label className="friends-check"><input type="checkbox" checked={rating} disabled={review?.final_rating == null} onChange={(event) => setRating(event.target.checked)} />
+            {review?.final_rating == null ? 'No rating saved' : `Include your ${formatConcertRating100(review.final_rating)}/100 rating`}
+          </label>
+          <label>Text to share<textarea value={text} onChange={(event) => setText(event.target.value)} maxLength={1000} /></label>
+        </> : null}
+        <label>Venue time zone<input value={zone} onChange={(event) => setZone(event.target.value)} required /></label>
+        <div className="friends-actions">
+          <button className="button button-primary" type="submit" disabled={busy || (editKind === 'review' && !rating && !text.trim())}>{commercialEnabled ? 'Share in Activity' : 'Share with friends'}</button>
+          <button className="button button-secondary" type="button" onClick={() => setEditKind(null)}>Cancel</button>
+        </div>
+      </form> : null}
+    </div>
   </section>
 }

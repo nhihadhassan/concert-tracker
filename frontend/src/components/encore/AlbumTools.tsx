@@ -1,3 +1,4 @@
+import { Heart } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Album } from '../../types'
@@ -22,11 +23,13 @@ export function FavoriteButton({
   kind,
   id,
   label,
+  showIcon = false,
 }: {
   scope: string
   kind: FavoriteKind
   id: string
   label: string
+  showIcon?: boolean
 }) {
   const client = useQueryClient()
   const favorites = useFavorites(scope)
@@ -46,6 +49,7 @@ export function FavoriteButton({
         aria-label={`${active ? 'Remove favorite' : 'Favorite'} ${label}`}
         onClick={() => save.mutate()}
       >
+        {showIcon ? <Heart size={16} fill={active ? 'currentColor' : 'none'} aria-hidden="true" /> : null}
         {active ? 'Favorited' : 'Favorite'}
       </button>
       {save.error || favorites.error ? (

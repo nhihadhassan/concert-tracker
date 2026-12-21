@@ -107,18 +107,7 @@
 .app .stage-surface .track-editor-list article { background:transparent; border:0; border-radius:0; padding:16px 0; }
 .app .stage-surface .track-editor-list input { min-height:44px; }
 .app .stage-surface .album-studio-actions { padding:20px 5vw; background:#101013; border-radius:0; }
-.app .stage-surface.concert-detail-overlay-stage { background:#090a0d; --surface:#141114; --surface-soft:#21191e; padding:50px 5vw; }
-.app .stage-surface.concert-detail-overlay-stage .detail-page { grid-template-columns:minmax(0,.94fr) minmax(0,1.06fr); gap:4vw; }
-.app .stage-surface.concert-detail-overlay-stage .detail-hero { border-radius:2px; height:calc(100dvh - 100px); }
-.app .stage-surface.concert-detail-overlay-stage .detail-panel { padding:4px 0 24px; }
-.app .stage-surface.concert-detail-overlay-stage .detail-heading h1 { font-size:88px; }
 .app .stage-surface.concert-detail-overlay-stage .detail-tags :is(.genre-chip,.status-chip) { background:transparent; border:0; padding:0 16px 0 0; color:#c0b1bd; }
-.app .stage-surface.concert-detail-overlay-stage .detail-rating { display:flex; flex-wrap:wrap; border:0; padding:24px 0; gap:24px; border-radius:0; background:transparent; }
-.app .stage-surface.concert-detail-overlay-stage .detail-rating-primary strong { font:900 92px/.9 'Stage Condensed',sans-serif; color:#ffb28f!important; }
-.app .stage-surface.concert-detail-overlay-stage .detail-rating-combined { background:transparent; border:0; align-self:end; padding-bottom:5px; }
-.app .stage-surface.concert-detail-overlay-stage .detail-scores { flex:1 0 100%; display:flex; justify-content:space-between; padding:0; background:transparent; border:0; }
-.app .stage-surface.concert-detail-overlay-stage .detail-scores > div { background:transparent; border:0; border-radius:0; padding:0; }
-.app .stage-surface.concert-detail-overlay-stage .detail-scores dd { color:#f5eee7; font:900 26px 'Stage Condensed',sans-serif; }
 .app .stage-surface.concert-detail-overlay-stage .detail-content { display:flex; flex-direction:column; gap:28px; }
 .app .stage-surface.concert-detail-overlay-stage :is(.detail-people,.detail-notes,.detail-tracklist,.detail-setlist) { border:0; padding:0; background:transparent; }
 .app .stage-surface.concert-detail-overlay-stage .detail-section-heading h2 { font:900 29px 'Stage Condensed',sans-serif; text-transform:uppercase; }
@@ -200,12 +189,6 @@
   .app .stage-surface .album-studio-header .button { padding:0 10px; font-size:11px; }
   .app .stage-surface .album-studio-layout { display:flex; flex-direction:column; padding:0 20px; gap:0; }
   .app .stage-surface .album-studio-actions { padding:20px; }
-  .app .stage-surface.concert-detail-overlay-stage .detail-page { display:flex; flex-direction:column; gap:28px; }
-  .app .stage-surface.concert-detail-overlay-stage { padding:0 20px 40px; }
-  .app .stage-surface.concert-detail-overlay-stage .detail-hero { width:calc(100% + 40px); margin-left:-20px; height:390px; border-radius:0; }
-  .app .stage-surface.concert-detail-overlay-stage .detail-heading h1 { font-size:72px; }
-  .app .stage-surface.concert-detail-overlay-stage .detail-scores { flex-wrap:wrap; gap:18px; }
-  .app .stage-surface.concert-detail-overlay-stage .detail-scores > div { flex:1 0 27%; }
   .app .stage-surface.concert-detail-overlay-stage .detail-facts { grid-template-columns:1fr; }
   .app .stage-surface.companion-stats .year-comparison-grid { gap:20px; grid-template-columns:1fr 1fr; }
   .app .stage-surface .year-comparison-grid strong { font-size:48px; }
@@ -217,7 +200,6 @@
 }
 @media(prefers-reduced-motion:reduce) { .app .stage-surface * { animation:none!important; transition:none!important; } }
 
-.app .stage-surface.concert-detail-overlay-stage .detail-rating-combined svg { color:#ffb28f; }
 .app .stage-surface.concert-detail-overlay-stage .people-list b { background:#281b16; color:#ffc49e; }
 .app .stage-surface.concert-detail-overlay-stage .detail-section-heading button { color:#ffb28f!important; }
 
@@ -237,7 +219,6 @@
 .app .stage-surface.stage-concert-editor .score-grid + .score-grid { grid-template-columns:minmax(0,1fr) minmax(0,2fr); }
 .app .stage-surface .album-journal-identity h1 { overflow-wrap:anywhere; }
 .app .stage-surface .album-studio-header h1 { white-space:normal; overflow-wrap:anywhere; }
-.app .stage-surface.concert-detail-overlay-stage .detail-heading h1 { overflow-wrap:anywhere; }
 @media (max-width:720px) {
   .app .stage-surface.concert-dialog .dialog-actions { padding-bottom:max(16px,env(safe-area-inset-bottom)); }
   .app .stage-surface.album-import-dialog .album-import-shell { padding-bottom:max(24px,env(safe-area-inset-bottom)); }
@@ -246,5 +227,4 @@
   .app .stage-surface .album-journal-identity { align-items:start; padding-right:0; }
   .app .stage-surface .album-journal-art { flex:0 0 auto; }
   .app .stage-surface .album-overall-score { position:static; margin-top:24px; }
-  .app .stage-surface.concert-detail-overlay-stage .detail-heading h1 { font-size:clamp(50px,18vw,72px); }
 }

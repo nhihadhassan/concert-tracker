@@ -1,0 +1,455 @@
+.concert-detail-overlay :is(.concert-sharing, .detail-favorite-only, .detail-related) {
+  grid-column: 1 / -1;
+}
+
+.concert-detail-overlay :is(.concert-sharing, .detail-favorite-only) {
+  margin-top: 18px;
+}
+
+.concert-detail-overlay .detail-action-row,
+.concert-detail-overlay .detail-related {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.concert-detail-overlay .detail-action-row .button {
+  min-height: 44px;
+  gap: 7px;
+  padding-inline: 12px;
+  white-space: nowrap;
+}
+
+.concert-detail-overlay .detail-action-row > [role='alert'] {
+  flex: 0 0 100%;
+  order: 1;
+}
+
+.concert-detail-overlay .detail-attendance-trigger {
+  margin-inline-end: auto;
+}
+
+.concert-detail-overlay .detail-related {
+  column-gap: 18px;
+  row-gap: 0;
+}
+
+.concert-detail-overlay .detail-related a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  font-weight: 550;
+  text-decoration: none;
+}
+
+.concert-detail-overlay .detail-related a:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.concert-detail-overlay .detail-related svg {
+  flex: none;
+}
+
+.concert-detail-overlay :is(.detail-attendance-form, .detail-share-form) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.concert-detail-overlay .detail-attendance-field {
+  flex: 1 1 170px;
+  max-width: 240px;
+}
+
+.concert-detail-overlay :is(.detail-attendance-field, .detail-share-form label) {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  font-size: 0.875rem;
+}
+
+.concert-detail-overlay .detail-share-form {
+  display: grid;
+  align-items: start;
+}
+
+.concert-detail-overlay .detail-share-form .friends-check,
+.concert-detail-overlay .concert-sharing .friends-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.concert-detail-overlay .concert-sharing > .friends-actions {
+  margin-top: 10px;
+}
+
+.concert-detail-overlay .detail-share-form :is(input:not([type='checkbox']), textarea) {
+  width: 100%;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface-soft);
+  color: var(--text);
+  padding: 10px;
+  font: inherit;
+}
+
+.concert-detail-overlay .detail-share-form textarea {
+  min-height: 90px;
+  resize: vertical;
+}
+
+.concert-detail-overlay .concert-sharing > :is([role='status'], [role='alert']) {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+
+.concert-detail-overlay .detail-rating-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.concert-detail-overlay .detail-rating-personal {
+  min-width: 0;
+}
+
+.concert-detail-overlay .detail-rating-personal h2 {
+  margin: 0 0 6px;
+  font-size: 1rem;
+}
+
+.concert-detail-overlay .detail-rating-primary {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.concert-detail-overlay .detail-rating-primary > strong {
+  margin-left: 0;
+  line-height: 1;
+}
+
+.concert-detail-overlay .detail-rating-combined {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.concert-detail-overlay .detail-scores {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 78px), 1fr));
+}
+
+.concert-detail-overlay .detail-scores dt {
+  overflow-wrap: anywhere;
+}
+
+.app .stage-surface.concert-detail-overlay-stage {
+  background: radial-gradient(ellipse at 26% 28%, #172139 0%, #10141e 27%, #090a0d 72%);
+  padding: clamp(30px, 4.45vw, 64px) clamp(24px, 6.4vw, 92px) 45px;
+}
+
+.app .concert-detail-overlay-stage .detail-page {
+  margin-inline: auto;
+  max-width: 1256px;
+  grid-template-columns: minmax(0, 530fr) minmax(0, 664fr);
+  gap: clamp(24px, 4.3vw, 62px);
+}
+
+.app .concert-detail-overlay-stage .detail-utility {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  grid-area: 1 / 2;
+  align-self: start;
+  justify-self: end;
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 12px;
+}
+
+.app .concert-detail-overlay-stage .detail-utility .detail-round-button {
+  width: 44px;
+  height: 44px;
+  border: 1px solid #ffffff35;
+  border-radius: 7px;
+  background: #16151a;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.app .concert-detail-overlay-stage .detail-utility .detail-round-button:hover {
+  background: #2b2329;
+  transform: none;
+}
+
+.app .concert-detail-overlay-stage .detail-utility .concert-detail-close {
+  position: static;
+}
+
+.concert-detail-overlay-stage .detail-options {
+  position: relative;
+}
+
+.concert-detail-overlay-stage .detail-options summary {
+  list-style: none;
+}
+
+.concert-detail-overlay-stage .detail-options summary::-webkit-details-marker {
+  display: none;
+}
+
+.concert-detail-overlay-stage .detail-options summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.concert-detail-overlay-stage .detail-options-list {
+  position: absolute;
+  inset: calc(100% + 8px) 0 auto auto;
+  min-width: 176px;
+  padding: 5px;
+  border: 1px solid #ffffff35;
+  border-radius: 8px;
+  background: #1b171d;
+  box-shadow: 0 12px 28px #0008;
+}
+
+.concert-detail-overlay-stage .detail-options-list button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 5px;
+  color: var(--text);
+  background: transparent;
+  text-align: start;
+  white-space: nowrap;
+}
+
+.concert-detail-overlay-stage .detail-options-list button:hover {
+  background: #ffffff14;
+}
+
+.app .concert-detail-overlay-stage .detail-hero {
+  grid-area: 1 / 1;
+  align-self: start;
+  width: 100%;
+  height: auto;
+  max-height: calc(100dvh - 90px);
+  aspect-ratio: 530 / 654;
+  border: 1px solid #ffffff24;
+  border-radius: 7px;
+  box-shadow: 0 26px 64px #03050a80;
+}
+
+.app .concert-detail-overlay-stage .detail-hero-scrim {
+  background: none;
+}
+
+.app .concert-detail-overlay-stage .detail-panel {
+  grid-area: 1 / 2;
+  padding: 56px 0 24px;
+}
+
+.app .concert-detail-overlay-stage .detail-heading {
+  padding-bottom: 0;
+  border: 0;
+}
+
+.app .concert-detail-overlay-stage .detail-heading h1 {
+  font-size: clamp(56px, 8.3vw, 120px);
+}
+
+.app .concert-detail-overlay-stage .detail-heading > p {
+  margin-top: 10px;
+  font: 500 clamp(17px, 1.6vw, 22px)/1.3 var(--font-body);
+}
+
+.app .stage-surface.concert-detail-overlay-stage .detail-tags .genre-chip {
+  padding-right: 0;
+  background: transparent;
+  border: 0;
+  color: #ffb394;
+  font: 700 0.75rem/1.4 var(--font-body);
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+}
+
+.app .concert-detail-overlay-stage .detail-content {
+  gap: 22px;
+}
+
+.app .concert-detail-overlay-stage :is(.concert-sharing, .detail-favorite-only) {
+  margin-top: 18px;
+}
+
+.app .concert-detail-overlay-stage :is(.concert-sharing, .detail-favorite-only) + .detail-related {
+  margin-top: -15px;
+}
+
+.app .concert-detail-overlay-stage .detail-action-row .button {
+  border-radius: 7px;
+}
+
+.app .concert-detail-overlay-stage .detail-action-row .button-secondary {
+  background: #151319;
+}
+
+.app .concert-detail-overlay-stage .detail-attendance-trigger .lucide-circle-check {
+  color: #b7d5ba;
+}
+
+.app .stage-surface.concert-detail-overlay-stage .detail-rating {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  padding: 22px 24px;
+  border: 1px solid #3b2f36;
+  border-radius: 10px;
+  background: linear-gradient(112deg, #24191f 0%, #19161c 58%, #151318);
+}
+
+.app .concert-detail-overlay-stage .detail-rating-personal h2 {
+  font: 900 26px/1 'Stage Condensed', sans-serif;
+  letter-spacing: 0.025em;
+  text-transform: uppercase;
+}
+
+.app .concert-detail-overlay-stage .detail-rating-primary > strong {
+  color: #ffb394 !important;
+  font: 900 clamp(55px, 5.3vw, 76px)/0.9 'Stage Condensed', sans-serif;
+}
+
+.app .concert-detail-overlay-stage .detail-rating-combined strong {
+  color: var(--text);
+  font: 650 1.1rem/1.2 var(--font-body);
+}
+
+.app .concert-detail-overlay-stage .detail-scores {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 82px), 1fr));
+  gap: 12px 8px;
+  padding: 14px 0 0;
+  border: 0;
+  border-top: 1px solid #47363e;
+  border-radius: 0;
+  background: transparent;
+}
+
+.app .concert-detail-overlay-stage .detail-scores > div {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.app .concert-detail-overlay-stage .detail-scores dt {
+  font-size: 0.8rem;
+}
+
+.app .concert-detail-overlay-stage .detail-scores dd {
+  color: var(--text);
+  font: 900 29px/1 'Stage Condensed', sans-serif;
+}
+
+.app .concert-detail-overlay-stage .detail-content > .detail-people {
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+@media (max-width: 780px) {
+  .app .stage-surface.concert-detail-overlay-stage {
+    padding: 14px clamp(16px, 5.1vw, 26px) 36px;
+  }
+
+  .app .concert-detail-overlay-stage .detail-page {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 15px;
+  }
+
+  .app .concert-detail-overlay-stage .detail-utility {
+    align-self: flex-end;
+  }
+
+  .app .concert-detail-overlay-stage .detail-hero {
+    position: relative;
+    align-self: stretch;
+    width: 100%;
+    height: clamp(210px, 76vw, 410px);
+    max-height: 48dvh;
+    margin: 0;
+    aspect-ratio: auto;
+  }
+
+  .app .concert-detail-overlay-stage .detail-panel {
+    padding: 3px 0 0;
+  }
+
+  .app .concert-detail-overlay-stage .detail-heading h1 {
+    font-size: clamp(48px, 15vw, 83px);
+  }
+
+  .app .concert-detail-overlay-stage .detail-content {
+    gap: 16px;
+  }
+
+  .app .stage-surface.concert-detail-overlay-stage .detail-rating {
+    padding: 16px 14px;
+  }
+
+  .app .concert-detail-overlay-stage .detail-scores {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 77px), 1fr));
+  }
+
+  .concert-detail-overlay .detail-action-row .button {
+    padding-inline: 9px;
+    font-size: 0.8125rem;
+  }
+
+  .concert-detail-overlay .detail-action-row {
+    gap: 6px;
+  }
+
+  .app .concert-detail-overlay-stage :is(.concert-sharing, .detail-favorite-only) {
+    margin-top: 10px;
+  }
+
+  .concert-detail-overlay .detail-related {
+    column-gap: 10px;
+  }
+
+  .concert-detail-overlay .detail-related a {
+    font-size: 0.75rem;
+  }
+
+  .concert-detail-overlay .detail-related svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .concert-detail-overlay .detail-related svg:last-child {
+    display: none;
+  }
+}
