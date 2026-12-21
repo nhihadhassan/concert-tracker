@@ -24,7 +24,7 @@ from fastapi.testclient import TestClient
 from backend import clerk_auth
 from backend.server import app
 from backend.settings import get_settings
-from scripts import encore_auth_invite
+from scripts import encore_account_close, encore_auth_invite
 from scripts.encore_account_backfill import backfill_legacy_library
 from sync.cloud import fetch_library
 from sync.config import BackupConfig
@@ -1693,3 +1693,104 @@ def test_upcoming_catalog_refresh_and_personalization(commercial_lab, monkeypatc
     ignored = lab.client.post(base, headers=owner, json={"artists": ["Followed Artist"]})
     assert [entry["title"] for entry in ignored.json()["entries"]] == ["New EP"]
     assert lab.client.get(f"{base}?end={listened}", headers=owner).status_code == 422
+
+
+def _rows_mentioning(db, value):
+    """Every table that still stores this id, ignoring edit-history columns."""
+    columns = db.execute(
+        "select table_name, column_name from information_schema.columns "
+        "where table_schema = 'public' and data_type = 'uuid' "
+        "and column_name not in ('created_by', 'updated_by')"
+    ).fetchall()
+    return [
+        (table, column)
+        for table, column in columns
+        if db.execute(f"select 1 from public.{table} where {column} = %s", (value,)).fetchone()
+    ]
+
+
+def test_operator_closes_only_a_solo_library(commercial_lab, monkeypatch, capsys):
+    from io import BytesIO
+
+    from PIL import Image
+
+    from backend import encore_media
+
+    lab = commercial_lab
+    visitor = lab.subjects["visitor"]
+    library = lab.db.execute(
+        "select library_id from public.library_memberships where member_id = %s", (visitor,)
+    ).fetchone()[0]
+    concert = uuid4()
+    lab.db.execute(
+        "insert into public.concerts (id, artist, concert_date, venue, status) "
+        "values (%s, 'Leaving', current_date - 1, 'Hall', 'Attended')",
+        (concert,),
+    )
+    lab.db.execute("insert into public.library_concerts values (%s, %s)", (concert, library))
+    lab.db.execute(
+        "insert into public.concert_attendees (concert_id, user_id) values (%s, %s)",
+        (concert, visitor),
+    )
+    lab.db.execute(
+        "insert into public.concert_reviews (concert_id, reviewer_user_id, enjoyment_score) "
+        "values (%s, %s, 8)",
+        (concert, visitor),
+    )
+    accepted_friendship(lab, "visitor", "owner")
+    owner, leaving = (lab.headers[name] for name in ("owner", "visitor"))
+
+    def call(method, path, headers, **kwargs):
+        response = getattr(lab.client, method)(path, headers=headers, **kwargs)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    # A shared post, a report on it, a photo, and activity inside the owner's room.
+    post = call(
+        "post", f"/v1/friends/concerts/{concert}/posts", leaving,
+        json={"kind": "review", "venue_zone": "America/Toronto", "review_text": "Great show"},
+    )
+    call("post", f"/v1/friends/posts/{post['id']}/report", owner, json={"reason": "Fixture"})
+    picture = BytesIO()
+    Image.new("RGB", (32, 18), "blue").save(picture, format="JPEG")
+    call(
+        "post", f"{PREVIEW}/media/recaps", leaving,
+        data={"concert_id": str(concert), "caption": "Mine", "consent": "true"},
+        files={"upload": ("photo.jpg", picture.getvalue(), "image/jpeg")},
+    )
+    assert list(encore_media.MEDIA_ROOT.glob("*.bin"))
+    groups = f"{PREVIEW}/groups"
+    room = call("post", groups, owner, json={"kind": "concert", "concert_id": str(lab.future)})
+    path = f"{groups}/{room['id']}"
+    call("post", f"{path}/members", owner, json={"handle": "visitor"})
+    poll = {"question": "Where?", "options": ["West", "East"]}
+    call("put", f"{path}/poll", owner, json=poll)
+    call("post", f"{path}/poll/vote", leaving, json={"option_index": 1})
+    call("post", f"{path}/messages", leaving, json={"body": "See you there"})
+    before = lab.db.execute("select count(*) from public.concerts").fetchone()[0]
+
+    def close(email, *extra):
+        monkeypatch.setattr(sys, "argv", ["encore_account_close", "--email", email, *extra])
+        encore_account_close.main()
+
+    with pytest.raises(SystemExit, match="alone owns"):
+        close("owner@example.invalid", "--received-outside-app")
+    with pytest.raises(SystemExit, match="No closure request"):
+        close("visitor@example.invalid")
+    lab.client.post(
+        f"{PREVIEW}/account-closure",
+        headers=lab.headers["visitor"],
+        json={"confirmation": "Close my account"},
+    )
+    close("visitor@example.invalid")
+    assert "Dry run" in capsys.readouterr().out
+    assert _rows_mentioning(lab.db, visitor)
+
+    close("visitor@example.invalid", "--apply", "--confirm", "visitor@example.invalid")
+    assert _rows_mentioning(lab.db, visitor) == []
+    assert _rows_mentioning(lab.db, library) == []
+    assert _rows_mentioning(lab.db, concert) == []
+    assert lab.db.execute("select count(*) from public.concerts").fetchone()[0] == before - 1
+    assert lab.client.get("/v1/library", headers=lab.headers["owner"]).status_code == 200
+    assert not list(encore_media.MEDIA_ROOT.glob("*.bin"))
+    assert call("get", path, owner)["messages"] == []

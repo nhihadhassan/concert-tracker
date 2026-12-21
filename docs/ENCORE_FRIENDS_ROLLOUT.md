@@ -29,11 +29,15 @@ The [invitation command](../scripts/encore_auth_invite.py) takes its database, C
 
 After redemption, verify the invitee's account and empty journal. Members can add each other through Friends, where the recipient can accept or decline the connection request. Record invitation delivery and redemption with account labels.
 
+## Close a friend's account
+
+The [closure command](../scripts/encore_account_close.py) removes one friend who alone owns their library; it refuses shared household libraries. Run it with `--email` first: this is a dry run that prints row counts. To delete, add `--apply --confirm` with the same email. It needs a closure request filed in the app, or `--received-outside-app` if they asked you directly. Set the media storage variables when they uploaded photos. Afterwards delete the user in the Clerk dashboard. Deletion cannot be undone apart from a database restore, and the privacy page promises it normally happens within 30 days.
+
 ## Invite drafts (unsent)
 
 **Household rehearsal:** “Encore Friends is ready for a private account and sharing check. Please use the preview link I send separately to sign in, confirm your journal looks right, and try sharing or withdrawing one concert or album post. This is a test environment; please do not add other people or sensitive information. Tell me if anything looks wrong, and stop if you see someone else’s private data.”
 
-**Small pilot:** “I’m inviting you to try Encore with a small group of concertgoing friends. You can keep your journal private and choose what to share. We’re testing finding shows, making plans, and keeping concert and album memories together. This is an early pilot, so please report problems directly to [support contact]. Participation is optional; [privacy/retention link] explains how to export or request account closure.”
+**Small pilot:** “I’m inviting you to try Encore with a small group of concertgoing friends. You can keep your journal private and choose what to share. We’re testing finding shows, making plans, and keeping concert and album memories together. This is an early pilot, so please message me directly about any problem. Participation is optional; https://encore.nhihadhassan.ca/privacy.html explains how to export or request account closure.”
 
 Do not send either draft until the relevant gate passes, the preview/production destination and support contact are verified, and the recipient list is explicitly reviewed. Do not include credentials or private account data.
 

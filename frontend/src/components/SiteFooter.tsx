@@ -77,6 +77,7 @@ export function SiteFooter(props: SiteFooterProps) {
         <div className="encore-footer-utility">
           <small>© {new Date().getFullYear()} Encore</small>
           <nav aria-label="Site footer">
+            <a href="/privacy.html">Privacy &amp; support</a>
             {member ? (
               <>
                 <a href="/?view=classic" aria-current={member.classic ? 'page' : undefined} onClick={member.onNavigate}>Classic view</a>
