@@ -19,6 +19,16 @@ Preparation only. No invitations, provider changes, migrations, deployments, or 
 
 Use synthetic concerts, album records, and media for writes in the protected environment. Use the live library for read-only household parity checks. The separate rehearsal does not use the live journal database. Record outcomes and dates with account labels only.
 
+## Provision approved invitees
+
+The [invitation command](../scripts/encore_auth_invite.py) takes its database, Clerk instance, and redirect origin from the configured environment. Verify all three against the intended release target before issuing an invitation.
+
+- Use `--member` with a reviewed member UUID for a household member so the sign-in attaches to that member's existing history.
+- Use `--friend-email` and `--display-name` for a new pilot member. The command creates a separate empty library with that person as the sole owner. An email already assigned to a member stops the command.
+- Use `--private-link` with a private local output path for a rehearsal link. Use `--send` after the recipient and delivery are approved. The invitation expires after two days.
+
+After redemption, verify the invitee's account and empty journal. Members can add each other through Friends, where the recipient can accept or decline the connection request. Record invitation delivery and redemption with account labels.
+
 ## Invite drafts (unsent)
 
 **Household rehearsal:** “Encore Friends is ready for a private account and sharing check. Please use the preview link I send separately to sign in, confirm your journal looks right, and try sharing or withdrawing one concert or album post. This is a test environment; please do not add other people or sensitive information. Tell me if anything looks wrong, and stop if you see someone else’s private data.”
