@@ -6,6 +6,7 @@ No existing database, provider account, or network is used.
 
 import os
 import subprocess
+import sys
 from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -13,6 +14,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from uuid import uuid4
 
+import httpx
 import jwt
 import psycopg
 import pytest
@@ -22,6 +24,7 @@ from fastapi.testclient import TestClient
 from backend import clerk_auth
 from backend.server import app
 from backend.settings import get_settings
+from scripts import encore_auth_invite
 from scripts.encore_account_backfill import backfill_legacy_library
 from sync.cloud import fetch_library
 from sync.config import BackupConfig
@@ -217,6 +220,65 @@ def configure_lab(monkeypatch, db, url):
             profiles=profiles,
             revoked=revoked,
         )
+
+
+def test_operator_invites_a_new_member_to_an_empty_private_library(
+    signed_lab, monkeypatch, tmp_path
+):
+    lab = signed_lab
+    link = tmp_path / "invite.json"
+    email = "new-friend@example.invalid"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "encore_auth_invite", "--friend-email", email,
+            "--display-name", "New Friend", "--private-link", str(link),
+        ],
+    )
+
+    def provider_unavailable(*_args, **_kwargs):
+        raise httpx.ConnectError("fixture outage")
+
+    monkeypatch.setattr(encore_auth_invite.httpx, "post", provider_unavailable)
+    with pytest.raises(SystemExit, match="Clerk did not confirm"):
+        encore_auth_invite.main()
+    assert not link.exists()
+    assert lab.db.execute("select count(*) from public.libraries").fetchone() == (3,)
+    assert lab.db.execute("select count(*) from public.app_members").fetchone() == (4,)
+    assert lab.db.execute("select count(*) from public.auth_enrollments").fetchone() == (4,)
+
+    invitations = []
+
+    def issue_invitation(url, *, json, **_kwargs):
+        invitations.append(json)
+        return httpx.Response(
+            200,
+            request=httpx.Request("POST", url),
+            json={"url": "https://fixture.example.invalid/invite"},
+        )
+
+    monkeypatch.setattr(encore_auth_invite.httpx, "post", issue_invitation)
+    encore_auth_invite.main()
+    assert link.stat().st_mode & 0o777 == 0o600
+    invitation = invitations[0]
+    assert invitation["email_address"] == email
+    assert invitation["notify"] is False
+    lab.profiles["user_newfriend"] = {
+        "id": "user_newfriend",
+        "public_metadata": invitation["public_metadata"],
+        "primary_email_address_id": "primary",
+        "email_addresses": [
+            {"id": "primary", "email_address": email, "verification": {"status": "verified"}}
+        ],
+    }
+    response = lab.client.get("/v1/library", headers=lab.signed("newfriend"))
+    assert response.status_code == 200
+    assert response.json()["concerts"] == []
+    with pytest.raises(SystemExit, match="already uses that email"):
+        encore_auth_invite.main()
+    assert len(invitations) == 1
+    assert lab.db.execute("select count(*) from public.libraries").fetchone() == (4,)
 
 
 def test_two_owner_access_and_verified_enrollment(signed_lab):
