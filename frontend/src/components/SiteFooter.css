@@ -1,0 +1,186 @@
+.encore-site-footer {
+  --footer-bg: #110e12;
+  --footer-text: #f5eee7;
+  --footer-muted: #c5b8b1;
+  --footer-line: #4b3e43;
+  --footer-accent: #ff966f;
+  --footer-control: #201921;
+  color-scheme: dark;
+  background: var(--footer-bg);
+  color: var(--footer-text);
+  border-top: 1px solid var(--footer-line);
+}
+
+.encore-site-footer-daylight {
+  --footer-bg: #f5eee7;
+  --footer-text: #241a19;
+  --footer-muted: #5e4b45;
+  --footer-line: #c7b5aa;
+  --footer-accent: #983d26;
+  --footer-control: #fdf8f3;
+  color-scheme: light;
+}
+
+.encore-footer-inner {
+  width: min(100% - clamp(2rem, 6vw, 5rem), 76rem);
+  margin-inline: auto;
+  padding-block: clamp(2.25rem, 5vw, 4.5rem) max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.encore-footer-grid {
+  display: grid;
+  grid-template-columns: minmax(12rem, 1.25fr) minmax(7rem, .7fr) minmax(8rem, .75fr) minmax(14rem, 1.2fr);
+  gap: clamp(1.25rem, 3vw, 3rem);
+  align-items: start;
+}
+
+.encore-footer-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  font: 900 clamp(2.65rem, 4vw, 3.6rem) / .9 'Stage Condensed', 'Arial Narrow', sans-serif;
+  letter-spacing: 0.025em;
+}
+
+.encore-footer-brand > span > span {
+  color: var(--footer-accent);
+}
+
+.encore-footer-identity p {
+  margin: 0.85rem 0 0;
+  color: var(--footer-muted);
+}
+
+.encore-footer-grid h2 {
+  margin: 0 0 0.7rem;
+  font: 900 1.65rem / 1 'Stage Condensed', 'Arial Narrow', sans-serif;
+}
+
+.encore-footer-grid ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.encore-site-footer a,
+.encore-footer-theme {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  color: var(--footer-text);
+  text-decoration: none;
+  text-underline-offset: 0.22em;
+}
+
+.encore-footer-grid li a {
+  color: var(--footer-muted);
+}
+
+.encore-site-footer a:hover,
+.encore-site-footer a[aria-current='page'] {
+  color: var(--footer-accent);
+  text-decoration: underline;
+}
+
+.encore-site-footer :focus-visible {
+  outline: 2px solid var(--footer-accent);
+  outline-offset: 3px;
+}
+
+.encore-footer-search {
+  display: flex;
+  align-items: stretch;
+  border: 1px solid var(--footer-line);
+  border-radius: 4px;
+  background: var(--footer-control);
+}
+
+.encore-footer-search input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding-inline: 0.75rem 0.25rem;
+  background: transparent;
+  color: var(--footer-text);
+  border: 0;
+  border-radius: 4px 0 0 4px;
+  font: inherit;
+}
+
+.encore-footer-search input::placeholder {
+  color: var(--footer-muted);
+}
+
+.encore-footer-search button,
+.encore-footer-theme {
+  background: var(--footer-control);
+  border: 1px solid var(--footer-line);
+  color: var(--footer-text);
+  cursor: pointer;
+}
+
+.encore-footer-search button {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  border-width: 0 0 0 1px;
+  border-radius: 0 4px 4px 0;
+}
+
+.encore-footer-search button:hover,
+.encore-footer-theme:hover {
+  color: var(--footer-accent);
+}
+
+.encore-footer-utility {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.375rem 1.5rem;
+  margin-block-start: clamp(1.5rem, 3vw, 2.75rem);
+  padding-block-start: 0.75rem;
+  border-top: 1px solid var(--footer-line);
+  color: var(--footer-muted);
+}
+
+.encore-footer-utility nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.375rem 1.25rem;
+  font-size: 0.875rem;
+}
+
+.encore-footer-theme {
+  gap: 0.45rem;
+  padding-inline: 0.75rem;
+  border-radius: 999px;
+  font: inherit;
+}
+
+@media (max-width: 915px) {
+  .encore-footer-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .encore-footer-identity {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 760px) {
+  .encore-site-footer-member .encore-footer-inner {
+    padding-block-end: calc(70px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .app:has(.encore-preview-header) .encore-site-footer-member .encore-footer-inner {
+    padding-block-end: calc(116px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (max-width: 580px) {
+  .encore-footer-grid form {
+    grid-column: 1 / -1;
+  }
+}

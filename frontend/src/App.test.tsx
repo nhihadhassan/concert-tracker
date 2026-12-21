@@ -719,6 +719,18 @@ describe('Concert Tracker cloud shell', () => {
     expect(window.location.search).toBe('')
   })
 
+  it('searches the Stage archive from the shared footer', async () => {
+    window.history.replaceState({}, '', '/?view=classic')
+    render(<Dashboard member={member} />)
+    const footer = screen.getByRole('contentinfo')
+    const search = within(footer).getByRole('search', { name: 'Search concerts' })
+    fireEvent.change(within(search).getByRole('searchbox'), { target: { value: 'Kali Uchis' } })
+    fireEvent.submit(search)
+    expect(window.location.search).toBe('?q=Kali+Uchis')
+    expect(await screen.findByRole('button', { name: 'Open Kali Uchis concert' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Open J. Cole concert' })).not.toBeInTheDocument()
+  })
+
   it('shows the site-wide Back to top button only after scrolling and returns to the top', async () => {
     const originalScrollY = Object.getOwnPropertyDescriptor(window, 'scrollY')
     render(<Dashboard member={member} />)

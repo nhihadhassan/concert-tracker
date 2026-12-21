@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { EncoreLoading } from './SessionScreens'
 import { bindApiSession } from '../lib/api'
 import { SignOutContext } from './AccountActions'
+import { SiteFooter } from '../components/SiteFooter'
 import './account.css'
 
 function AccountSession({ children }: { children: ReactNode }) {
@@ -36,12 +37,7 @@ function AccountSession({ children }: { children: ReactNode }) {
             <SignIn routing="hash" forceRedirectUrl={adminLogin ? '/?view=profile&admin=1' : undefined} />
           )}
         </main>
-        <footer className="encore-site-footer">
-          <nav aria-label="Site footer">
-            <a href="/" aria-current={adminLogin ? undefined : 'page'}>Client login</a>
-            <a href="/?view=profile&admin=1" aria-current={adminLogin ? 'page' : undefined}>Admin login</a>
-          </nav>
-        </footer>
+        <SiteFooter adminLogin={adminLogin} />
       </div>
     )
   }

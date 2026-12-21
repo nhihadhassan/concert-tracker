@@ -5,6 +5,7 @@ import { EncoreLoading, SessionError, ViewLoading } from './session/SessionScree
 import { useSession } from './session/useSession'
 import type { SessionMember } from './session/useSession'
 import { AppHeader } from './components/AppHeader'
+import { SiteFooter } from './components/SiteFooter'
 import { useEncoreSignOut } from './session/AccountActions'
 import { ConcertCard } from './components/ConcertCard'
 import { ConcertDetailOverlay } from './components/ConcertDetailOverlay'
@@ -124,9 +125,9 @@ type DashboardRoute =
 
 const isPreviewRoute = (route: DashboardRoute): route is PreviewRoute => isPreviewKind(route.kind)
 
-const readDashboardRoute = (): DashboardRoute => {
-  if (window.location.pathname !== '/' && window.location.pathname !== '/index.html') return { kind: 'not-found' }
-  const params = new URLSearchParams(window.location.search)
+const readDashboardRoute = ({ pathname, search }: Pick<Location, 'pathname' | 'search'> = window.location): DashboardRoute => {
+  if (pathname !== '/' && pathname !== '/index.html') return { kind: 'not-found' }
+  const params = new URLSearchParams(search)
   const sharedShow = params.get('show')
   if (sharedShow || params.get('view') === 'friends') return { kind: 'friends', eventId: sharedShow ?? undefined }
   const albumId = params.get('album')
@@ -800,22 +801,14 @@ function ConcertDashboard({ member }: DashboardProps) {
       : route.kind === 'scrapbook' ? <Suspense fallback={<ViewLoading />}><WrappedScrapbook concerts={personalConcerts} memberId={member.user_id} memberName={member.display_name} onBack={(event) => navigateFromLink(event, { kind: 'wrapped' })} /></Suspense> : route.kind === 'not-found' ? <main className="feature-shell"><section className="detail-not-found"><span className="not-found-code">404</span><h1 data-view-heading tabIndex={-1}>This page missed the encore</h1><p>The link may be old, but your concert archive is still here.</p><a className="button button-primary" href="/" onClick={(event) => navigateFromLink(event, { kind: 'stage' }, true)}>Back to concerts</a></section></main> : null}
       {stageView ? concertOverlay : <AnimatePresence onExitComplete={restoreConcertFocus}>{concertOverlay}</AnimatePresence>}
       </div>
-      <footer className="encore-site-footer">
-        <form action="/" role="search" aria-label="Search concerts" onSubmit={(event) => {
-          event.preventDefault()
-          const query = String(new FormData(event.currentTarget).get('q') ?? '').trim()
-          if (query) navigate({ kind: 'stage', query })
-        }}>
-          <label htmlFor="encore-footer-search">Search concerts</label>
-          <div>
-            <input id="encore-footer-search" name="q" type="search" required maxLength={120} />
-            <button className="button button-secondary" type="submit">Search</button>
-          </div>
-        </form>
-        <nav aria-label="Site footer">
-          <a href="/?view=classic" aria-current={route.kind === 'concerts' ? 'page' : undefined} onClick={(event) => navigateFromLink(event, { kind: 'concerts' })}>Classic view</a>
-        </nav>
-      </footer>
+      <SiteFooter member={{
+        hasDiscover: Boolean(previewScope),
+        classic: route.kind === 'concerts',
+        darkMode,
+        onNavigate: (event) => navigateFromLink(event, readDashboardRoute(new URL(event.currentTarget.href))),
+        onSearch: (query) => navigate({ kind: 'stage', query }),
+        onThemeToggle: toggleTheme,
+      }} />
       {dialogOpen ? <Suspense fallback={null}><AddConcertDialog concert={editing} concerts={library.concerts} currentUserId={member.user_id} error={formError} members={member.library_id ? library.members.filter((row) => row.user_id === member.user_id) : library.members} open saving={saving} onClose={closeConcertEditor} onSave={saveConcert} confirmAttendance={stageEditorOpener.current?.mode === 'attendance'} onSaveReview={stageEditorOpener.current?.mode === 'review' ? saveStageReview : undefined} recovery={reviewRecovery ? { draft: reviewRecovery.body as ReviewWrite, onSave: editing && reviewRecovery.reviewIssue?.kind === 'invalid' ? saveRecoveredReview : undefined, onDiscard: discardRecoveredReview } : undefined} /></Suspense> : null}
       {albumDialogOpen ? <Suspense fallback={null}><AlbumImportDialog open onClose={() => setAlbumDialogOpen(false)} onImported={(albumId, message) => void importedAlbum(albumId, message)} /></Suspense> : null}
       {artworkDialogOpen ? <Suspense fallback={null}><ArtworkDialog concert={artworkEditing} error={artworkError} open saving={artworkSaving} onClose={() => { setArtworkDialogOpen(false); setArtworkEditing(null) }} onSave={saveArtwork} /></Suspense> : null}
