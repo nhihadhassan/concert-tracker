@@ -52,7 +52,7 @@ export function BackupRestoreDialog({ online, pendingCount, onClose, onRestored 
     <section className="conflict-panel restore-panel" role="dialog" aria-modal="true" aria-labelledby="restore-backup-title">
       <div className="conflict-icon"><ShieldCheck aria-hidden="true" /></div>
       <h2 id="restore-backup-title">Restore backup</h2>
-      <p>Preview an Encore backup before changing anything. Existing concerts are never deleted, and conflicts keep your current values unless you choose otherwise.</p>
+      <p>Preview an Encore backup before changing anything. Existing concerts are never deleted, and conflicts keep your current values unless you choose otherwise. Only concerts are restored; albums stay in the file for your records.</p>
       {unavailable ? <p className="restore-notice"><TriangleAlert size={16} />Reconnect and finish syncing before restoring. Restore changes are intentionally online-only.</p> : null}
       {!backup ? <div className="restore-file"><input ref={input} type="file" accept="application/json,.json" onChange={(event) => void chooseFile(event.target.files?.[0])} /><button className="button button-secondary" type="button" disabled={unavailable} onClick={() => input.current?.click()}><FileUp size={17} />Choose JSON backup</button></div> : null}
       {backup && !preview ? <div className="dialog-actions"><button className="button button-secondary" type="button" onClick={() => { setBackup(null); setError('') }}>Choose another file</button><button className="button button-primary" type="button" disabled={busy || unavailable} onClick={() => void runPreview()}>{busy ? 'Checking…' : 'Preview restore'}</button></div> : null}

@@ -39,7 +39,12 @@ from pydantic import BaseModel
 from backend.identity import PublicUser, current_user
 from backend.local_time import local_today
 from backend.settings import Settings, SettingsError, get_settings
-from backend.supabase_rest import SupabaseRestClient, SupabaseRestError, get_rest_client
+from backend.supabase_rest import (
+    SupabaseRestClient,
+    SupabaseRestError,
+    get_read_client,
+    get_rest_client,
+)
 
 router = APIRouter(prefix="/v1/spotify", tags=["spotify"])
 
@@ -419,7 +424,7 @@ def _latest_release(
 @router.get("/pulse", response_model=PulseResponse)
 def spotify_pulse(
     user: PublicUser = Depends(current_user),
-    rest: SupabaseRestClient = Depends(get_rest_client, scope="function"),
+    rest: SupabaseRestClient = Depends(get_read_client),
 ) -> PulseResponse:
     settings = _settings_or_503()
     try:
@@ -510,7 +515,7 @@ def _artist_matches(spotify_name: str, concert_names: set[str]) -> bool:
 def spotify_insights(
     time_range: str = Query(default="medium_term", alias="range"),
     user: PublicUser = Depends(current_user),
-    rest: SupabaseRestClient = Depends(get_rest_client, scope="function"),
+    rest: SupabaseRestClient = Depends(get_read_client),
 ) -> InsightsResponse:
     settings = _settings_or_503()
     if time_range not in VALID_TIME_RANGES:

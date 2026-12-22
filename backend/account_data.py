@@ -52,12 +52,13 @@ _WRITE_SCOPES = {
 
 
 class AccountData(NeonRestClient):
-    def __init__(self, database_url: str, member: PublicUser):
+    def __init__(self, database_url: str, member: PublicUser, *, per_operation: bool = False):
         super().__init__(database_url, member.user_id)
         self.member = member
         self.library_id = str(member.library_id)
         self._transaction = None
         self._backup = False
+        self._per_operation = per_operation
 
     @contextmanager
     def account_transaction(self, *, backup=False):
@@ -90,7 +91,11 @@ class AccountData(NeonRestClient):
     @contextmanager
     def _connection(self):
         if self._transaction is None:
-            raise RuntimeError("Account access requires a transaction")
+            if not self._per_operation:
+                raise RuntimeError("Account access requires a transaction")
+            with self.account_transaction():
+                yield self._transaction
+            return
         yield self._transaction
 
     def _where(self, resource, filters, *, write=False):

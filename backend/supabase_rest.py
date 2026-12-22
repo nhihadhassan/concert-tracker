@@ -160,3 +160,18 @@ def get_rest_client(user: PublicUser = Depends(current_user)) -> Iterator[Supaba
         yield NeonRestClient(settings.database_url, settings.public_user_id)
         return
     yield SupabaseRestClient(settings.supabase_url, settings.rest_key)
+
+
+def get_read_client(user: PublicUser = Depends(current_user)) -> SupabaseRestClient:
+    """For read-only routes that wait on an outside service.
+
+    Each read runs in its own short transaction, so none stays open during the wait.
+    """
+    settings = get_settings()
+    if settings.auth_mode == "clerk":
+        from backend.account_data import AccountData
+
+        if user.library_id is None or settings.data_provider != "neon":
+            raise HTTPException(403, "This account needs an Encore library")
+        return AccountData(settings.database_url, user, per_operation=True)
+    return next(get_rest_client(user))

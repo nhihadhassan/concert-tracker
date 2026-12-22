@@ -1,4 +1,4 @@
-import type { Concert, LibraryResponse } from '../types'
+import type { Album, Concert, LibraryResponse } from '../types'
 import { localDate } from './localDate'
 
 const downloadBlob = (blob: Blob, filename: string) => {
@@ -22,16 +22,17 @@ const calendarDate = (date: string, offsetDays = 0) => {
   return value.toISOString().slice(0, 10).replace(/-/g, '')
 }
 
-export function downloadJsonBackup(library: LibraryResponse) {
+export function downloadJsonBackup(library: LibraryResponse, albums?: Album[]) {
   const payload = {
     format: 'encore-concert-backup',
     version: 1,
     exported_at: new Date().toISOString(),
     ...library,
+    ...(albums ? { albums } : {}),
   }
   downloadBlob(
     new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }),
-    `encore-backup-${localDate()}.json`,
+    `encore-backup-${albums ? '' : 'concerts-only-'}${localDate()}.json`,
   )
 }
 

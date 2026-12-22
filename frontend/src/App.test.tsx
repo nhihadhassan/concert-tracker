@@ -209,6 +209,7 @@ describe('Concert Tracker cloud shell', () => {
     cloudState.reviewIssues = []
     cloudState.syncIssues = []
     cloudState.retryRejected.mockClear()
+    localStorage.removeItem('encore-offline-profile')
     cloudState.queuedReviewIds = new Set()
     cloudState.library = null
     localStorage.removeItem(`encore-concert-rating:${member.user_id}`)
@@ -1000,5 +1001,17 @@ describe('Concert Tracker cloud shell', () => {
     render(<App />)
     expect(await screen.findByRole('heading', { name: 'Library unavailable' })).toBeInTheDocument()
     expect(screen.getByText('Cloud data service is unavailable')).toBeInTheDocument()
+  })
+
+  it('opens the saved profile when the server cannot be reached, but not when sign-in is refused', async () => {
+    localStorage.setItem('encore-offline-profile', JSON.stringify(member))
+    const request = vi.spyOn(api, 'apiRequest').mockRejectedValue(new TypeError('Failed to fetch'))
+    const offline = render(<App />)
+    expect(await screen.findByRole('heading', { name: 'Concert Archive' })).toBeInTheDocument()
+    offline.unmount()
+
+    request.mockRejectedValue(new api.ApiError(403, 'This Encore account is unavailable', null))
+    render(<App />)
+    expect(await screen.findByRole('heading', { name: 'Library unavailable' })).toBeInTheDocument()
   })
 })
