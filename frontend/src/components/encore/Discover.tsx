@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Bookmark, CalendarPlus, ExternalLink, EyeOff, Users } from 'lucide-react'
 import { apiRequest } from '../../lib/api'
 import { ArtistFeedback, ArtistFeedbackStatus } from './ArtistPreferences'
 import { useArtistActions } from './useArtistPreferences'
@@ -181,29 +182,34 @@ function ConcertCards({ entries, scope }: { entries: ConcertEntry[]; scope: stri
                   <p role="status">{entry.status}</p>
                 )}
                 {entry.journal_needs_review ? <p>Provider and Diary schedules differ.</p> : null}
-                {ticket && (
-                  <a href={ticket} target="_blank" rel="noopener noreferrer">
-                    Event details
-                  </a>
-                )}
               </div>
-              <ArtistFeedback entry={entry} actions={artistActions} />
-              <div className="discover-actions">
-                <button type="button" onClick={() => void change(entry, entry.saved ? 'clear' : 'saved')}>
-                  {entry.saved ? 'Saved' : 'Save show'}
-                </button>
-                <button type="button" onClick={() => void change(entry, 'hidden')}>
-                  Hide
-                </button>
+              <ArtistFeedback entry={entry} actions={artistActions} icons />
+              <div className="discover-show-actions" role="group" aria-label={`${entry.artist} show`}>
                 {entry.journal_id && entry.journal_needs_review ? (
-                  <a href={`/?concert=${encodeURIComponent(entry.journal_id)}`}>Review your Diary entry</a>
+                  <a href={`/?concert=${encodeURIComponent(entry.journal_id)}`}>Review Diary entry</a>
                 ) : entry.journal_id && !['cancelled', 'canceled', 'postponed'].includes(entry.status ?? '') ? (
-                  <a href={`/?view=groups&forConcert=${encodeURIComponent(entry.journal_id)}`}>Plan together</a>
+                  <a href={`/?view=groups&forConcert=${encodeURIComponent(entry.journal_id)}`}>
+                    <Users size={17} aria-hidden="true" /> Plan together
+                  </a>
                 ) : entry.date && !['cancelled', 'canceled', 'postponed'].includes(entry.status ?? '') ? (
-                  <button type="button" disabled={Boolean(saving)} onClick={() => void plan(entry)}>
-                    {saving === entry.id ? 'Saving to Diary…' : 'Save to Diary and plan'}
+                  <button type="button" disabled={Boolean(saving)} title="Save to Diary and plan"
+                    aria-label={`Plan ${entry.artist}, saves to Diary`} onClick={() => void plan(entry)}>
+                    <CalendarPlus size={17} aria-hidden="true" /> {saving === entry.id ? 'Saving…' : 'Plan'}
                   </button>
                 ) : null}
+                <button type="button" className="discover-icon" aria-label="Save show" title={entry.saved ? 'Saved' : 'Save show'}
+                  aria-pressed={entry.saved} onClick={() => void change(entry, entry.saved ? 'clear' : 'saved')}>
+                  <Bookmark size={19} aria-hidden="true" />
+                </button>
+                <button type="button" className="discover-icon" aria-label="Hide show" title="Hide show"
+                  onClick={() => void change(entry, 'hidden')}>
+                  <EyeOff size={19} aria-hidden="true" />
+                </button>
+                {ticket && (
+                  <a className="discover-icon" href={ticket} target="_blank" rel="noopener noreferrer" aria-label="Event details" title="Event details">
+                    <ExternalLink size={19} aria-hidden="true" />
+                  </a>
+                )}
               </div>
             </article>
           )
