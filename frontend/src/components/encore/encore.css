@@ -1150,7 +1150,9 @@
   background: radial-gradient(circle at 0 0, #ef7a5540, transparent 60%), #17121a;
   box-shadow: 0 0 42px #ef7a5524;
 }
-.encore-aura h2 { margin: 0; color: var(--encore-muted); font: 700 .75rem/1 var(--font-body, system-ui); letter-spacing: .14em; text-transform: uppercase; }
+.encore-points { display: inline-flex; align-items: center; gap: .3em; }
+.encore-points .encore-spark { flex: none; color: #ef7a55; }
+.encore-aura-total .encore-spark { filter: drop-shadow(0 0 14px #ef7a55aa); }
 .encore-aura-total strong { display: block; color: #f5eee7; font: 900 clamp(3.6rem, 12vw, 5.5rem)/.95 'Stage Condensed', sans-serif; text-shadow: 0 0 28px #ef7a5599; }
 .encore-aura dl { display: flex; flex: 1; flex-wrap: wrap; gap: 1rem 2rem; margin: 0; }
 .encore-aura dl div { display: grid; }

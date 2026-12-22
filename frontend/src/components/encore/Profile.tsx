@@ -12,7 +12,7 @@ import { encoreKey, jsonWrite, previewRequest, useFavorites } from './api'
 import { Dropdown } from '../Dropdown'
 import { names, savePreferences, type Preferences } from './preferences'
 import { ProfileSetup } from './ProfileSetup'
-import { AuraCard } from './Aura'
+import { AuraCard, Points } from './Aura'
 import './ProfileJournal.css'
 
 interface ProfileSummary {
@@ -76,7 +76,7 @@ function ProfileLookup({ scope, initialHandle }: { scope: string; initialHandle?
           <p>
             @{profile.data.handle}
             {profile.data.metro ? ` · ${profile.data.metro}` : ''}
-            {profile.data.aura != null ? ` · ${profile.data.aura.toLocaleString('en-CA')} Aura` : ''}
+            {profile.data.aura != null ? <> · <Points total={profile.data.aura} size={15} /></> : null}
           </p>
           {profile.data.favorite_artists.length ? (
             <p>Favorite artists · {profile.data.favorite_artists.join(', ')}</p>
