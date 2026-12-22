@@ -7,7 +7,7 @@ import { ArtistFeedback, ArtistFeedbackStatus } from './ArtistPreferences'
 import { useArtistActions } from './useArtistPreferences'
 import { Dropdown } from '../Dropdown'
 import { DatePicker } from '../DatePicker'
-import { ConcertCardMeta } from './ConcertCardMeta'
+import { ConcertCardMeta, DateCue } from './ConcertCardMeta'
 import { PosterLink, StageArtwork, StagePageHero } from './StageArtwork'
 import { SpotifyReleaseImportControls } from './SpotifyReleaseImportControls'
 import { spotifyReleaseArtists, useSpotifyReleaseImport } from './spotifyReleaseImport'
@@ -439,6 +439,7 @@ export function UpcomingConcerts({
                 href={discoverArtistLink(show.artist)}
                 subtitle={<ConcertCardMeta venue={show.venue} date={show.date} />}
               />
+              <DateCue date={show.date} />
               {show.reason ? <p className="discover-source">{show.reason}</p> : null}
               <ArtistFeedback entry={show} actions={artistActions} icons />
             </article>
