@@ -246,6 +246,8 @@ export interface QueuedMutation {
   label: string
   createdAt: string
   reviewIssue?: { kind: 'stale' | 'invalid' | 'missing'; message: string }
+  /** The server refused this change. It stays on the device until fixed or discarded. */
+  syncIssue?: { message: string }
 }
 
 export interface ConflictState {

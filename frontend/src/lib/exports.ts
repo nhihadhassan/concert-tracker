@@ -1,4 +1,5 @@
 import type { Concert, LibraryResponse } from '../types'
+import { localDate } from './localDate'
 
 const downloadBlob = (blob: Blob, filename: string) => {
   const url = URL.createObjectURL(blob)
@@ -9,7 +10,6 @@ const downloadBlob = (blob: Blob, filename: string) => {
   window.setTimeout(() => URL.revokeObjectURL(url), 0)
 }
 
-const fileDate = () => new Date().toISOString().slice(0, 10)
 const escapeCalendarText = (value: string) => value
   .replace(/\\/g, '\\\\')
   .replace(/;/g, '\\;')
@@ -31,11 +31,11 @@ export function downloadJsonBackup(library: LibraryResponse) {
   }
   downloadBlob(
     new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }),
-    `encore-backup-${fileDate()}.json`,
+    `encore-backup-${localDate()}.json`,
   )
 }
 
-export function upcomingConcertCalendar(concerts: Concert[], today = fileDate()) {
+export function upcomingConcertCalendar(concerts: Concert[], today = localDate()) {
   const events = concerts
     .filter((concert) => concert.status === 'Want to Go' && concert.date >= today)
     .sort((left, right) => left.date.localeCompare(right.date))
@@ -74,11 +74,11 @@ export function downloadConcertCalendar(concert: Concert) {
 }
 
 export function downloadUpcomingCalendar(concerts: Concert[]) {
-  const upcomingCount = concerts.filter((concert) => concert.status === 'Want to Go' && concert.date >= fileDate()).length
+  const upcomingCount = concerts.filter((concert) => concert.status === 'Want to Go' && concert.date >= localDate()).length
   if (!upcomingCount) throw new Error('There are no upcoming concerts to add to a calendar.')
   downloadBlob(
     new Blob([upcomingConcertCalendar(concerts)], { type: 'text/calendar;charset=utf-8' }),
-    `encore-upcoming-${fileDate()}.ics`,
+    `encore-upcoming-${localDate()}.ics`,
   )
 }
 

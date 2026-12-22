@@ -37,6 +37,7 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
 from backend.identity import PublicUser, current_user
+from backend.local_time import local_today
 from backend.settings import Settings, SettingsError, get_settings
 from backend.supabase_rest import SupabaseRestClient, SupabaseRestError, get_rest_client
 
@@ -158,7 +159,7 @@ def _basic_auth_header(settings: Settings) -> str:
 
 @router.get("/status", response_model=StatusResponse)
 def spotify_status(
-    rest: SupabaseRestClient = Depends(get_rest_client),
+    rest: SupabaseRestClient = Depends(get_rest_client, scope="function"),
 ) -> StatusResponse:
     _settings_or_503()
     try:
@@ -191,7 +192,7 @@ def spotify_callback(
     code: Optional[str] = Query(default=None),
     state: Optional[str] = Query(default=None),
     error: Optional[str] = Query(default=None),
-    rest: SupabaseRestClient = Depends(get_rest_client),
+    rest: SupabaseRestClient = Depends(get_rest_client, scope="function"),
 ) -> RedirectResponse:
     settings = _settings_or_503()
     if error or not code or not state:
@@ -244,7 +245,7 @@ def spotify_callback(
 def spotify_connect(
     body: ConnectRequest,
     user: PublicUser = Depends(current_user),
-    rest: SupabaseRestClient = Depends(get_rest_client),
+    rest: SupabaseRestClient = Depends(get_rest_client, scope="function"),
 ) -> StatusResponse:
     _settings_or_503()
     refresh_token = body.refresh_token.strip()
@@ -277,7 +278,7 @@ def _save_spotify_refresh(rest: SupabaseRestClient, user_id: str, refresh_token:
 @router.post("/disconnect", response_model=StatusResponse)
 def spotify_disconnect(
     user: PublicUser = Depends(current_user),
-    rest: SupabaseRestClient = Depends(get_rest_client),
+    rest: SupabaseRestClient = Depends(get_rest_client, scope="function"),
 ) -> StatusResponse:
     _settings_or_503()
     try:
@@ -402,7 +403,7 @@ def _latest_release(
     if newest is None:
         return None
     release_date, album = newest
-    if release_date < date.today() - timedelta(days=RELEASE_WINDOW_DAYS):
+    if release_date < local_today() - timedelta(days=RELEASE_WINDOW_DAYS):
         return None
     images = album.get("images") or []
     return ReleaseItem(
@@ -418,7 +419,7 @@ def _latest_release(
 @router.get("/pulse", response_model=PulseResponse)
 def spotify_pulse(
     user: PublicUser = Depends(current_user),
-    rest: SupabaseRestClient = Depends(get_rest_client),
+    rest: SupabaseRestClient = Depends(get_rest_client, scope="function"),
 ) -> PulseResponse:
     settings = _settings_or_503()
     try:
@@ -509,7 +510,7 @@ def _artist_matches(spotify_name: str, concert_names: set[str]) -> bool:
 def spotify_insights(
     time_range: str = Query(default="medium_term", alias="range"),
     user: PublicUser = Depends(current_user),
-    rest: SupabaseRestClient = Depends(get_rest_client),
+    rest: SupabaseRestClient = Depends(get_rest_client, scope="function"),
 ) -> InsightsResponse:
     settings = _settings_or_503()
     if time_range not in VALID_TIME_RANGES:
@@ -613,7 +614,7 @@ def spotify_insights(
         if len(recent) >= 8:
             break
 
-    today = date.today()
+    today = local_today()
     upcoming = sorted(
         (
             row

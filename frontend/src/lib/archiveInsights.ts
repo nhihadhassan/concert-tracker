@@ -1,3 +1,4 @@
+import { localDate } from './localDate'
 import type { Concert } from '../types'
 
 export type RatingScope = 'personal' | 'shared'
@@ -26,7 +27,7 @@ export interface ArchiveMemory {
 export function buildMemoryLane(concerts: Concert[], now = new Date()): ArchiveMemory | null {
   const rows = attended(concerts)
   if (!rows.length) return null
-  const today = now.toISOString().slice(0, 10)
+  const today = localDate(now)
   const todayYear = Number(today.slice(0, 4))
   const exact = rows.filter((row) => row.date < today && dayOfYear(row.date) === dayOfYear(today))
   if (exact.length) {
@@ -57,8 +58,8 @@ export interface ArchiveHealthItem { concert: Concert; issues: string[] }
 
 export function archiveHealth(concerts: Concert[], scope: RatingScope, now = new Date()): ArchiveHealthItem[] {
   const cutoff = new Date(now)
-  cutoff.setUTCDate(cutoff.getUTCDate() - 30)
-  const cutoffDate = cutoff.toISOString().slice(0, 10)
+  cutoff.setDate(cutoff.getDate() - 30)
+  const cutoffDate = localDate(cutoff)
   return attended(concerts).filter((concert) => concert.date <= cutoffDate).map((concert) => {
     const issues = [
       !concert.image ? 'Artwork' : null,

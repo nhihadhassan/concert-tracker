@@ -5,6 +5,8 @@ import type { Album, Analytics, LibraryResponse, QueuedMutation } from './types'
 const cloudState = vi.hoisted(() => ({
   error: '',
   reviewIssues: [] as QueuedMutation[],
+  syncIssues: [] as QueuedMutation[],
+  retryRejected: vi.fn().mockResolvedValue(undefined),
   queuedReviewIds: new Set<string>(),
   library: null as LibraryResponse | null,
   discardReviewDraft: vi.fn().mockResolvedValue(undefined),
@@ -116,6 +118,9 @@ vi.mock('./hooks/useConcertLibrary', () => ({
     queuedReviewIds: cloudState.queuedReviewIds,
     pendingCount: 0,
     reviewIssues: cloudState.reviewIssues,
+    syncIssues: cloudState.syncIssues,
+    retryRejected: cloudState.retryRejected,
+    discardRejected: vi.fn(),
     replaceRejectedReview: cloudState.replaceRejectedReview,
     refetch: vi.fn(),
     retryConflict: vi.fn(),
@@ -202,6 +207,8 @@ describe('Concert Tracker cloud shell', () => {
     vi.restoreAllMocks()
     cloudState.error = ''
     cloudState.reviewIssues = []
+    cloudState.syncIssues = []
+    cloudState.retryRejected.mockClear()
     cloudState.queuedReviewIds = new Set()
     cloudState.library = null
     localStorage.removeItem(`encore-concert-rating:${member.user_id}`)
@@ -536,6 +543,40 @@ describe('Concert Tracker cloud shell', () => {
     await waitFor(() => expect(cloudState.replaceRejectedReview).toHaveBeenCalledWith(
       rejected,
       { ...draft, override_reason: 'Manual adjustment' },
+    ))
+    expect(cloudState.executeMutation).not.toHaveBeenCalled()
+  })
+
+  it('reopens a rejected new concert with what was typed and resends the correction', async () => {
+    const rejected: QueuedMutation = {
+      id: 'rejected-create',
+      idempotencyKey: 'original-request',
+      method: 'POST',
+      path: '/v1/concerts',
+      body: {
+        id: '99999999-9999-4999-8999-999999999999',
+        artist: 'Rejected Band', tour: null, date: '2030-01-02', venue: 'History', price: null, genre: null,
+        projected: null, seat: null, status: 'Want to Go', type: 'Concert', setlist_url: null, spotify_url: null,
+        image: null, notes: 'Typed notes', companions: null, attendee_user_ids: [], review: null,
+      },
+      label: 'Add Rejected Band',
+      createdAt: '2026-10-01T00:00:00Z',
+      syncIssue: { message: 'Notes are too long' },
+    }
+    cloudState.syncIssues = [rejected]
+    render(<Dashboard member={member} />)
+
+    expect(screen.getByText(/Add Rejected Band wasn’t saved\. Notes are too long/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit', description: '' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('combobox', { name: 'Artist' })).toHaveValue('Rejected Band')
+    expect(within(dialog).getByLabelText('Event notes')).toHaveValue('Typed notes')
+    fireEvent.change(within(dialog).getByLabelText('Event notes'), { target: { value: 'Short' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }))
+
+    await waitFor(() => expect(cloudState.retryRejected).toHaveBeenCalledWith(
+      rejected,
+      expect.objectContaining({ artist: 'Rejected Band', notes: 'Short' }),
     ))
     expect(cloudState.executeMutation).not.toHaveBeenCalled()
   })

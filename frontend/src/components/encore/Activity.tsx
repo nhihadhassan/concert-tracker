@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { localDate } from '../../lib/localDate'
 import { ArrowRight, ArrowUpRight, ChevronRight, Pause, Play, SlidersHorizontal, Ticket } from 'lucide-react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCinematicMotion, useCinematicScene } from '../../hooks/useCinematicMotion'
@@ -514,8 +515,8 @@ export function Home({ scope, personalConcerts }: { scope: string; personalConce
     queryFn: () => previewRequest<{ onboarding_completed: boolean }>(scope, '/preferences'),
   })
   const cutoff = new Date()
-  cutoff.setUTCDate(cutoff.getUTCDate() + days)
-  const endDate = cutoff.toISOString().slice(0, 10)
+  cutoff.setDate(cutoff.getDate() + days)
+  const endDate = localDate(cutoff)
   const upcomingPlans =
     plans.data?.filter((entry) => !entry.local_date || entry.local_date <= endDate) ?? []
   return (
