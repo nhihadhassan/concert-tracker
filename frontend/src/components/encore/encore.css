@@ -1058,3 +1058,49 @@
   overflow: hidden;
   padding-bottom: .16em; /* Keeps g and y whole. */
 }
+
+/* How soon a nearby show is, resting on the top corner of its poster. */
+.encore-date-cue {
+  position: absolute;
+  top: .6rem;
+  left: .6rem;
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  max-width: calc(100% - 6.75rem); /* Leaves the follow and dismiss buttons clear. */
+  padding: .3rem .65rem;
+  border-radius: 2rem;
+  background: #0f0b0fb8;
+  backdrop-filter: blur(8px);
+  color: #f5eee7;
+  font-size: .75rem;
+  font-weight: 700;
+  line-height: 1.3;
+  pointer-events: none;
+}
+.encore-date-cue::before {
+  content: '';
+  flex: none;
+  width: .45rem;
+  height: .45rem;
+  border-radius: 50%;
+  background: #f5eee766;
+}
+.encore-date-cue[data-tone='month']::before { background: #ffbf4a; }
+.encore-date-cue[data-tone='week'] { background: #ffbf4a; color: #1c1217; }
+.encore-date-cue[data-tone='week']::before { background: #1c1217; }
+.encore-date-cue[data-tone='now'] { background: #ff5a36; color: #1c0d0a; }
+.encore-date-cue[data-tone='now']::before { background: #fff8f0; }
+@media (prefers-reduced-motion: no-preference) {
+  .encore-nearby-show:has([data-motion-disabled='false']) .encore-date-cue[data-tone='now']::before {
+    animation: encore-date-cue-pulse 1.4s ease-in-out infinite;
+  }
+}
+@keyframes encore-date-cue-pulse {
+  50% { opacity: .35; transform: scale(.7); }
+}
+@media (max-width: 360px) {
+  /* Narrow posters: drop the dot so the words stay on one line. */
+  .encore-date-cue { padding-inline: .55rem; font-size: .7rem; }
+  .encore-date-cue::before { display: none; }
+}

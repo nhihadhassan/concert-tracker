@@ -1,3 +1,4 @@
+import { daysUntil, localDate } from '../../lib/localDate'
 import { venueName } from './concertMetadata'
 
 const compactDay = new Intl.DateTimeFormat('en-CA', {
@@ -22,4 +23,19 @@ export function ConcertCardMeta({ venue, date }: { venue: string; date: string |
       ) : date}
     </small>
   )
+}
+
+/** A badge that gets louder as the show gets closer. Undated and past shows get none. */
+export function DateCue({ date }: { date: string | null }) {
+  const today = localDate()
+  if (!date || !(date >= today)) return null
+  const days = daysUntil(date, today)
+  const tone = days <= 1 ? 'now' : days <= 7 ? 'week' : days <= 30 ? 'month' : 'later'
+  const label =
+    days === 0 ? 'Today'
+      : days === 1 ? 'Tomorrow'
+        : days < 14 ? `In ${days} days`
+          : days < 60 ? `In ${Math.floor(days / 7)} weeks`
+            : `In ${Math.floor(days / 30)} months`
+  return <span className="encore-date-cue" data-tone={tone}>{label}</span>
 }
