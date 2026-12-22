@@ -1,6 +1,7 @@
 import { EncoreStatus } from '../components/EncoreStatus'
 import { AppHeader } from '../components/AppHeader'
 import { previewViews, type PreviewView } from '../lib/metadata'
+import { useEncoreSignOut } from './AccountActions'
 
 const savedThemeIsDark = () => localStorage.getItem('concert-theme') !== 'light'
 
@@ -38,15 +39,33 @@ export function EncoreLoading() {
   )
 }
 
-export function SessionError({ message }: { message: string }) {
+function BlockedScreen({ title, message, onSignOut }: { title: string; message: string; onSignOut?: () => void }) {
   const darkMode = savedThemeIsDark()
   return (
     <div className={`app ${darkMode ? 'theme-dark' : 'theme-light'}`}>
       <AppHeader activeView={initialView()} darkMode={darkMode} loading />
-      <EncoreStatus title="Library unavailable"
-        message={message || 'The concert library could not be reached.'}>
+      <EncoreStatus title={title} message={message} alert>
         <button className="button button-primary" type="button" onClick={() => location.reload()}>Try again</button>
+        {onSignOut ? <button className="button button-secondary" type="button" onClick={onSignOut}>Sign out</button> : null}
+        <a href="/privacy.html#help">Get help</a>
       </EncoreStatus>
     </div>
   )
+}
+
+export function SessionError({ message }: { message: string }) {
+  const signOut = useEncoreSignOut()
+  const leave = signOut && (() => {
+    // A spent invitation left in the address would be sent again with the next account.
+    const url = new URL(window.location.href)
+    for (const name of ['join', '__clerk_ticket', '__clerk_status']) url.searchParams.delete(name)
+    window.history.replaceState(window.history.state, '', url)
+    signOut()
+  })
+  return <BlockedScreen title="Library unavailable" message={message || 'The concert library could not be reached.'} onSignOut={leave} />
+}
+
+export function SignInUnavailable() {
+  return <BlockedScreen title="Sign-in unavailable"
+    message="Check your connection or turn off your ad blocker, then try again." />
 }
