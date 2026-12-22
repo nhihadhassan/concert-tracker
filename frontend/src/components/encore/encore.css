@@ -1059,7 +1059,7 @@
   padding-bottom: .16em; /* Keeps g and y whole. */
 }
 
-/* How soon a nearby show is, resting on the top corner of its poster. */
+/* How soon a show is, resting on the top corner of its poster. */
 .encore-date-cue {
   position: absolute;
   top: .6rem;
@@ -1092,7 +1092,7 @@
 .encore-date-cue[data-tone='now'] { background: #ff5a36; color: #1c0d0a; }
 .encore-date-cue[data-tone='now']::before { background: #fff8f0; }
 @media (prefers-reduced-motion: no-preference) {
-  .encore-nearby-show:has([data-motion-disabled='false']) .encore-date-cue[data-tone='now']::before {
+  :is(.encore-nearby-show, .discover-concert):has([data-motion-disabled='false']) .encore-date-cue[data-tone='now']::before {
     animation: encore-date-cue-pulse 1.4s ease-in-out infinite;
   }
 }
