@@ -1,5 +1,6 @@
 """One-time invite links, from making one to joining, and the ways someone could misuse one."""
 
+import re
 from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
@@ -67,6 +68,13 @@ def count(lab, table):
 
 def test_a_link_brings_one_person_into_an_empty_library(lab):
     token = lab.make()
+    assert re.fullmatch(r"ryan-[2-9a-z]{10}", token) and token != lab.make("Ryan")
+    assert encore_invite_links._new_token("Zoë O'Neil").startswith("zoe-")
+    assert encore_invite_links._new_token("李雷").startswith("friend-")
+    lab.client.delete(
+        f"{LINKS}/{lab.client.get(LINKS, headers=lab.headers['owner']).json()[0]['id']}",
+        headers=lab.headers["owner"],
+    )
     assert lab.listed() == [("Ryan", None, "waiting")]
     stored = lab.db.execute("select l::text from public.encore_invite_links l").fetchone()[0]
     assert token not in stored

@@ -13,6 +13,7 @@ import hashlib
 import logging
 import re
 import secrets
+import unicodedata
 from typing import Any, Optional
 from uuid import UUID, uuid4
 
@@ -32,6 +33,9 @@ logger = logging.getLogger(__name__)
 CLAIM_PATH = "/v1/invite-links/claim"
 MAX_OPEN_LINKS = 20
 MAX_ATTEMPTS = 5
+# No 0/o or 1/l/i, so a code can be read aloud. Ten of these is about 800 trillion codes.
+CODE_ALPHABET = "23456789abcdefghjkmnpqrstuvwxyz"
+CODE_LENGTH = 10
 INVALID = "This invite link is no longer valid"
 EMAIL_REFUSED = "That email can't be used here. Try another, or sign in if you already have Encore."
 
@@ -55,7 +59,7 @@ class InviteLinkWrite(StrictAlbumInput):
 
 
 class InviteClaim(StrictAlbumInput):
-    token: str = Field(min_length=20, max_length=100)
+    token: str = Field(min_length=12, max_length=100)
     email: str = Field(max_length=254)
 
     @field_validator("email")
@@ -65,6 +69,15 @@ class InviteClaim(StrictAlbumInput):
         if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", value):
             raise ValueError("Enter a valid email address")
         return value
+
+
+def _new_token(display_name: str) -> str:
+    """Their first name, so the link is recognisable, then the part that keeps it secret."""
+    plain = unicodedata.normalize("NFKD", display_name).encode("ascii", "ignore").decode()
+    words = re.findall(r"[a-z0-9]+", plain.lower())
+    name = words[0][:20] if words else "friend"
+    code = "".join(secrets.choice(CODE_ALPHABET) for _ in range(CODE_LENGTH))
+    return f"{name}-{code}"
 
 
 def _clerk(settings: Settings, path: str, body: Optional[dict[str, Any]] = None) -> httpx.Response:
@@ -142,7 +155,7 @@ def shows_to_suggest(rest: AccountData = Depends(moderator_account)):
 @router.post("")
 def create_invite_link(payload: InviteLinkWrite, rest: AccountData = Depends(moderator_account)):
     settings = get_settings()
-    token = secrets.token_urlsafe(32)
+    token = _new_token(payload.display_name)
     with rest._connection() as connection:
         waiting = connection.execute(
             f"""
