@@ -837,6 +837,28 @@ describe('Concert Tracker cloud shell', () => {
     else Reflect.deleteProperty(window, 'scrollY')
   })
 
+  it('keeps the Back to top button off the Stage filter line on phones', async () => {
+    window.history.replaceState({}, '', '/')
+    const originals = (['scrollY', 'innerWidth'] as const).map((name) => [name, Object.getOwnPropertyDescriptor(window, name)] as const)
+    render(<Dashboard member={member} />)
+    const filters = await screen.findByRole('region', { name: 'Concert filters' })
+    const place = vi.spyOn(filters, 'getBoundingClientRect')
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 })
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 700 })
+
+    place.mockReturnValue(new DOMRect(0, 300, 390, 100))
+    fireEvent.scroll(window)
+    expect(screen.queryByRole('button', { name: 'Back to top' })).not.toBeInTheDocument()
+
+    place.mockReturnValue(new DOMRect(0, -200, 390, 100))
+    fireEvent.scroll(window)
+    expect(await screen.findByRole('button', { name: 'Back to top' })).toBeInTheDocument()
+    for (const [name, original] of originals) {
+      if (original) Object.defineProperty(window, name, original)
+      else Reflect.deleteProperty(window, name)
+    }
+  })
+
   it('filters Stage years, flips the ticket, and replays only attended personal shows', async () => {
     window.history.replaceState({}, '', '/?view=stage')
     render(<Dashboard member={member} />)
