@@ -22,6 +22,7 @@ from backend.album_models import (
     SpotifyAlbumOption,
     SpotifyAlbumSearchResponse,
 )
+from backend.encore_request_limits import limit_lookups
 from backend.identity import PublicUser, current_user
 from backend.settings import Settings, SettingsError, commercial_enabled, get_settings
 from backend.supabase_rest import SupabaseRestClient, SupabaseRestError, get_rest_client
@@ -252,7 +253,10 @@ def list_albums(
         raise _translate_rest(exc) from exc
 
 
-@router.get("/search", response_model=SpotifyAlbumSearchResponse)
+@router.get(
+    "/search",
+    response_model=SpotifyAlbumSearchResponse, dependencies=[Depends(limit_lookups)],
+)
 def search_albums(
     q: str = Query(min_length=2, max_length=160),
 ) -> SpotifyAlbumSearchResponse:
@@ -268,7 +272,7 @@ def search_albums(
     return SpotifyAlbumSearchResponse(results=[_album_option(row) for row in items])
 
 
-@router.post("/import", response_model=AlbumMutationResponse)
+@router.post("/import", response_model=AlbumMutationResponse, dependencies=[Depends(limit_lookups)])
 def import_album(
     payload: AlbumImportWrite,
     _idempotency_key: UUID = Header(alias="Idempotency-Key"),

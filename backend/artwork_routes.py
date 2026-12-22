@@ -2,8 +2,10 @@ import re
 from typing import Any, Optional
 
 import httpx
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
+
+from backend.encore_request_limits import limit_lookups
 
 
 class ArtworkOption(BaseModel):
@@ -24,7 +26,10 @@ def _large_artwork_url(url: str) -> str:
     return re.sub(r"\d+x\d+bb", "600x600bb", url)
 
 
-@router.get("/artwork/search", response_model=ArtworkSearchResponse)
+@router.get(
+    "/artwork/search",
+    response_model=ArtworkSearchResponse, dependencies=[Depends(limit_lookups)],
+)
 def search_artwork(
     q: str = Query(min_length=1, max_length=120),
 ) -> ArtworkSearchResponse:

@@ -10,7 +10,7 @@ from fastapi import HTTPException, Request
 
 from backend.friends_routes import account
 from backend.identity import current_user
-from backend.settings import commercial_enabled
+from backend.settings import commercial_enabled, legacy_auth_enabled
 from backend.supabase_rest import get_rest_client
 
 Operation = Literal["upload", "download", "message", "report", "discovery"]
@@ -19,7 +19,7 @@ REQUESTS_PER_MINUTE: dict[Operation, int] = {
     "download": 60,
     "message": 15,
     "report": 8,
-    "discovery": 20,
+    "discovery": 40,  # Shared by Discover and every search that asks an outside service.
 }
 DEPLOYMENT_MEDIA_REQUESTS_PER_MINUTE: dict[Operation, int] = {"upload": 40, "download": 240}
 
@@ -112,3 +112,9 @@ def limit_requests(operation: Operation) -> Callable[[Request], None]:
         reserve_request(request, operation)
 
     return guard
+
+
+def limit_lookups(request: Request) -> None:
+    """Keep one account from using up the outside search services everyone shares."""
+    if commercial_enabled() and not legacy_auth_enabled():
+        reserve_request(request, "discovery")
