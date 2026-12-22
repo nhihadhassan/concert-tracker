@@ -4,19 +4,20 @@ export function formatMediaSize(bytes: number): string {
   return `${Math.ceil(bytes / 1000)} KB`
 }
 
+/** Shrinks a photo in the browser, which also turns HEIC into JPEG where the browser can read it. */
 export async function preparePhotoUpload(file: File, quality: FormDataEntryValue | null, limit: number) {
-  const supported = /\.(jpe?g|png|webp)$/i.test(file.name) ||
-    ['image/jpeg', 'image/png', 'image/webp'].includes(file.type)
-  if (supported && file.size <= limit) return file
   if (file.size > 100_000_000) throw new Error('Choose a photo smaller than 100 MB.')
 
   const url = URL.createObjectURL(file)
   try {
     const image = new Image()
     image.src = url
-    await image.decode().catch(() => {
-      throw new Error('This photo could not be resized in this browser. Try a JPEG, PNG, or WebP.')
-    })
+    const readable = await image.decode().then(() => true, () => false)
+    if (!readable) {
+      // Chrome on a computer cannot open HEIC, but the server can.
+      if (file.size <= limit) return file
+      throw new Error(`This browser cannot open this photo. Export it as a JPEG, or choose one under ${formatMediaSize(limit)}.`)
+    }
     const edge = quality === 'high' ? 2400 : 1600
     const ratio = Math.min(1, edge / Math.max(image.naturalWidth, image.naturalHeight))
     const canvas = document.createElement('canvas')
