@@ -1,16 +1,17 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { localDate } from '../../lib/localDate'
-import { ArrowRight, ArrowUpRight, ChevronRight, Pause, Play, SlidersHorizontal, Ticket } from 'lucide-react'
+import { ArrowRight, ChevronRight, SlidersHorizontal, Ticket } from 'lucide-react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCinematicMotion, useCinematicScene } from '../../hooks/useCinematicMotion'
+import { useCinematicMotion } from '../../hooks/useCinematicMotion'
 import type { Concert } from '../../types'
 import { formatConcertRating100 } from '../../lib/concertRating'
 import { encoreKey, jsonWrite, previewRequest } from './api'
 import { UpcomingConcerts, UpcomingReleases } from './Discover'
-import { dateLabel, discoverArtistLink, useNearbyShows } from './discovery'
+import { dateLabel } from './discovery'
 import { ConcertCardMeta } from './ConcertCardMeta'
 import { venueName } from './concertMetadata'
 import { PosterLink, StageArtwork, StagePageHero } from './StageArtwork'
+import { Stub } from './Stub'
 import { Dropdown } from '../Dropdown'
 
 interface ActivityEntry {
@@ -472,7 +473,10 @@ export function FriendsHighlights({ scope, personalConcerts }: { scope: string; 
           </div>
         </>
       ) : isHome ? (
-        <p>No recent activity yet. <a href="/?view=diary">Open your diary</a></p>
+        <div className="encore-empty">
+          <p>No recent activity yet.</p>
+          <div className="encore-pills"><a href="/?view=diary">Open your diary</a></div>
+        </div>
       ) : (
         <p>No posts shared by friends yet.</p>
       )}
@@ -480,31 +484,17 @@ export function FriendsHighlights({ scope, personalConcerts }: { scope: string; 
   )
 }
 
-const heroRotationMs = 8000
+const countdown = (date: string, today: string) => {
+  const days = Math.round((Date.parse(date) - Date.parse(today)) / 86_400_000)
+  return days === 0 ? 'Tonight' : days === 1 ? 'Tomorrow' : `In ${days} days`
+}
 
-export function Home({ scope, personalConcerts }: { scope: string; personalConcerts: Concert[] }) {
+export function Home({ scope, personalConcerts, onAddConcert }: {
+  scope: string
+  personalConcerts: Concert[]
+  onAddConcert: () => void
+}) {
   const [days, setDays] = useState(30)
-  const nearby = useNearbyShows(scope, days)
-  const featured = useMemo(() => (nearby.data?.entries ?? []).filter(
-    (show) => show.image && show.date && !['cancelled', 'canceled', 'postponed'].includes(show.status ?? ''),
-  ).slice(0, 5), [nearby.data])
-  const [slide, setSlide] = useState(0)
-  const [paused, setPaused] = useState(false)
-  const [hovered, setHovered] = useState(false)
-  const [focused, setFocused] = useState(false)
-  const { paused: motionPaused, reduced } = useCinematicMotion()
-  const scene = useCinematicScene()
-  const slideCount = featured.length
-  const activeSlide = slideCount ? slide % slideCount : 0
-  const lead = featured[activeSlide]
-  const rotating = slideCount > 1 && scene.playing && !paused && !hovered && !focused
-
-  useEffect(() => {
-    if (!rotating) return
-    const timer = window.setInterval(() => setSlide((current) => (current + 1) % slideCount), heroRotationMs)
-    return () => window.clearInterval(timer)
-  }, [rotating, slideCount])
-
   const plans = useFriendsGoing(scope)
   const popular = useQuery({
     queryKey: [...encoreKey(scope), 'home', 'popular'],
@@ -514,6 +504,10 @@ export function Home({ scope, personalConcerts }: { scope: string; personalConce
     queryKey: [...encoreKey(scope), 'preferences'],
     queryFn: () => previewRequest<{ onboarding_completed: boolean }>(scope, '/preferences'),
   })
+  const today = localDate(new Date())
+  const next = personalConcerts
+    .filter((concert) => concert.status === 'Want to Go' && concert.date >= today)
+    .sort((left, right) => left.date.localeCompare(right.date))[0]
   const cutoff = new Date()
   cutoff.setDate(cutoff.getDate() + days)
   const endDate = localDate(cutoff)
@@ -521,44 +515,27 @@ export function Home({ scope, personalConcerts }: { scope: string; personalConce
     plans.data?.filter((entry) => !entry.local_date || entry.local_date <= endDate) ?? []
   return (
     <main className="encore-preview encore-home">
-      <StagePageHero label="Home" title={lead?.artist} image={lead?.image} headerProps={{
-        ref: scene.ref,
-        onMouseEnter: () => setHovered(true),
-        onMouseLeave: () => setHovered(false),
-        onFocus: (event) => setFocused(event.target.matches('a, button')),
-        onBlur: (event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false) },
-      }} controls={slideCount > 1 ? (
-        <div className="encore-hero-navigation" role="group" aria-label="Featured shows">
-          {featured.map((show, index) => (
-            <button key={show.id} type="button" className="encore-hero-dot"
-              aria-label={`Show ${show.artist} (${index + 1} of ${slideCount})`}
-              aria-current={index === activeSlide ? 'true' : undefined}
-              onClick={() => setSlide(index)} />
-          ))}
-          {!reduced && !motionPaused ? (
-            <button type="button" className="encore-hero-pause" data-paused={paused}
-              aria-label={paused ? 'Play featured shows' : 'Pause featured shows'} onClick={() => setPaused(!paused)}>
-              {paused ? <Play size={15} aria-hidden="true" /> : <Pause size={15} aria-hidden="true" />}
-            </button>
-          ) : null}
-        </div>
-      ) : null}>
-        {lead ? (
-          <p>
-            {venueName(lead.venue)} · {dateLabel(lead.date, lead.time, lead.zone)}
-          </p>
-        ) : null}
+      <StagePageHero label="Home" title="Your next show" image={next?.image}>
+        {next ? (
+          <Stub
+            href={`/?concert=${next.id}`}
+            note={countdown(next.date, today)}
+            title={next.artist}
+            meta={`${next.venue} · ${dateLabel(next.date, null, null)}`}
+          />
+        ) : (
+          <Stub title="Nothing booked yet" meta="A countdown appears here once you have a plan.">
+            <button type="button" className="stub-action" onClick={onAddConcert}>Add a show</button>
+          </Stub>
+        )}
         <div className="encore-actions">
-          <a className="encore-hero-cta" href={lead ? discoverArtistLink(lead.artist) : '/?view=discover'}>
-            {lead ? 'See the show' : 'Discover shows'} <ArrowUpRight size={18} aria-hidden="true" />
-          </a>
-          {lead ? <a href="/?view=discover">Discover</a> : null}
+          <a href="/?view=discover">Discover shows</a>
           {profile.data && !profile.data.onboarding_completed ? (
             <a href="/?view=profile&setup=1">Set up your profile</a>
           ) : null}
         </div>
       </StagePageHero>
-      <UpcomingConcerts scope={scope} days={days} onDaysChange={(nextDays) => { setDays(nextDays); setSlide(0) }} />
+      <UpcomingConcerts scope={scope} days={days} onDaysChange={setDays} />
       {popular.error ? <p role="alert">{popular.error.message}</p> : null}
       {popular.data?.length ? (
         <section>

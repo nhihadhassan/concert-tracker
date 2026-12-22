@@ -262,3 +262,10 @@
     display: none;
   }
 }
+
+@media (max-width: 760px) {
+  .app .encore-header .header-actions { gap: 8px; }
+  .app .encore-header .header-actions .export-menu .button span { display: none; }
+  .app .encore-header .header-actions .export-menu .button { width: 44px; padding: 0; }
+  .app .encore-header .sync-synced { font-size: 0; }
+}

@@ -868,7 +868,7 @@ function ConcertDashboard({ member }: DashboardProps) {
       <a className="encore-hero-cta" href="/" onClick={(event) => navigateFromLink(event, { kind: 'stage' })}>Back to concerts</a>
     </EncoreStatus>
     switch (preview.kind) {
-      case 'home': return <Home scope={previewScope} personalConcerts={personalConcerts} />
+      case 'home': return <Home scope={previewScope} personalConcerts={personalConcerts} onAddConcert={openNew} />
       case 'activity': return <Activity key={preview.post ?? preview.people ?? 'feed'} scope={previewScope} post={preview.post} people={preview.people} />
       case 'diary': return <Diary scope={previewScope} memberId={member.user_id} albums={albumCloud.albums}
         concerts={personalConcerts} importing={preview.importing} onAddConcert={openNew}

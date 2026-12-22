@@ -3,6 +3,7 @@ import type { Album, Concert } from '../../types'
 import { useListens } from './api'
 import { HistoryImport } from './HistoryImport'
 import { PosterLink, StagePageHero } from './StageArtwork'
+import { Stub } from './Stub'
 import { formatConcertRating100 } from '../../lib/concertRating'
 
 export function Diary({
@@ -46,7 +47,7 @@ export function Diary({
     })
     .sort((left, right) => right.date.localeCompare(left.date))
   return (
-    <main className="encore-preview">
+    <main className="encore-preview encore-diary">
       <StagePageHero
         label="Diary"
         image={
@@ -55,81 +56,73 @@ export function Diary({
             : attended.find((row) => row.image)?.image
         }
       >
-        <a href="/">Stage archive</a>
-        <a href="/?view=classic">Classic</a>
+        <details className="diary-more">
+          <summary aria-label="More views">•••</summary>
+          <a href="/">Stage archive</a>
+          <a href="/?view=classic">Classic</a>
+        </details>
       </StagePageHero>
-      <div className="encore-actions" aria-label="Diary sections">
-        <button type="button" aria-pressed={view === 'concerts'} onClick={() => setView('concerts')}>
-          Concerts
-        </button>
-        <button type="button" aria-pressed={view === 'albums'} onClick={() => setView('albums')}>
-          Albums
-        </button>
-        <label>
-          Filter diary
-          <input type="search" value={filter} onChange={(event) => setFilter(event.target.value)} />
-        </label>
+      <div className="diary-tools">
+        <div className="diary-switch" role="group" aria-label="Diary sections">
+          <button type="button" aria-pressed={view === 'concerts'} onClick={() => setView('concerts')}>
+            Concerts
+          </button>
+          <button type="button" aria-pressed={view === 'albums'} onClick={() => setView('albums')}>
+            Albums
+          </button>
+        </div>
+        <input type="search" aria-label="Filter diary" placeholder="Search artist or venue"
+          value={filter} onChange={(event) => setFilter(event.target.value)} />
       </div>
       {view === 'concerts' ? (
         <>
           <section>
             <header>
-              <h2>Attended</h2>
-              <button type="button" className="button button-secondary" onClick={onAddConcert}>
-                Log a concert
-              </button>
-              <a href="/?view=diary&import=1#import-history">Import concert history</a>
+              <h2>Coming up</h2>
+              <a href="/?view=discover">Find shows</a>
             </header>
-            {attended.length ? (
-              <div className="encore-poster-grid">
-                {[...attended]
-                  .sort((a, b) => b.date.localeCompare(a.date))
+            {upcoming.length ? (
+              <div className="stub-stack">
+                {[...upcoming]
+                  .sort((a, b) => a.date.localeCompare(b.date))
                   .map((row) => (
-                    <PosterLink
-                      key={row.id}
-                      href={`/?concert=${row.id}`}
-                      image={row.image}
-                      title={row.artist}
-                      subtitle={`${row.venue} · ${row.date}`}
-                      score={
-                        row.personal_rating == null
-                          ? undefined
-                          : `${formatConcertRating100(row.personal_rating)}/100`
-                      }
-                    />
+                    <Stub key={row.id} href={`/?concert=${row.id}`} title={row.artist}
+                      meta={`${row.venue} · ${row.date}`} image={row.image} />
                   ))}
               </div>
             ) : (
-              <p>No matching attended concerts.</p>
+              <div className="encore-empty"><p>{term ? 'No matching plans.' : 'No plans yet. Your plans stay private.'}</p></div>
             )}
           </section>
           <section>
             <header>
-              <h2>Private plans</h2>
-              <a href="/?view=discover">Discover concerts</a>
+              <h2>Been there</h2>
             </header>
-            {upcoming.length ? (
-              <div className="encore-poster-grid">
-                {[...upcoming]
-                  .sort((a, b) => a.date.localeCompare(b.date))
+            {attended.length ? (
+              <div className="stub-stack">
+                {[...attended]
+                  .sort((a, b) => b.date.localeCompare(a.date))
                   .map((row) => (
-                    <PosterLink
-                      key={row.id}
-                      href={`/?concert=${row.id}`}
-                      image={row.image}
-                      title={row.artist}
-                      subtitle={`${row.venue} · ${row.date}`}
-                      score={
-                        row.personal_rating == null
-                          ? undefined
-                          : `${formatConcertRating100(row.personal_rating)}/100`
-                      }
-                    />
+                    <Stub key={row.id} href={`/?concert=${row.id}`} title={row.artist}
+                      meta={`${row.venue} · ${row.date}`} image={row.image}
+                      note={row.personal_rating == null ? undefined : `${formatConcertRating100(row.personal_rating)}/100`} />
                   ))}
               </div>
+            ) : term ? (
+              <p>No matching attended concerts.</p>
             ) : (
-              <p>No matching plans.</p>
+              <div className="stub-stack">
+                <Stub title="Your first stub" meta="Artist, venue, date and your rating." />
+                <span className="stub-ghost" aria-hidden="true" />
+                <span className="stub-ghost" aria-hidden="true" />
+              </div>
             )}
+            <div className="diary-add encore-pills">
+              <button type="button" className="button button-primary" onClick={onAddConcert}>
+                Log a concert
+              </button>
+              <a href="/?view=diary&import=1#import-history">Import history</a>
+            </div>
           </section>
           {importing ? (
             <section id="import-history">
