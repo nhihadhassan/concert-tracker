@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type MouseEvent,
   type ReactNode,
 } from 'react'
 import { m, useMotionValue, useSpring } from 'motion/react'
@@ -30,6 +31,7 @@ import {
   useCinematicScene,
 } from '../../hooks/useCinematicMotion'
 import { StageReplay } from './StageReplay'
+import { StageEmpty } from './StageEmpty'
 import './stage.css'
 
 import { stageDate } from './stageDate'
@@ -362,6 +364,8 @@ export function StageConcerts({
   onAdd,
   search,
   onClearSearch,
+  notices,
+  onStartElsewhere,
   children,
 }: {
   chronological: boolean
@@ -377,6 +381,10 @@ export function StageConcerts({
   onAdd: () => void
   search: string
   onClearSearch: () => void
+  /** Sync messages, shown even when there is no archive to put them in. */
+  notices?: ReactNode
+  /** Follows a link to import or discovery. Left out for accounts without those pages. */
+  onStartElsewhere?: (event: MouseEvent<HTMLAnchorElement>) => void
   children: (yearFilter: ReactNode, yearActive: boolean) => ReactNode
 }) {
   const rating = useConcertRating()
@@ -438,6 +446,13 @@ export function StageConcerts({
       ))}
     </div>
   )
+  if (!allConcerts.length && !personalConcerts.length) {
+    return (
+      <main className="stage-page" data-motion={disabled ? 'off' : 'on'}>
+        <StageEmpty notices={notices} onAdd={onAdd} onNavigate={onStartElsewhere} />
+      </main>
+    )
+  }
   return (
     <main
       className="stage-page"
@@ -614,28 +629,18 @@ export function StageConcerts({
           )) : (
             <div className="stage-empty">
               <h3>
-                {allConcerts.length
-                  ? 'No matching shows.'
-                  : 'Add your first concert.'}
+                No matching shows.
               </h3>
-              {allConcerts.length ? (
-                <>
-                  <p>Try another year or clear a filter.</p>
-                  {search.trim() ? (
-                    <button
-                      type="button"
-                      className="stage-action"
-                      onClick={onClearSearch}
-                    >
-                      Clear search
-                    </button>
-                  ) : null}
-                </>
-              ) : (
-                <button type="button" className="stage-action" onClick={onAdd}>
-                  Add concert
+              <p>Try another year or clear a filter.</p>
+              {search.trim() ? (
+                <button
+                  type="button"
+                  className="stage-action"
+                  onClick={onClearSearch}
+                >
+                  Clear search
                 </button>
-              )}
+              ) : null}
             </div>
           )}
         </div>
