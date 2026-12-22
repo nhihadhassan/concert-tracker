@@ -448,7 +448,7 @@ describe('Concert Tracker cloud shell', () => {
     fireEvent.click(within(settings).getByRole('radio', { name: 'Out of 10' }))
     expect(within(settings).getByRole('radio', { name: 'Out of 10' })).toBeChecked()
     fireEvent.click(within(settings).getByRole('radio', { name: '5 stars' }))
-    fireEvent.click(within(settings).getByRole('checkbox', { name: 'Show rating guide' }))
+    expect(within(settings).getByRole('checkbox', { name: 'Show rating guide' })).toBeChecked()
     expect(within(settings).getByText('4.75 ★ and up')).toBeInTheDocument()
     expect(cloudState.executeMutation).not.toHaveBeenCalled()
     view.unmount()
@@ -804,7 +804,7 @@ describe('Concert Tracker cloud shell', () => {
     expect(document.head.querySelector('link[rel="canonical"]')).toHaveAttribute('href', 'https://concert-tracker-sepia.vercel.app/')
     expect(document.head.querySelector('meta[name="robots"]')).not.toBeInTheDocument()
     const poster = screen.getByRole('button', { name: 'Open Kali Uchis concert' })
-    expect(within(poster).getByLabelText('Rating: 85/100')).toHaveTextContent('85')
+    expect(within(poster).getByLabelText('Rating: 85/100, Great Show')).toHaveTextContent('85')
     expect(within(poster).getByText('85')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('link', { name: 'Classic view' }))
     expect(screen.getByRole('region', { name: 'Concert totals' })).toBeInTheDocument()
@@ -909,9 +909,24 @@ describe('Concert Tracker cloud shell', () => {
     localStorage.removeItem('encore-shows-list')
   })
 
+  it('shows the rating guide until someone turns it off, even with older saved settings', () => {
+    const key = `encore-concert-rating:${member.user_id}`
+    localStorage.setItem(key, JSON.stringify({ scale: 10, showGuide: false }))
+    window.history.replaceState({}, '', '/?view=settings')
+    const view = render(<Dashboard member={member} />)
+    expect(screen.getByRole('radio', { name: 'Out of 10' })).toBeChecked()
+    const guide = screen.getByRole('checkbox', { name: 'Show rating guide' })
+    expect(guide).toBeChecked()
+    fireEvent.click(guide)
+    view.unmount()
+    render(<Dashboard member={member} />)
+    expect(screen.getByRole('checkbox', { name: 'Show rating guide' })).not.toBeChecked()
+    expect(screen.getByRole('radio', { name: 'Out of 10' })).toBeChecked()
+    localStorage.removeItem(key)
+  })
+
   it('lights the rating in show details by tier, without a badge', async () => {
     const key = `encore-concert-rating:${member.user_id}`
-    localStorage.setItem(key, JSON.stringify({ scale: 100, showGuide: true }))
     window.history.replaceState({}, '', `/?concert=${library.concerts[0].id}`)
     render(<Dashboard member={member} />)
     const dialog = await screen.findByRole('dialog', { name: 'Kali Uchis' })

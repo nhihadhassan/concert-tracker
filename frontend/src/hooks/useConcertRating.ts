@@ -6,7 +6,7 @@ export interface ConcertRatingPreferences {
   showGuide: boolean
 }
 
-export const defaultConcertRatingPreferences: ConcertRatingPreferences = { scale: 100, showGuide: false }
+export const defaultConcertRatingPreferences: ConcertRatingPreferences = { scale: 100, showGuide: true }
 export const ConcertRatingContext = createContext<{
   preferences: ConcertRatingPreferences
   changePreferences: (preferences: ConcertRatingPreferences) => void

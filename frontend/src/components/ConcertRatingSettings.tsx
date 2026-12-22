@@ -12,7 +12,8 @@ export function ConcertRatingProvider({ memberId, children }: { memberId: string
     try {
       const saved = JSON.parse(localStorage.getItem(key) ?? 'null')
       const scale = scaleOptions.find((option) => option.value === saved?.scale)?.value ?? defaultConcertRatingPreferences.scale
-      return { scale, showGuide: saved?.showGuide === true }
+      // Saves from before the guide was on by default hold `showGuide`, which was off without being chosen.
+      return { scale, showGuide: saved?.guide !== false }
     } catch {
       return defaultConcertRatingPreferences
     }
@@ -21,7 +22,7 @@ export function ConcertRatingProvider({ memberId, children }: { memberId: string
   const changePreferences = (value: ConcertRatingPreferences) => {
     setPreferences(value)
     try {
-      localStorage.setItem(key, JSON.stringify(value))
+      localStorage.setItem(key, JSON.stringify({ scale: value.scale, guide: value.showGuide }))
     } catch {
       // Keep the selection active for this session when browser storage is unavailable.
     }
