@@ -36,6 +36,7 @@ def migration_files() -> list[Path]:
         "20261220100000",
         "20261221120000",
         "20261221140000",
+        "20261222",
     )
     return sorted(path for path in MIGRATIONS.glob("*.sql") if path.name.startswith(prefixes))
 

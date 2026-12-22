@@ -18,9 +18,7 @@ from backend.settings import get_settings
 _POSTS = "select id from public.friend_posts where author_id = %(m)s or concert_id = any(%(c)s)"
 _MEDIA = "select id from public.encore_media where owner_id = %(m)s or library_id = %(l)s"
 _IMPORTS = "select id from public.history_imports where member_id = %(m)s or library_id = %(l)s"
-_ROOMS = (
-    "select id from public.encore_rooms where host_id = %(m)s or concert_id = any(%(c)s)"
-)
+_ROOMS = "select id from public.encore_rooms where host_id = %(m)s or concert_id = any(%(c)s)"
 STEPS = (
     ("encore_activity_reports", f"reporter_id = %(m)s or post_id in ({_POSTS})"),
     ("friend_reports", f"reporter_id = %(m)s or post_id in ({_POSTS})"),
@@ -113,13 +111,13 @@ def _delete_files(connection, ids: dict) -> int:
     if not _exists(connection, "encore_media"):
         return 0
     rows = connection.execute(
-        "select id, storage_backend, storage_bucket from public.encore_media "
+        "select id, storage_backend, storage_bucket, kind from public.encore_media "
         "where owner_id = %(m)s or library_id = %(l)s",
         ids,
     ).fetchall()
-    for media_id, backend, bucket in rows:
+    for media_id, backend, bucket, kind in rows:
         if backend == "r2":
-            encore_photo_storage.delete(media_id, bucket)
+            encore_photo_storage.delete(media_id, bucket, kind)
         else:
             encore_media._storage_path(media_id).unlink(missing_ok=True)
     return len(rows)

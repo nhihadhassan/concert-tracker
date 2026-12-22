@@ -450,6 +450,7 @@ def test_shared_going_reviews_and_withdrawal(signed_lab):
 
 
 PREVIEW = "/v1/encore"
+CLIPS = ROOT / "db/neon/migrations/20261222120000_encore_clips.sql"
 HELP_DESK = ROOT / "db/neon/migrations/20261221140000_encore_help_desk.sql"
 
 
@@ -463,6 +464,7 @@ def commercial_lab(signed_lab, monkeypatch, tmp_path):
     for path in sorted((ROOT / "db/neon/migrations").glob("20261220*.sql")):
         lab.db.execute(path.read_text())
     lab.db.execute(HELP_DESK.read_text())
+    lab.db.execute(CLIPS.read_text())
     assert lab.client.get(f"{PREVIEW}/preferences", headers=lab.signed("owner")).status_code == 404
     monkeypatch.setenv("ENCORE_COMMERCIAL_ENABLED", "true")
     monkeypatch.setattr(encore_media, "MEDIA_ROOT", tmp_path / "private-media")
@@ -1058,9 +1060,8 @@ def test_preview_media_authorization_and_sanitization(commercial_lab, monkeypatc
     home = lab.client.get("/v1/session", headers=owner).json()["library_id"]
     monkeypatch.setenv("ENCORE_HOUSEHOLD_LIBRARY_ID", home)
     monkeypatch.setenv("ENCORE_SEAT_VIEWS_ENABLED", "true")
-    monkeypatch.setenv("ENCORE_HOUSEHOLD_CLIPS_ENABLED", "true")
     assert lab.client.get(f"{base}/capabilities", headers=partner).json()["seat_views"]
-    assert not lab.client.get(f"{base}/capabilities", headers=visitor).json()["clips"]
+    assert not lab.client.get(f"{base}/capabilities", headers=visitor).json()["seat_views"]
     seat = lab.client.post(
         f"{base}/seat-views",
         headers=partner,
@@ -1410,73 +1411,146 @@ def test_encore_deployment_upload_request_limit_cross_accounts(commercial_lab, m
     assert _upload_budget_photo(lab, "partner", lab.future).status_code == 200
 
 
-def test_encore_household_clip_compression(commercial_lab, monkeypatch, tmp_path):
-    from backend import encore_clip_compression
+def test_encore_clips_upload_privacy_and_removal(commercial_lab, monkeypatch):
+    from io import BytesIO
+    from urllib.parse import parse_qs, urlsplit
 
-    ffmpeg = pytest.importorskip("imageio_ffmpeg").get_ffmpeg_exe()
-    assert encore_clip_compression.available()
-    path = tmp_path / "source.mov"
-    subprocess.run(
-        [
-            ffmpeg,
-            "-nostdin",
-            "-loglevel",
-            "error",
-            "-f",
-            "lavfi",
-            "-i",
-            "testsrc2=s=850x1100:r=20",
-            "-f",
-            "lavfi",
-            "-i",
-            "sine=frequency=440",
-            "-t",
-            "1",
-            "-c:v",
-            "libx264",
-            "-preset",
-            "ultrafast",
-            "-c:a",
-            "aac",
-            str(path),
-        ],
-        check=True,
-    )
+    from botocore.exceptions import ClientError
+
+    from backend import encore_photo_storage
+    from tests.test_encore_clips import mp4
+
     lab = commercial_lab
+    lab.db.execute(CLIPS.read_text())  # Safe to run twice.
     owner, partner, visitor = (lab.headers[name] for name in ("owner", "partner", "visitor"))
+    accepted_friendship(lab, "owner", "visitor")
     base = f"{PREVIEW}/media"
-    library = lab.client.get("/v1/session", headers=owner).json()["library_id"]
-    monkeypatch.setenv("ENCORE_HOUSEHOLD_LIBRARY_ID", library)
-    monkeypatch.setenv("ENCORE_HOUSEHOLD_CLIPS_ENABLED", "true")
-    assert lab.client.get(f"{base}/capabilities", headers=owner).json()["clip_compression"]
-    source = path.read_bytes()
-    saved = lab.client.post(
-        f"{base}/clips",
-        headers=owner,
-        data={
-            "concert_id": str(lab.past),
-            "recording_consent": "true",
-            "publication_consent": "true",
-            "quality": "720p",
-        },
-        files={"upload": ("source.mov", source, "video/quicktime")},
+    clip = mp4(30)
+    body = {"concert_id": str(lab.past), "consent": True, "size_bytes": len(clip)}
+    assert lab.client.post(f"{base}/clips", headers=owner, json=body).status_code == 404
+    for key, value in (
+        ("ENCORE_CLIPS_ENABLED", "true"),
+        ("ENCORE_R2_ACCOUNT_ID", "a" * 32),
+        ("ENCORE_R2_ACCESS_KEY_ID", "test-key"),
+        ("ENCORE_R2_SECRET_ACCESS_KEY", "test-secret"),
+    ):
+        monkeypatch.setenv(key, value)
+    # Sign links with the real client, and stand in for the bucket itself.
+    signer = encore_photo_storage._client("a" * 32, "test-key", "test-secret")
+    objects = {}
+
+    def get_object(*, Bucket, Key, Range):
+        if Key not in objects:
+            raise ClientError({"Error": {"Code": "NoSuchKey"}}, "GetObject")
+        last = int(Range.rpartition("-")[2])
+        return {
+            "Body": BytesIO(objects[Key][: last + 1]),
+            "ContentRange": f"bytes 0-{last}/{len(objects[Key])}",
+        }
+
+    store = SimpleNamespace(
+        generate_presigned_url=signer.generate_presigned_url,
+        get_object=get_object,
+        delete_object=lambda *, Bucket, Key: objects.pop(Key, None),
     )
+    monkeypatch.setattr(encore_photo_storage, "_client", lambda *_: store)
+    caps = lab.client.get(f"{base}/capabilities", headers=owner).json()
+    assert caps["clips"] and caps["clip_seconds"] == 30
+
+    def start(headers=owner, **changes):
+        # Uploads share one allowance per minute, which other tests cover.
+        lab.db.execute("delete from public.encore_request_limits")
+        lab.db.execute("delete from public.encore_media_transfer_request_limits")
+        return lab.client.post(f"{base}/clips", headers=headers, json={**body, **changes})
+
+    def finish(item, content=clip, headers=owner):
+        objects[f"clips/{item.replace('-', '')}.mp4"] = content
+        return lab.client.post(f"{base}/clips/{item}/finish", headers=headers)
+
+    def listed(headers):
+        return [row["id"] for row in lab.client.get(base, headers=headers).json()]
+
+    assert start(consent=False).status_code == 400
+    assert start(size_bytes=25_000_001).status_code == 413
+    assert start(concert_id=str(uuid4())).status_code == 404
+
+    started = start()
+    assert started.status_code == 200, started.text
+    item = started.json()["id"]
+    link = urlsplit(started.json()["upload_url"])
+    query = parse_qs(link.query)
+    assert link.path == f"/encore-photos/clips/{item.replace('-', '')}.mp4"
+    assert query["X-Amz-SignedHeaders"] == ["content-length;content-type;host"]
+    assert query["X-Amz-Expires"] == ["600"]
+    playback = f"{base}/clips/{item}/playback"
+    # Nobody sees a clip, its owner included, until the file has been checked.
+    assert listed(owner) == []
+    assert lab.client.get(playback, headers=owner).status_code == 404
+    assert finish(item, headers=visitor).status_code == 404
+    saved = finish(item)
     assert saved.status_code == 200, saved.text
-    item = saved.json()
-    content = f"{base}/{item['id']}/content"
-    assert saved.json()["size_bytes"] < len(source)
-    assert lab.client.get(content, headers=visitor).status_code == 404
-    clip = lab.client.get(content, headers=partner)
-    assert clip.status_code == 200 and clip.headers["content-type"] == "video/mp4"
-    path = tmp_path / "result.mp4"
-    path.write_bytes(clip.content)
-    info = subprocess.run(
-        [ffmpeg, "-hide_banner", "-i", str(path), "-f", "null", "-"],
-        check=True,
-        text=True,
-        capture_output=True,
-    ).stderr
-    assert "720x930" in info and "Audio: aac" in info
+    assert saved.json()["audience"] == "private" and saved.json()["status"] == "available"
+    assert finish(item).json()["id"] == item  # A repeated finish is harmless.
+
+    # Only me really means only me, even for someone in the same library.
+    assert listed(owner) == [item] and listed(partner) == [] and listed(visitor) == []
+    links = lab.client.get(playback, headers=owner).json()
+    assert parse_qs(urlsplit(links["url"]).query)["X-Amz-Expires"] == ["900"]
+    assert "attachment" in links["download_url"] and "attachment" not in links["url"]
+    assert lab.client.get(playback, headers=partner).status_code == 404
+    assert lab.client.get(playback, headers=visitor).status_code == 404
+    assert lab.client.get(f"{base}/{item}/content", headers=owner).status_code == 404
+    audience = f"{base}/{item}/audience"
+    friends = {"audience": "friends"}
+    assert lab.client.put(audience, headers=owner, json=friends).status_code == 200
+    assert listed(visitor) == [item] and listed(partner) == []
+    assert lab.client.get(playback, headers=visitor).status_code == 200
+    report = {"reason": "Fixture"}
+    assert lab.client.post(f"{base}/{item}/report", headers=visitor, json=report).status_code == 200
+    blocked = lab.client.post("/v1/friends/connections/owner/block", headers=visitor)
+    assert blocked.status_code == 200
+    assert lab.client.get(playback, headers=visitor).status_code == 404
+
+    # A file that is not what was promised is refused, removed, and frees its place.
+    for content, status in ((clip[:-1], 409), (mp4(30, udta=True), 409), (None, 404)):
+        started = start()
+        assert started.status_code == 200, started.text
+        bad = started.json()["id"]
+        if content is None:
+            result = lab.client.post(f"{base}/clips/{bad}/finish", headers=owner)
+        else:
+            result = finish(bad, content)
+        assert result.status_code == status, result.text
+    located = mp4(30, udta=True)
+    bad = start(size_bytes=len(located)).json()["id"]
+    assert finish(bad, located).status_code == 415
+    assert len(objects) == 1
+
+    # Three per show. Abandoned uploads give their place back.
+    assert [start().status_code for _ in range(3)] == [200, 200, 409]
+    lab.db.execute(
+        "update public.encore_media set created_at = now() - interval '1 hour' "
+        "where status = 'uploading'"
+    )
+    assert start().status_code == 200
+    assert (
+        lab.db.execute(
+            "select count(*) from public.encore_media where status = 'uploading'"
+        ).fetchone()[0]
+        == 1
+    )
+
+    # An older household clip never gave consent for friends.
+    lab.db.execute(
+        "update public.encore_media set audience = 'private', "
+        "consent_scope = 'recording_and_household_share' where id = %s",
+        (item,),
+    )
+    assert lab.client.put(audience, headers=owner, json=friends).status_code == 404
+    monkeypatch.setenv("ENCORE_CLIPS_ENABLED", "false")
+    assert listed(owner) == []
+    assert lab.client.delete(f"{base}/{item}", headers=owner).status_code == 200
+    assert objects == {}
 
 
 def test_preview_discovery_save_and_release_precision(commercial_lab, monkeypatch):

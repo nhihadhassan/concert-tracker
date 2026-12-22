@@ -1,8 +1,9 @@
-"""Private R2 storage for sanitized Encore photos."""
+"""Private R2 storage for Encore photos and clips."""
 
 import logging
 import os
 import re
+from contextlib import closing
 from functools import lru_cache
 from uuid import UUID
 
@@ -17,6 +18,8 @@ COMMERCIAL_BUCKET = "encore-commercial-photos"
 ALLOWED_BUCKETS = {BUCKET, HOSTED_BUCKET, COMMERCIAL_BUCKET}
 _SETTINGS = ("ENCORE_R2_ACCOUNT_ID", "ENCORE_R2_ACCESS_KEY_ID", "ENCORE_R2_SECRET_ACCESS_KEY")
 logger = logging.getLogger(__name__)
+CLIP_UPLOAD_SECONDS = 600
+CLIP_PLAYBACK_SECONDS = 900  # Also the longest a link outlives a removed friend.
 
 
 def configured() -> bool:
@@ -64,8 +67,54 @@ def _storage(expected_bucket: str):
     return _client(*_settings())
 
 
-def object_key(media_id: UUID) -> str:
-    return f"photos/{media_id.hex}.jpg"
+def object_key(media_id: UUID, kind: str = "recap_photo") -> str:
+    return f"clips/{media_id.hex}.mp4" if kind == "clip" else f"photos/{media_id.hex}.jpg"
+
+
+def clip_upload_url(media_id: UUID, size: int, storage_bucket: str) -> str:
+    """Let one browser put one file of exactly this size and type."""
+    return _storage(storage_bucket).generate_presigned_url(
+        "put_object",
+        Params={
+            "Bucket": storage_bucket,
+            "Key": object_key(media_id, "clip"),
+            "ContentType": "video/mp4",
+            "ContentLength": size,
+        },
+        ExpiresIn=CLIP_UPLOAD_SECONDS,
+    )
+
+
+def clip_playback_url(media_id: UUID, storage_bucket: str, *, download: bool = False) -> str:
+    params = {
+        "Bucket": storage_bucket,
+        "Key": object_key(media_id, "clip"),
+        "ResponseContentType": "video/mp4",
+        "ResponseCacheControl": f"private, max-age={CLIP_PLAYBACK_SECONDS}",
+    }
+    if download:
+        params["ResponseContentDisposition"] = f'attachment; filename="encore-{media_id}.mp4"'
+    return _storage(storage_bucket).generate_presigned_url(
+        "get_object", Params=params, ExpiresIn=CLIP_PLAYBACK_SECONDS
+    )
+
+
+def read_clip_start(media_id: UUID, length: int, storage_bucket: str) -> tuple[bytes, int]:
+    """Return the first bytes of a clip and its full size, or 404 when nothing was uploaded."""
+    try:
+        result = _storage(storage_bucket).get_object(
+            Bucket=storage_bucket,
+            Key=object_key(media_id, "clip"),
+            Range=f"bytes=0-{length - 1}",
+        )
+        with closing(result["Body"]) as body:
+            return body.read(length), int(result["ContentRange"].rpartition("/")[2])
+    except ClientError as exc:
+        if exc.response["Error"]["Code"] in {"404", "NoSuchKey", "NotFound", "InvalidRange"}:
+            raise HTTPException(404, "The video did not finish uploading. Try again.") from exc
+        raise HTTPException(503, "Could not check the video. Try again.") from exc
+    except (BotoCoreError, OSError) as exc:
+        raise HTTPException(503, "Could not check the video. Try again.") from exc
 
 
 def store(media_id: UUID, content: bytes, storage_bucket: str) -> None:
@@ -110,8 +159,10 @@ def read(media_id: UUID, size: int, storage_bucket: str) -> bytes:
         raise HTTPException(503, "Could not load the Encore photo. Try again.") from exc
 
 
-def delete(media_id: UUID, storage_bucket: str) -> None:
+def delete(media_id: UUID, storage_bucket: str, kind: str = "recap_photo") -> None:
     try:
-        _storage(storage_bucket).delete_object(Bucket=storage_bucket, Key=object_key(media_id))
+        _storage(storage_bucket).delete_object(
+            Bucket=storage_bucket, Key=object_key(media_id, kind)
+        )
     except (BotoCoreError, ClientError, OSError) as exc:
-        raise HTTPException(503, "Could not remove the Encore photo. Try again.") from exc
+        raise HTTPException(503, "Could not remove this upload. Try again.") from exc

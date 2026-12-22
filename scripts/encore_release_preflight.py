@@ -68,7 +68,7 @@ def inspect(profile: str, env: dict[str, str]) -> list[tuple[str, str]]:
     friends = enabled("ENCORE_FRIENDS_ENABLED")
     chat = enabled("ENCORE_GROUP_CHAT_ENABLED")
     seat_views = enabled("ENCORE_SEAT_VIEWS_ENABLED")
-    clips = enabled("ENCORE_HOUSEHOLD_CLIPS_ENABLED")
+    clips = enabled("ENCORE_CLIPS_ENABLED")
     account_id, access_key, secret = (setting(name) for name in R2_KEYS)
     has_r2 = bool(account_id or access_key or secret)
     complete_r2 = bool(re.fullmatch(r"[a-f0-9]{32}", account_id) and access_key and secret)
@@ -89,10 +89,10 @@ def inspect(profile: str, env: dict[str, str]) -> list[tuple[str, str]]:
     )
     check(
         "profile flags",
-        not (seat_views or clips)
-        or (commercial and uuid_value(setting("ENCORE_HOUSEHOLD_LIBRARY_ID"))),
-        "household experiments require the preview and an explicit library UUID",
+        not seat_views or (commercial and uuid_value(setting("ENCORE_HOUSEHOLD_LIBRARY_ID"))),
+        "seat views require the preview and an explicit library UUID",
     )
+    check("clips", not clips or (commercial and complete_r2), "videos need the preview and R2")
     if profile == "hosted-friends":
         check(
             "Clerk auth",
@@ -111,9 +111,6 @@ def inspect(profile: str, env: dict[str, str]) -> list[tuple[str, str]]:
             "use the isolated Neon database connection",
         )
         check("media credentials", not commercial or complete_r2, "hosted photo recaps need R2")
-        check(
-            "hosted household clips", not clips, "household clips currently require local storage"
-        )
     elif profile == "commercial-scaffold":
         check(
             "public release flags",

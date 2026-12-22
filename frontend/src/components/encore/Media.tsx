@@ -8,6 +8,8 @@ import { formatMediaSize, preparePhotoUpload } from './mediaUpload'
 import { stageDate } from '../stage/stageDate'
 import { RecapPhoto } from './RecapPhoto'
 import { RecapUploader } from './RecapUploader'
+import { ClipPlayer } from './ClipPlayer'
+import { ClipUploader } from './ClipUploader'
 import './media.css'
 
 type MediaItem = {
@@ -32,11 +34,11 @@ type Capabilities = {
   recaps: boolean
   seat_views: boolean
   clips: boolean
-  clip_compression: boolean
   photo_upload_bytes: number
   recap_photos: number
+  recap_clips: number
+  clip_seconds: number
   clip_upload_bytes: number
-  clip_original_bytes: number
   concert_bytes: number
   account_bytes: number
 }
@@ -49,11 +51,14 @@ async function ensureOk(response: Response, fallback: string) {
   }
 }
 
-async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const response = await encoreFetch(`${base}${path}`, options)
+async function request<T>(path: string, options?: RequestInit, scope?: string): Promise<T> {
+  const response = await encoreFetch(`${base}${path}`, options, scope)
   await ensureOk(response, 'Could not load Encore media.')
   return response.json() as Promise<T>
 }
+
+const post = (body?: object): RequestInit =>
+  ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) })
 
 function PhotoUploadFields() {
   return (
@@ -93,7 +98,6 @@ function MediaPreview({
 }) {
   const card = useRef<HTMLElement>(null)
   const [load, setLoad] = useState(false)
-  const [attempt, setAttempt] = useState(0)
   const [url, setUrl] = useState('')
   const [error, setError] = useState('')
   const { id, kind, status } = item
@@ -126,7 +130,7 @@ function MediaPreview({
       controller.abort()
       if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
-  }, [id, status, scope, load, attempt])
+  }, [id, status, scope, load])
   if (kind === 'recap_photo' && status !== 'rejected') return (
     <article className="recap-photo" ref={card}>
       <RecapPhoto id={id} url={url} caption={item.caption} isMine={item.is_mine} audience={item.audience}
@@ -136,26 +140,26 @@ function MediaPreview({
       </RecapPhoto>
     </article>
   )
-  const extension = kind === 'clip' ? (item.mime_type === 'video/webm' ? 'webm' : 'mp4') : 'jpg'
+  if (kind === 'clip' && status !== 'rejected') {
+    const links = (signal?: AbortSignal) => request<{ url: string; download_url: string }>(`/clips/${id}/playback`, { signal }, scope)
+    return (
+      <article className="recap-photo">
+        <RecapPhoto id={id} url="" noun="video" caption={item.caption} isMine={item.is_mine} audience={item.audience}
+          onDownload={() => {
+            setError('')
+            links().then(({ download_url }) => window.location.assign(download_url))
+              .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : 'Could not download this video.'))
+          }}
+          onAudienceChange={onAudienceChange} onRemove={onRemove} onReport={onReport}>
+          <ClipPlayer caption={item.caption} getUrl={async (signal) => (await links(signal)).url} />
+        </RecapPhoto>
+        {error ? <p role="alert">{error}</p> : null}
+      </article>
+    )
+  }
   return (
     <article className="encore-media-item" ref={card}>
-      {status !== 'rejected' && kind === 'clip' ? (
-        url ? (
-          <video controls preload="none" src={url} />
-        ) : (
-          <button
-            type="button"
-            disabled={load && !error}
-            onClick={() => {
-              setError('')
-              setLoad(true)
-              setAttempt((current) => current + 1)
-            }}
-          >
-            {error ? 'Retry clip' : load ? 'Loading clip…' : `Load clip · ${formatMediaSize(item.size_bytes)}`}
-          </button>
-        )
-      ) : status !== 'rejected' && url ? (
+      {status !== 'rejected' && url ? (
         <img
           src={url}
           alt={item.caption || `${kind === 'seat_view' ? 'Seat view' : 'Concert recap'} photo`}
@@ -181,7 +185,7 @@ function MediaPreview({
       </p>
       <div className="encore-media-actions">
         {status !== 'rejected' && url ? (
-          <a href={url} download={`encore-${id}.${extension}`}>Download</a>
+          <a href={url} download={`encore-${id}.jpg`}>Download</a>
         ) : null}
         {item.is_mine || canRemove ? (
           <button type="button" onClick={onRemove}>
@@ -277,14 +281,9 @@ export function Media({
     setBusy(true)
     setUploadError(null)
     setError('')
-    setNotice(path === '/clips' ? 'Preparing your clip…' : 'Preparing your photo…')
+    setNotice('Preparing your photo…')
     try {
-      if (path === '/clips') {
-        const limit = body.get('quality') === 'original' ? limits.clip_original_bytes : limits.clip_upload_bytes
-        if (file.size > limit) throw new Error(`Clips must be ${formatMediaSize(limit)} or smaller.`)
-      } else {
-        body.set('upload', await preparePhotoUpload(file, body.get('quality'), limits.photo_upload_bytes))
-      }
+      body.set('upload', await preparePhotoUpload(file, body.get('quality'), limits.photo_upload_bytes))
       const item = await request<MediaItem>(path, { method: 'POST', body })
       form.reset()
       await queryClient.invalidateQueries({ queryKey: key })
@@ -321,16 +320,20 @@ export function Media({
         body: JSON.stringify({ audience: nextAudience }),
       })
       await queryClient.invalidateQueries({ queryKey: key })
-      setNotice(nextAudience === 'private' ? 'Photo is private.' : 'Photo is shared with Friends.')
+      setNotice(nextAudience === 'private' ? 'Only you can see it now.' : 'Shared with Friends.')
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Could not update photo audience.')
+      setError(reason instanceof Error ? reason.message : 'Could not change who can see it.')
     } finally {
       setBusy(false)
     }
   }
 
-  const photos = (media.data ?? []).filter((item) => item.kind === 'recap_photo' && item.status !== 'rejected')
-  const others = (media.data ?? []).filter((item) => !photos.includes(item) && (item.kind !== 'seat_view' || item.status === 'rejected'))
+  const gallery = (media.data ?? []).filter((item) => item.kind !== 'seat_view' && item.status !== 'rejected')
+  const photos = gallery.filter((item) => item.kind === 'recap_photo')
+  const clips = gallery.filter((item) => item.kind === 'clip')
+  const count = [[photos.length, 'photo'], [clips.length, 'video']].filter(([total]) => total)
+    .map(([total, noun]) => `${total} ${noun}${total === 1 ? '' : 's'}`).join(', ')
+  const others = (media.data ?? []).filter((item) => !gallery.includes(item) && (item.kind !== 'seat_view' || item.status === 'rejected'))
 
   return (
     <main className="encore-preview encore-media">
@@ -356,6 +359,15 @@ export function Media({
           <p>Open a show to add photos.</p>
           <div className="encore-pills"><a href="/">Your shows</a></div>
         </div>
+      ) : null}
+      {concertId && capabilities.data?.clips && !media.isLoading ? (
+        <ClipUploader limit={capabilities.data.recap_clips} seconds={capabilities.data.clip_seconds}
+          room={capabilities.data.recap_clips - clips.filter((item) => item.is_mine).length}
+          uploadBytes={capabilities.data.clip_upload_bytes}
+          start={(fields) => request('/clips', post({ ...fields, concert_id: concertId }), scope)}
+          finish={(id) => request(`/clips/${id}/finish`, post(), scope)}
+          discard={(id) => request(`/${id}`, { method: 'DELETE' }, scope)}
+          onSaved={() => queryClient.invalidateQueries({ queryKey: key })} />
       ) : null}
       {notice ? <p role="status">{notice}</p> : null}
       {busy ? <progress aria-label="Uploading or saving media" /> : null}
@@ -392,14 +404,14 @@ export function Media({
           </section>
         )
       })() : null}
-      {photos.length ? (
+      {gallery.length ? (
         <section className="recap-gallery" aria-labelledby="recap-gallery-heading">
           <header>
-            <h2 id="recap-gallery-heading">{concertId ? 'From this show' : 'Your photos'}</h2>
-            <span>{photos.length} {photos.length === 1 ? 'photo' : 'photos'}</span>
+            <h2 id="recap-gallery-heading">{concertId ? 'From this show' : clips.length ? 'Your photos and videos' : 'Your photos'}</h2>
+            <span>{count}</span>
           </header>
           <div className="recap-photos">
-            {photos.map((item) => (
+            {gallery.map((item) => (
               <MediaPreview scope={scope} key={`${scope}:${item.id}:${item.status}`} item={item}
                 onRemove={() => void remove(item.id)} onReport={() => setReporting(item.id)}
                 onAudienceChange={(nextAudience) => void changeAudience(item.id, nextAudience)} />
@@ -491,48 +503,6 @@ export function Media({
             ))}
           </div>
         </section>
-      ) : null}
-      {capabilities.data?.clips && concertId ? (
-        <form
-          className="encore-media-prototype-form"
-          onSubmit={(event) => void upload(event, '/clips')}
-        >
-          <h3>Private household clip</h3>
-          <input type="hidden" name="concert_id" value={concertId} />
-          <label>
-            Clip
-            <input
-              name="upload"
-              type="file"
-              accept={capabilities.data.clip_compression ? 'video/mp4,video/webm,video/quicktime,.mov' : 'video/mp4,video/webm'}
-              required
-            />
-          </label>
-          {capabilities.data.clip_compression ? (
-            <label>
-              Clip quality
-              <Dropdown name="quality" label="Clip quality" defaultValue="720p" options={[{ value: '720p', label: 'Compact · up to 720p' }, { value: '1080p', label: 'High quality · up to 1080p' }, { value: 'original', label: `Keep original · up to ${formatMediaSize(capabilities.data.clip_original_bytes)}` }]} />
-            </label>
-          ) : (
-            <input type="hidden" name="quality" value="original" />
-          )}
-          <label>
-            Caption
-            <input name="caption" maxLength={500} />
-          </label>
-          <label className="encore-media-consent">
-            <input name="recording_consent" type="checkbox" value="true" required />I recorded this clip or
-            have permission to use it.
-          </label>
-          <label className="encore-media-consent">
-            <input name="publication_consent" type="checkbox" value="true" required />I consent to private
-            sharing within this household.
-          </label>
-          {uploadError?.path === "/clips" ? <p role="alert">{uploadError.message}</p> : null}
-          <button type="submit" disabled={busy}>
-            Add private clip
-          </button>
-        </form>
       ) : null}
     </main>
   )
