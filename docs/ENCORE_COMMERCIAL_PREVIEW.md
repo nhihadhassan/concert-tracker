@@ -44,7 +44,7 @@ Photo profiles produce metadata-stripped JPEGs with a 1,600 px or 2,400 px maxim
 
 ### Clips
 
-The browser trims a video to 30 seconds and converts it to a 720p H.264 and AAC MP4 of about 10 MB, which also drops location and camera details. `POST /clips` reserves quota and returns an upload link valid for 10 minutes for that exact size and type. After the upload, `POST /clips/{id}/finish` reads the start of the stored file, checks its length, formats and layout, and refuses files with extra metadata. Clips stay hidden until that passes. Playback links last 15 minutes, which is also the longest a link keeps working after a friend is removed. Each member can add 3 clips per show, up to 25 MB each and 500 MB in total. Unfinished uploads are cleared when the member next adds a clip, after 30 minutes.
+The browser accepts an original video up to 250 MB, trims it to 30 seconds and converts it to an H.264 and AAC MP4 at 30 frames a second: 720p (about 10 MB) or, for larger originals, 1080p (about 20 MB). This also drops location and camera details. `POST /clips` reserves quota and returns an upload link valid for 10 minutes for that exact size and type. After the upload, `POST /clips/{id}/finish` reads the start of the stored file, checks its length, formats and layout, and refuses files with extra metadata. Clips stay hidden until that passes. Playback links last 15 minutes, which is also the longest a link keeps working after a friend is removed. Each member can add 3 clips per show, up to 25 MB each and 500 MB in total. Unfinished uploads are cleared when the member next adds a clip, after 30 minutes.
 
 Browser uploads need this CORS policy on the bucket, with the exact site origin. [R2 CORS](https://developers.cloudflare.com/r2/buckets/cors/)
 
