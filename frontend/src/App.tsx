@@ -246,6 +246,18 @@ const optimisticReview = (review: ReviewWrite | null, member: SessionMember): Re
   }]
 }
 
+const attendanceFor = (status: Concert['status']) =>
+  status === 'Attended' ? 'Attended' as const : status === 'Cancelled' ? 'Did Not Attend' as const : 'Planned' as const
+
+// Mirrors the server: a status edit carries the editor's own attendance with it.
+const followStatus = (concert: Concert, status: Concert['status'], memberId: string) => {
+  if (status === concert.status) return concert.attendees
+  return concert.attendees.map((row) => row.user_id !== memberId
+    || (concert.status !== 'Cancelled' && row.attendance_status === 'Did Not Attend')
+    ? row
+    : { ...row, attendance_status: attendanceFor(status), row_version: row.row_version + 1 })
+}
+
 interface DashboardProps {
   member: SessionMember
 }
@@ -289,6 +301,7 @@ function ConcertDashboard({ member }: DashboardProps) {
   const stageEditorOpener = useRef<{ button: HTMLButtonElement; mode: 'review' | 'attendance' }>(null)
   const [editing, setEditing] = useState<Concert | null>(null)
   const [reviewRecovery, setReviewRecovery] = useState<QueuedMutation | null>(null)
+  const [fixing, setFixing] = useState<QueuedMutation | null>(null)
   const [artworkEditing, setArtworkEditing] = useState<Concert | null>(null)
   const [artworkDialogOpen, setArtworkDialogOpen] = useState(false)
   const [restoreOpen, setRestoreOpen] = useState(false)
@@ -466,7 +479,45 @@ function ConcertDashboard({ member }: DashboardProps) {
     noticeTimer.current = window.setTimeout(() => setNotice(null), 2600)
   }
 
+  // The rejected change as the form should show it: what was typed, not what the server holds.
+  const rejectedConcert = (change: QueuedMutation): Concert | null => {
+    if (change.method === 'POST' && change.path === '/v1/concerts') {
+      const body = change.body as ConcertCreate
+      return {
+        ...body,
+        row_version: 1,
+        attendees: (library?.members ?? []).filter((row) => row.user_id === member.user_id || body.attendee_user_ids.includes(row.user_id))
+          .map((row) => ({ user_id: row.user_id, display_name: row.display_name, attendance_status: attendanceFor(body.status), row_version: 1 })),
+        reviews: optimisticReview(body.review, member),
+        personal_rating: null,
+        combined_rating: null,
+      }
+    }
+    if (change.method !== 'PATCH') return null
+    const current = library?.concerts.find((row) => change.path === `/v1/concerts/${row.id}`)
+    const body = change.body as ConcertUpdate
+    return current ? { ...current, ...body, row_version: body.expected_row_version } : null
+  }
+
   const syncNotices = <>
+    {cloud.syncIssues.map((change) => {
+      const concert = rejectedConcert(change)
+      return <div key={change.id} className="sync-error-banner" role="status">
+        {change.label} wasn’t saved. {change.syncIssue?.message}
+        <span className="sync-error-actions">
+          {concert ? <button type="button" onClick={() => {
+            setEditing(concert)
+            setFixing(change)
+            setFormError('')
+            setDialogOpen(true)
+          }}>Edit</button> : null}
+          <button type="button" onClick={() => void cloud.retryRejected(change).catch(() => undefined)}>Retry</button>
+          <button type="button" onClick={() => {
+            if (window.confirm(`Discard “${change.label}”? This change has not been saved.`)) void cloud.discardRejected(change)
+          }}>Discard</button>
+        </span>
+      </div>
+    })}
     {cloud.error ? <div className="sync-error-banner" role="status">{cloud.error}<button type="button" onClick={() => void cloud.flushOutbox()}>Retry sync</button></div> : null}
     {cloud.reviewIssues.map((draft) => {
       const concertId = queuedReviewConcertId(draft)
@@ -496,6 +547,7 @@ function ConcertDashboard({ member }: DashboardProps) {
     setDialogOpen(false)
     setEditing(null)
     setReviewRecovery(null)
+    setFixing(null)
     const opener = stageEditorOpener.current
     if (opener) {
       stageEditorOpener.current = null
@@ -588,7 +640,19 @@ function ConcertDashboard({ member }: DashboardProps) {
     setSaving(true)
     setFormError('')
     try {
-      if (!editing) {
+      if (fixing) {
+        const create = fixing.method === 'POST'
+        const previous = fixing.body as ConcertCreate & ConcertUpdate
+        await cloud.retryRejected(fixing, create
+          ? {
+              ...previous,
+              ...submission.fields,
+              attendee_user_ids: member.library_id ? [] : submission.attendee_user_ids,
+              review: submission.review && { ...submission.review, expected_row_version: null },
+            }
+          : { ...submission.fields, expected_row_version: previous.expected_row_version })
+        flashNotice(`${submission.fields.artist} changes queued`)
+      } else if (!editing) {
         const id = crypto.randomUUID()
         const payload: ConcertCreate = { id, ...submission.fields, attendee_user_ids: member.library_id ? [] : submission.attendee_user_ids, review: submission.review }
         await cloud.executeMutation(
@@ -599,7 +663,7 @@ function ConcertDashboard({ member }: DashboardProps) {
               id,
               ...submission.fields,
               row_version: 1,
-              attendees: current.members.filter((row) => (!member.library_id && submission.attendee_user_ids.includes(row.user_id)) || row.user_id === member.user_id).map((row) => ({ user_id: row.user_id, display_name: row.display_name, attendance_status: submission.fields.status === 'Attended' ? 'Attended' : submission.fields.status === 'Cancelled' ? 'Did Not Attend' : 'Planned', row_version: 1 })),
+              attendees: current.members.filter((row) => (!member.library_id && submission.attendee_user_ids.includes(row.user_id)) || row.user_id === member.user_id).map((row) => ({ user_id: row.user_id, display_name: row.display_name, attendance_status: attendanceFor(submission.fields.status), row_version: 1 })),
               reviews: optimisticReview(submission.review, member),
               personal_rating: null,
               combined_rating: null,
@@ -612,7 +676,7 @@ function ConcertDashboard({ member }: DashboardProps) {
         const update: ConcertUpdate = { ...submission.fields, expected_row_version: editing.row_version }
         await cloud.executeMutation(
           makeMutation('PATCH', `/v1/concerts/${editing.id}`, update, `Edit ${editing.artist}`),
-          (current) => ({ ...current, concerts: current.concerts.map((concert) => concert.id === editing.id ? { ...concert, ...submission.fields, pending: true } : concert) }),
+          (current) => ({ ...current, concerts: current.concerts.map((concert) => concert.id === editing.id ? { ...concert, ...submission.fields, attendees: member.library_id ? followStatus(concert, submission.fields.status, member.user_id) : concert.attendees, pending: true } : concert) }),
         )
         if (member.library_id) {
           if (stageEditorOpener.current?.mode === 'attendance') await setAttendance(editing, 'Attended')

@@ -109,7 +109,7 @@ class ReportWrite(BaseModel):
     reason: str = Field(min_length=1, max_length=500)
 
 
-def account(rest: Any = Depends(get_rest_client)) -> AccountData:
+def account(rest: Any = Depends(get_rest_client, scope="function")) -> AccountData:
     if not isinstance(rest, AccountData) or not get_settings().friends_enabled:
         raise HTTPException(404, "Friends is available with an Encore account")
     return rest

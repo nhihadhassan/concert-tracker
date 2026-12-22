@@ -157,6 +157,40 @@ def _attendance_status(concert_status: str) -> str:
     }[concert_status]
 
 
+def _follow_status_change(
+    rest: SupabaseRestClient,
+    concert_id: UUID,
+    user_id: str,
+    previous: str,
+    status_now: str,
+    mutation_id: UUID,
+) -> None:
+    """Move the editor's own attendance with the show's status.
+
+    Members of a shared library keep separate attendance, so only the editor's row
+    changes. Someone who chose "Did Not Attend" for a show that was not cancelled
+    keeps that answer.
+    """
+    params = {
+        "concert_id": f"eq.{concert_id}",
+        "user_id": f"eq.{user_id}",
+        "deleted_at": "is.null",
+    }
+    rows = rest.select("concert_attendees", params=params)
+    if not rows:
+        return
+    if previous != "Cancelled" and rows[0]["attendance_status"] == "Did Not Attend":
+        return
+    rest.update(
+        "concert_attendees",
+        {
+            "attendance_status": _attendance_status(status_now),
+            "last_mutation_id": str(mutation_id),
+        },
+        params=params,
+    )
+
+
 def _current_rule_id(rest: SupabaseRestClient) -> str:
     rows = rest.select(
         "rating_rule_versions",
@@ -461,7 +495,7 @@ def _write_review(
 @router.get("/library", response_model=LibraryResponse)
 def get_library(
     user: PublicUser = Depends(current_user),
-    rest: SupabaseRestClient = Depends(get_rest_client),
+    rest: SupabaseRestClient = Depends(get_rest_client, scope="function"),
 ) -> LibraryResponse:
     try:
         return build_library(rest, str(user.user_id))
@@ -472,7 +506,7 @@ def get_library(
 @router.get("/concerts/export.csv")
 def export_concerts_csv(
     user: PublicUser = Depends(current_user),
-    rest: SupabaseRestClient = Depends(get_rest_client),
+    rest: SupabaseRestClient = Depends(get_rest_client, scope="function"),
 ) -> Response:
     try:
         library = build_library(rest, str(user.user_id))
@@ -525,7 +559,7 @@ def create_concert(
     payload: ConcertCreate,
     idempotency_key: UUID = Header(alias="Idempotency-Key"),
     user: PublicUser = Depends(current_user),
-    rest: SupabaseRestClient = Depends(get_rest_client),
+    rest: SupabaseRestClient = Depends(get_rest_client, scope="function"),
 ) -> MutationResponse:
     user_id = str(user.user_id)
     path = "/v1/concerts"
@@ -600,7 +634,7 @@ def update_concert(
     payload: ConcertUpdate,
     idempotency_key: UUID = Header(alias="Idempotency-Key"),
     user: PublicUser = Depends(current_user),
-    rest: SupabaseRestClient = Depends(get_rest_client),
+    rest: SupabaseRestClient = Depends(get_rest_client, scope="function"),
 ) -> MutationResponse:
     user_id = str(user.user_id)
     path = f"/v1/concerts/{concert_id}"
@@ -635,6 +669,10 @@ def update_concert(
         )
         if not updated:
             raise _row_version_conflict(_find_concert(rest, concert_id))
+        if user.library_id and current["status"] != payload.status:
+            _follow_status_change(
+                rest, concert_id, user_id, current["status"], payload.status, idempotency_key
+            )
         result = MutationResponse(
             concert_id=str(concert_id),
             resource_row_version=int(updated[0]["row_version"]),
@@ -652,7 +690,7 @@ def delete_concert(
     expected_row_version: int,
     idempotency_key: UUID = Header(alias="Idempotency-Key"),
     user: PublicUser = Depends(current_user),
-    rest: SupabaseRestClient = Depends(get_rest_client),
+    rest: SupabaseRestClient = Depends(get_rest_client, scope="function"),
 ) -> MutationResponse:
     user_id = str(user.user_id)
     path = f"/v1/concerts/{concert_id}"
@@ -709,7 +747,7 @@ def update_attendees(
     payload: AttendanceWrite,
     idempotency_key: UUID = Header(alias="Idempotency-Key"),
     user: PublicUser = Depends(current_user),
-    rest: SupabaseRestClient = Depends(get_rest_client),
+    rest: SupabaseRestClient = Depends(get_rest_client, scope="function"),
 ) -> MutationResponse:
     user_id = str(user.user_id)
     path = f"/v1/concerts/{concert_id}/attendees"
@@ -797,7 +835,7 @@ def update_review(
     payload: ReviewWrite,
     idempotency_key: UUID = Header(alias="Idempotency-Key"),
     user: PublicUser = Depends(current_user),
-    rest: SupabaseRestClient = Depends(get_rest_client),
+    rest: SupabaseRestClient = Depends(get_rest_client, scope="function"),
 ) -> MutationResponse:
     user_id = str(user.user_id)
     path = f"/v1/concerts/{concert_id}/review"

@@ -2,17 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { CalendarDays } from 'lucide-react'
 import { animate, m, useReducedMotion } from 'motion/react'
 import type { Concert } from '../types'
+import { daysUntil, localDate } from '../lib/localDate'
 
 const formatDate = (value: string) =>
   new Intl.DateTimeFormat('en-CA', { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(`${value}T12:00:00`))
 const formatWeekday = (value: string) =>
   new Intl.DateTimeFormat('en-CA', { weekday: 'long' }).format(new Date(`${value}T12:00:00`))
-const daysUntil = (value: string) => {
-  const today = new Date()
-  const todayLocal = new Date(today.getFullYear(), today.getMonth(), today.getDate())
-  const target = new Date(`${value}T12:00:00`)
-  return Math.max(0, Math.ceil((target.getTime() - todayLocal.getTime()) / 86_400_000))
-}
 
 function AnimatedValue({ value, format = String }: { value: number; format?: (value: number) => string }) {
   const reduceMotion = useReducedMotion()
@@ -41,7 +36,7 @@ function AnimatedValue({ value, format = String }: { value: number; format?: (va
 
 export function StatsStrip({ concerts }: { concerts: Concert[] }) {
   const nextConcert = [...concerts]
-    .filter((concert) => concert.status === 'Want to Go' && concert.date >= new Date().toISOString().slice(0, 10))
+    .filter((concert) => concert.status === 'Want to Go' && concert.date >= localDate())
     .sort((left, right) => left.date.localeCompare(right.date))[0]
   const attended = concerts.filter((concert) => concert.status === 'Attended').length
   const upcoming = concerts.filter((concert) => concert.status === 'Want to Go').length

@@ -244,7 +244,7 @@ def _conflict(current: Mapping[str, Any]) -> HTTPException:
 
 @router.get("", response_model=AlbumLibraryResponse)
 def list_albums(
-    rest: SupabaseRestClient = Depends(get_rest_client),
+    rest: SupabaseRestClient = Depends(get_rest_client, scope="function"),
 ) -> AlbumLibraryResponse:
     try:
         return build_album_library(rest)
@@ -273,7 +273,7 @@ def import_album(
     payload: AlbumImportWrite,
     _idempotency_key: UUID = Header(alias="Idempotency-Key"),
     user: PublicUser = Depends(current_user),
-    rest: SupabaseRestClient = Depends(get_rest_client),
+    rest: SupabaseRestClient = Depends(get_rest_client, scope="function"),
 ) -> AlbumMutationResponse:
     user_id = str(user.user_id)
     try:
@@ -371,7 +371,7 @@ def save_album_review(
     payload: AlbumReviewWrite,
     idempotency_key: UUID = Header(alias="Idempotency-Key"),
     user: PublicUser = Depends(current_user),
-    rest: SupabaseRestClient = Depends(get_rest_client),
+    rest: SupabaseRestClient = Depends(get_rest_client, scope="function"),
 ) -> AlbumMutationResponse:
     if (
         payload.status == "published"

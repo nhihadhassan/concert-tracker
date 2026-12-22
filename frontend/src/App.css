@@ -1450,6 +1450,7 @@
 
 .sync-error-banner {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -1462,7 +1463,14 @@
   font-size: 0.78rem;
 }
 
+.sync-error-actions {
+  display: flex;
+  gap: 16px;
+}
+
 .sync-error-banner button {
+  flex: none;
+  min-height: 32px;
   padding: 0;
   border: 0;
   color: inherit;

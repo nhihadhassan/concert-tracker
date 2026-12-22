@@ -1794,3 +1794,97 @@ def test_operator_closes_only_a_solo_library(commercial_lab, monkeypatch, capsys
     assert lab.client.get("/v1/library", headers=lab.headers["owner"]).status_code == 200
     assert not list(encore_media.MEDIA_ROOT.glob("*.bin"))
     assert call("get", path, owner)["messages"] == []
+
+
+def _concert_edit(concert, **changes):
+    keys = (
+        "artist tour date venue price genre projected seat status type "
+        "setlist_url spotify_url image notes companions"
+    ).split()
+    return {
+        **{key: concert[key] for key in keys},
+        "expected_row_version": concert["row_version"],
+        **changes,
+    }
+
+
+def test_status_edit_moves_only_the_editors_attendance(signed_lab):
+    lab = signed_lab
+    owner = lab.signed("owner")
+    lab.client.get("/v1/session", headers=owner)
+
+    def show():
+        rows = lab.client.get("/v1/library", headers=owner).json()["concerts"]
+        return next(row for row in rows if row["id"] == str(lab.future))
+
+    def mine():
+        user_id = str(lab.subjects["owner"])
+        return next(a for a in show()["attendees"] if a["user_id"] == user_id)
+
+    def edit(status):
+        response = lab.client.patch(
+            f"/v1/concerts/{lab.future}",
+            headers={**owner, "Idempotency-Key": str(uuid4())},
+            json=_concert_edit(show(), status=status),
+        )
+        assert response.status_code == 200, response.text
+
+    for status, attendance in [
+        ("Attended", "Attended"),
+        ("Cancelled", "Did Not Attend"),
+        ("Want to Go", "Planned"),
+    ]:
+        edit(status)
+        assert mine()["attendance_status"] == attendance
+
+    lab.db.execute(
+        "update public.concert_attendees set attendance_status = 'Did Not Attend' "
+        "where concert_id = %s and user_id = %s",
+        (lab.future, lab.subjects["owner"]),
+    )
+    edit("Attended")
+    assert mine()["attendance_status"] == "Did Not Attend"
+
+
+def test_backup_restores_a_deleted_concert(signed_lab):
+    lab = signed_lab
+    owner = lab.signed("owner")
+    lab.client.get("/v1/session", headers=owner)
+
+    def concerts():
+        return lab.client.get("/v1/library", headers=owner).json()["concerts"]
+
+    backup = {
+        "format": "encore-concert-backup",
+        "version": 1,
+        "exported_at": "2026-12-21T00:00:00Z",
+        "concerts": concerts(),
+    }
+    past = next(row for row in backup["concerts"] if row["id"] == str(lab.past))
+    deleted = lab.client.delete(
+        f"/v1/concerts/{lab.past}?expected_row_version={past['row_version']}",
+        headers={**owner, "Idempotency-Key": str(uuid4())},
+    )
+    assert deleted.status_code == 200, deleted.text
+    assert len(concerts()) == 1
+
+    preview = lab.client.post("/v1/backups/preview", headers=owner, json={"backup": backup}).json()
+    restored = lab.client.post(
+        "/v1/backups/restore",
+        headers={**owner, "Idempotency-Key": str(uuid4())},
+        json={
+            "backup": backup,
+            "backup_hash": preview["backup_hash"],
+            "revision_hash": preview["revision_hash"],
+        },
+    )
+
+    assert restored.status_code == 200, restored.text
+    assert restored.json()["restored"] == 1
+    back = next(row for row in concerts() if row["id"] == str(lab.past))
+    assert back["artist"] == "Fixture past"
+    assert len(back["reviews"]) == len(past["reviews"])
+    links = lab.db.execute(
+        "select count(*) from public.library_concerts where concert_id = %s", (lab.past,)
+    ).fetchone()
+    assert links == (1,)
