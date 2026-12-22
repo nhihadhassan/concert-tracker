@@ -13,12 +13,13 @@ from backend.identity import current_user
 from backend.settings import commercial_enabled, legacy_auth_enabled
 from backend.supabase_rest import get_rest_client
 
-Operation = Literal["upload", "download", "message", "report", "discovery"]
+Operation = Literal["upload", "download", "message", "report", "discovery", "social"]
 REQUESTS_PER_MINUTE: dict[Operation, int] = {
     "upload": 20,  # Room for a full recap picked at once.
     "download": 60,
     "message": 15,
     "report": 8,
+    "social": 40,  # Likes, comments and shares.
     "discovery": 40,  # Shared by Discover and every search that asks an outside service.
 }
 DEPLOYMENT_MEDIA_REQUESTS_PER_MINUTE: dict[Operation, int] = {"upload": 40, "download": 240}

@@ -15,6 +15,7 @@ from pydantic import Field
 from backend.account_data import AccountData
 from backend.album_models import StrictAlbumInput
 from backend.album_routes import _find_album
+from backend.encore_aura import VISIBLE_REACTOR, aura, with_reactions
 from backend.encore_request_limits import limit_requests
 from backend.friends_routes import _needs_profile, account
 from backend.settings import commercial_enabled
@@ -179,7 +180,7 @@ def activity(
                 "limit": limit + 1,
             },
         ).fetchall()
-    entries = rows[:limit]
+        entries = with_reactions(connection, rest.member.user_id, rows[:limit])
     cursor = (
         {"before": entries[-1]["published_at"], "before_id": entries[-1]["id"]}
         if (len(rows) > limit)
@@ -200,8 +201,9 @@ def visible_post(connection, member_id, post_id):
 
 @router.get("/activity/{post_id}")
 def activity_post(post_id: UUID, rest: AccountData = Depends(commercial_account)):
+    member = rest.member.user_id
     with rest._connection() as connection:
-        return visible_post(connection, rest.member.user_id, post_id)
+        return with_reactions(connection, member, [visible_post(connection, member, post_id)])[0]
 
 
 @router.delete("/activity/{post_id}")
@@ -243,6 +245,111 @@ def report_activity(
             (member, post_id, payload.reason.strip()),
         )
     return {"ok": True}
+
+
+def post_author(connection, member_id, post_id) -> UUID:
+    """The author of a post this member can see. Every reaction starts here."""
+    row = connection.execute(
+        RELATED + f"select author_id from related where ({VISIBLE}) and id = %(post)s",
+        {"member": member_id, "post": post_id},
+    ).fetchone()
+    if not row:
+        raise HTTPException(404, "Post not found")
+    return row["author_id"]
+
+
+def _react(connection, table, member_id, post_id):
+    connection.execute(
+        f"""insert into public.{table} (post_id, member_id, post_author)
+            values (%s, %s, %s) on conflict do nothing""",
+        (post_id, member_id, post_author(connection, member_id, post_id)),
+    )
+
+
+@router.put("/activity/{post_id}/like", dependencies=[Depends(limit_requests("social"))])
+def like_post(post_id: UUID, liked: bool, rest: AccountData = Depends(commercial_account)):
+    member = rest.member.user_id
+    with rest._connection() as connection:
+        if liked:
+            _react(connection, "encore_post_likes", member, post_id)
+        else:
+            connection.execute(
+                "delete from public.encore_post_likes where post_id = %s and member_id = %s",
+                (post_id, member),
+            )
+    return {"ok": True}
+
+
+@router.put("/activity/{post_id}/share", dependencies=[Depends(limit_requests("social"))])
+def share_post(post_id: UUID, rest: AccountData = Depends(commercial_account)):
+    with rest._connection() as connection:
+        _react(connection, "encore_post_shares", rest.member.user_id, post_id)
+    return {"ok": True}
+
+
+class CommentWrite(StrictAlbumInput):
+    body: str = Field(min_length=1, max_length=500)
+
+
+@router.get("/activity/{post_id}/comments")
+def comments(post_id: UUID, rest: AccountData = Depends(commercial_account)):
+    member = rest.member.user_id
+    with rest._connection() as connection:
+        author = post_author(connection, member, post_id)
+        return connection.execute(
+            f"""
+            select x.id, x.body, x.created_at, s.handle,
+                coalesce(e.profile_name, m.display_name) as display_name,
+                x.member_id = %(member)s as is_mine,
+                x.member_id = %(member)s or %(author)s = %(member)s as can_delete
+            from public.encore_post_comments x
+            join public.app_members m on m.user_id = x.member_id and m.is_active
+                and m.deleted_at is null
+            left join public.social_profiles s on s.member_id = x.member_id
+            left join public.encore_preferences e on e.member_id = x.member_id
+            where x.post_id = %(post)s and {VISIBLE_REACTOR}
+            order by x.created_at, x.id limit 200
+            """,
+            {"member": member, "post": post_id, "author": author},
+        ).fetchall()
+
+
+@router.post("/activity/{post_id}/comments", dependencies=[Depends(limit_requests("social"))])
+def add_comment(
+    post_id: UUID, payload: CommentWrite, rest: AccountData = Depends(commercial_account)
+):
+    body = payload.body.strip()
+    if not body:
+        raise HTTPException(422, "Write a comment first")
+    member = rest.member.user_id
+    with rest._connection() as connection:
+        _needs_profile(connection, member)
+        connection.execute(
+            """insert into public.encore_post_comments (post_id, member_id, post_author, body)
+               values (%s, %s, %s, %s)""",
+            (post_id, member, post_author(connection, member, post_id), body),
+        )
+    return {"ok": True}
+
+
+@router.delete("/comments/{comment_id}")
+def delete_comment(comment_id: UUID, rest: AccountData = Depends(commercial_account)):
+    member = rest.member.user_id
+    with rest._connection() as connection:
+        removed = connection.execute(
+            """delete from public.encore_post_comments
+               where id = %s and (member_id = %s or post_author = %s) returning id""",
+            (comment_id, member, member),
+        ).fetchone()
+    if not removed:
+        raise HTTPException(404, "Comment not found")
+    return {"ok": True}
+
+
+@router.get("/aura")
+def my_aura(rest: AccountData = Depends(commercial_account)):
+    with rest._connection() as connection:
+        return aura(connection, rest.member.user_id)
 
 
 @router.get("/albums/{album_id}/activity")

@@ -18,6 +18,7 @@ from backend.account_data import AccountData
 from backend.album_models import StrictAlbumInput
 from backend.album_routes import _find_album
 from backend.encore_activity import BLOCKED, commercial_account
+from backend.encore_aura import aura
 from backend.encore_release_catalog import CATALOG_DAYS, artist_key, personalized_releases
 from backend.friends_routes import _needs_profile
 from backend.library_routes import _find_concert
@@ -135,7 +136,8 @@ def profile_by_handle(connection, member, handle):
 def member_profile(handle: str, rest: AccountData = Depends(commercial_account)):
     with rest._connection() as connection:
         row = profile_by_handle(connection, rest.member.user_id, handle)
-    return {key: value for key, value in row.items() if key != "author_id"}
+        total = aura(connection, row["author_id"])["total"]
+    return {**{key: value for key, value in row.items() if key != "author_id"}, "aura": total}
 
 
 @router.put("/profiles/{handle}/follow")

@@ -35,6 +35,9 @@ OWN_DATA = {
         "author_id",
         "id, album_id, audience, score, review_text, published_at, withdrawn_at",
     ),
+    "likes": ("encore_post_likes", "member_id", "post_id, created_at"),
+    "comments": ("encore_post_comments", "member_id", "id, post_id, body, created_at"),
+    "shares": ("encore_post_shares", "member_id", "post_id, created_at"),
     "media_metadata": (
         "encore_media",
         "owner_id",
