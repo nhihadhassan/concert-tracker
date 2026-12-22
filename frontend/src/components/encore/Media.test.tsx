@@ -11,7 +11,7 @@ vi.mock('./mediaUpload', async (original) => ({
   ...await original<typeof import('./mediaUpload')>(), preparePhotoUpload: vi.fn(async (file: File) => file), sendClip: vi.fn(async () => undefined),
 }))
 vi.mock('./clipConvert', () => ({
-  readClip: vi.fn(async () => ({ duration: 95, strip: 'data:image/jpeg;base64,' })),
+  readClip: vi.fn(async () => ({ duration: 95, strip: 'data:image/jpeg;base64,', width: 2160, height: 3840, fps: 60 })),
   convertClip: vi.fn(async () => new Blob(['clip'], { type: 'video/mp4' })),
 }))
 
@@ -115,6 +115,38 @@ it('gives back the place of a failed upload and tries again without converting t
   expect(await screen.findByText('Added 1 video.')).toBeInTheDocument()
   expect(steps).toEqual(['POST /clips', 'DELETE /v1', 'POST /clips', 'POST /clips/v1/finish'])
   expect(convertClip).toHaveBeenCalledTimes(1)
+})
+
+it('says what a 4K video becomes and saves it in the chosen quality', async () => {
+  serveVideos()
+  await chooseVideo()
+  expect(await screen.findByText(/Original: 4K, 60 fps/)).toHaveTextContent('Saves at 30 fps, about 9 MB in 720p or 19 MB in 1080p.')
+  vi.mocked(sendClip).mockRejectedValueOnce(new Error('The upload was interrupted.'))
+  submit('Add video')
+  await screen.findByRole('alert')
+  fireEvent.click(screen.getByLabelText('1080p'))
+  submit('Try again')
+  expect(await screen.findByText('Added 1 video.')).toBeInTheDocument()
+  expect(vi.mocked(convertClip).mock.calls.map(([, options]) => options.quality)).toEqual(['720p', '1080p'])
+})
+
+it('offers no larger size than the original', async () => {
+  serveVideos()
+  vi.mocked(readClip).mockResolvedValueOnce({ duration: 20, strip: '', width: 1280, height: 720, fps: 30 })
+  await chooseVideo()
+  expect(await screen.findByText(/Original: 720p, 30 fps/)).toHaveTextContent('Saves at 30 fps, about 6 MB.')
+  expect(screen.queryByLabelText('1080p')).not.toBeInTheDocument()
+})
+
+it('refuses a file over 250 MB before opening it', async () => {
+  serveVideos()
+  vi.mocked(readClip).mockClear()
+  render(<QueryClientProvider client={new QueryClient()}><Media scope="member:library" concertId="show" /></QueryClientProvider>)
+  const file = new File(['video'], 'IMG.mov', { type: 'video/quicktime' })
+  Object.defineProperty(file, 'size', { value: 312_000_000 })
+  fireEvent.change(await screen.findByLabelText('Choose a video'), { target: { files: [file] } })
+  expect(await screen.findByRole('alert')).toHaveTextContent('This video is 312 MB. Choose one up to 250 MB, or trim it in your photo app first.')
+  expect(readClip).not.toHaveBeenCalled()
 })
 
 it('explains a video this browser cannot open', async () => {

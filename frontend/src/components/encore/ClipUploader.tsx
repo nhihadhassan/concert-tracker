@@ -1,10 +1,19 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { Film, LoaderCircle } from 'lucide-react'
 import { Choice } from './RecapUploader'
-import { formatClipTime, sendClip } from './mediaUpload'
+import type { ClipDetails } from './clipConvert'
+import { CLIP_QUALITIES, CLIP_SOURCE_BYTES, formatClipTime, formatMediaSize, sendClip, type ClipQuality } from './mediaUpload'
 
 export type ClipFields = { audience: string; caption: string; consent: boolean; size_bytes: number }
-type Pick = { file: File; url: string; duration: number; strip: string }
+type Pick = ClipDetails & { file: File; url: string }
+
+const estimate = (quality: ClipQuality, seconds: number) => `${Math.max(1, Math.round(CLIP_QUALITIES[quality].bitrate * seconds / 8_000_000))} MB`
+
+/** Says what was picked and what it will become, such as "4K, 60 fps, 212 MB". */
+function describe({ width, height, fps, file }: Pick) {
+  const lines = Math.min(width, height)
+  return `${lines >= 2160 ? '4K' : `${lines}p`}, ${fps} fps, ${formatMediaSize(file.size)}`
+}
 
 export function ClipUploader({ room, limit, seconds, uploadBytes, start, finish, discard, onSaved }: {
   /** Videos this show can still take. */
@@ -28,7 +37,7 @@ export function ClipUploader({ room, limit, seconds, uploadBytes, start, finish,
   const openUrl = useRef('')
   const alive = useRef(true)
   // Kept so a dropped connection does not mean converting again.
-  const converted = useRef<{ from: number; blob: Blob }>(null)
+  const converted = useRef<{ from: number; quality: ClipQuality; blob: Blob }>(null)
   useEffect(() => {
     alive.current = true
     return () => {
@@ -50,6 +59,10 @@ export function ClipUploader({ room, limit, seconds, uploadBytes, start, finish,
     if (!file) return
     close()
     setNotice('')
+    if (file.size > CLIP_SOURCE_BYTES) {
+      setProblem(`This video is ${formatMediaSize(file.size)}. Choose one up to ${formatMediaSize(CLIP_SOURCE_BYTES)}, or trim it in your photo app first.`)
+      return
+    }
     setOpening(true)
     try {
       const { readClip } = await import('./clipConvert')
@@ -69,6 +82,7 @@ export function ClipUploader({ room, limit, seconds, uploadBytes, start, finish,
     event.preventDefault()
     if (!pick) return
     const fields = new FormData(event.currentTarget)
+    const quality: ClipQuality = fields.get('quality') === '1080p' ? '1080p' : '720p'
     const controller = running.current = new AbortController()
     const { signal } = controller
     player.current?.pause()
@@ -78,13 +92,13 @@ export function ClipUploader({ room, limit, seconds, uploadBytes, start, finish,
     const awake = await navigator.wakeLock?.request('screen').catch(() => null)
     let id = ''
     try {
-      if (converted.current?.from !== from) {
+      if (converted.current?.from !== from || converted.current.quality !== quality) {
         const { convertClip } = await import('./clipConvert')
-        const blob = await convertClip(pick.file, { start: from, seconds, signal, onProgress: (portion) => setWork({ step: 'Preparing', portion }) })
-        converted.current = { from, blob }
+        const blob = await convertClip(pick.file, { start: from, seconds, quality, signal, onProgress: (portion) => setWork({ step: 'Preparing', portion }) })
+        converted.current = { from, quality, blob }
       }
       const { blob } = converted.current!
-      if (blob.size > uploadBytes) throw new Error('This video is too large. Try a different part of it.')
+      if (blob.size > uploadBytes) throw new Error(quality === '1080p' ? 'This video is too large at 1080p. Choose 720p.' : 'This video is too large. Try a different part of it.')
       setWork({ step: 'Uploading', portion: 0 })
       const started = await start({
         audience: String(fields.get('audience')), caption: String(fields.get('caption') ?? ''),
@@ -108,6 +122,7 @@ export function ClipUploader({ room, limit, seconds, uploadBytes, start, finish,
 
   const length = pick ? Math.min(seconds, pick.duration) : seconds
   const long = pick !== null && pick.duration > seconds + 0.1
+  const sharp = pick !== null && Math.max(pick.width, pick.height) > CLIP_QUALITIES['720p'].edge
   const span = `${formatClipTime(from)} to ${formatClipTime(from + length)}`
   return (
     <section className="recap-uploader clip-uploader" aria-label="Add a video">
@@ -139,6 +154,13 @@ export function ClipUploader({ room, limit, seconds, uploadBytes, start, finish,
               Caption
               <input name="caption" maxLength={500} placeholder="Optional" />
             </label>
+            <div className="clip-quality">
+              {sharp ? <Choice name="quality" legend="Quality" options={[{ value: '720p', label: '720p' }, { value: '1080p', label: '1080p' }]} /> : null}
+              <p>
+                Original: {describe(pick)}.<br />
+                Saves at 30 fps, about {estimate('720p', length)}{sharp ? ` in 720p or ${estimate('1080p', length)} in 1080p` : ''}.
+              </p>
+            </div>
             <Choice name="audience" legend="Who can see this?" options={[{ value: 'private', label: 'Only me' }, { value: 'friends', label: 'Friends' }]} />
             <label className="recap-consent">
               <input name="consent" type="checkbox" value="true" required />
@@ -168,7 +190,7 @@ export function ClipUploader({ room, limit, seconds, uploadBytes, start, finish,
           }}>
           {opening ? <LoaderCircle size={28} strokeWidth={1.4} className="clip-opening" aria-hidden="true" /> : <Film size={28} strokeWidth={1.4} aria-hidden="true" />}
           <strong>{opening ? 'Opening…' : 'Add a video'}</strong>
-          <span>{seconds} seconds each, up to {room}{room < limit ? ' more' : ''}</span>
+          <span>{seconds} seconds each, up to {room}{room < limit ? ' more' : ''}. Files up to {formatMediaSize(CLIP_SOURCE_BYTES)}.</span>
           <input type="file" accept="video/*" disabled={opening} aria-label="Choose a video"
             onChange={(event) => {
               void choose(event.currentTarget.files?.[0])

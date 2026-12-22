@@ -4,6 +4,16 @@ export function formatMediaSize(bytes: number): string {
   return `${Math.ceil(bytes / 1000)} KB`
 }
 
+/** The largest video that can be picked. It is shrunk before it is uploaded. */
+export const CLIP_SOURCE_BYTES = 250_000_000
+
+/** Both save at 30 frames a second. 30 seconds of 1080p stays under the 25 MB upload limit. */
+export const CLIP_QUALITIES = {
+  '720p': { edge: 1280, bitrate: 2_500_000 },
+  '1080p': { edge: 1920, bitrate: 5_000_000 },
+} as const
+export type ClipQuality = keyof typeof CLIP_QUALITIES
+
 /** Shrinks a photo in the browser, which also turns HEIC into JPEG where the browser can read it. */
 export async function preparePhotoUpload(file: File, quality: FormDataEntryValue | null, limit: number) {
   if (file.size > 100_000_000) throw new Error('Choose a photo smaller than 100 MB.')

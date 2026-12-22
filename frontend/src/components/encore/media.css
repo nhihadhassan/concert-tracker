@@ -244,6 +244,8 @@
   background: #fff8f01f;
 }
 .clip-trim p { font-size: .95rem; font-variant-numeric: tabular-nums; }
+.clip-quality { display: grid; gap: .75rem; }
+.clip-quality p { color: #c4b7af; font-size: .95rem; line-height: 1.5; }
 .clip-send, .clip-work { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.25rem; }
 .clip-work progress { flex: 1 1 10rem; max-width: 24rem; height: 8px; accent-color: #ffbf4a; }
 .clip-work p { min-width: 6rem; }
