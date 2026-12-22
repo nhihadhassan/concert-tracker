@@ -15,6 +15,12 @@ import type { ConflictState, LibraryResponse, QueuedMutation, ReviewWrite, SyncS
 const LEGACY_LIBRARY_KEY = ['concert-library'] as const
 // Realtime needed a signed-in Supabase client; without one the library polls instead.
 const REFRESH_INTERVAL_MS = 60_000
+// Sending the same change again cannot succeed with these, so later changes must not wait on it.
+// A 409 belongs here only when the server sends no newer record to reconcile against.
+const REJECTED_STATUSES = [400, 403, 404, 409, 413, 422]
+
+const queuedConcertId = ({ method, path, body }: QueuedMutation) =>
+  method === 'POST' ? String((body as { id?: string }).id) : path.split('/')[3]
 
 const conflictFromError = (mutation: QueuedMutation, error: ApiError): ConflictState => {
   const detail = error.detail && typeof error.detail === 'object'
@@ -80,9 +86,11 @@ export function useConcertLibrary(scope?: string) {
       do {
         flushRequested.current = false
         const queued = await listOutbox(scope)
+        // Changes to a show that was never created wait until that is fixed.
+        const uncreated = new Set(queued.filter((row) => row.method === 'POST' && row.syncIssue).map(queuedConcertId))
         for (const mutation of queued) {
           if (!active.current) return
-          if (mutation.reviewIssue) continue
+          if (mutation.reviewIssue || mutation.syncIssue || uncreated.has(queuedConcertId(mutation))) continue
           try {
             await sendQueuedMutation(mutation)
             await updateQueuedMutation(mutation)
@@ -101,9 +109,17 @@ export function useConcertLibrary(scope?: string) {
                 await refreshPending()
                 continue
               }
-              if (error.status === 409) {
-                setConflict(conflictFromError(mutation, error))
+              const clash = error.status === 409 ? conflictFromError(mutation, error) : null
+              if (clash?.current) {
+                setConflict(clash)
                 return
+              }
+              if (REJECTED_STATUSES.includes(error.status)) {
+                await updateQueuedMutation(mutation, { ...mutation, syncIssue: { message: error.message } })
+                if (mutation.method === 'POST') uncreated.add(queuedConcertId(mutation))
+                refreshLibrary = true
+                await refreshPending()
+                continue
               }
             }
             if (!(error instanceof ApiError)) setOnline(false)
@@ -180,6 +196,30 @@ export function useConcertLibrary(scope?: string) {
     await refreshPending()
   }, [refreshPending])
 
+  const retryRejected = useCallback(async (rejected: QueuedMutation, body = rejected.body) => {
+    if (!await updateQueuedMutation(rejected, {
+      ...rejected,
+      idempotencyKey: crypto.randomUUID(),
+      body,
+      syncIssue: undefined,
+    })) throw new Error('This pending change is no longer waiting. Close the editor and check sync again.')
+    await refreshPending()
+    await flushRef.current()
+  }, [refreshPending])
+
+  const discardRejected = useCallback(async (rejected: QueuedMutation) => {
+    if (rejected.method === 'POST') {
+      // Nothing queued for a show that will not exist can ever be saved.
+      const concertId = queuedConcertId(rejected)
+      for (const row of await listOutbox(scope)) {
+        if (queuedConcertId(row) === concertId) await removeMutation(row.id)
+      }
+    } else await removeMutation(rejected.id)
+    await refreshPending()
+    await queryClient.invalidateQueries({ queryKey: libraryKey })
+    await flushRef.current()
+  }, [libraryKey, queryClient, refreshPending, scope])
+
   const discardConflict = useCallback(async () => {
     if (!conflict) return
     await removeMutation(conflict.mutation.id)
@@ -223,21 +263,23 @@ export function useConcertLibrary(scope?: string) {
     const concertId = queuedReviewConcertId(mutation)
     return concertId ? [concertId] : []
   })), [outbox])
+  const syncIssues = useMemo(() => outbox.filter((mutation) => mutation.syncIssue), [outbox])
   const pendingCount = outbox.length
   const syncState = useMemo<SyncState>(() => {
     if (conflict) return 'conflict'
     if (!online) return 'offline'
     if (flushing) return 'syncing'
-    if (syncError || query.isError) return 'error'
+    if (syncError || query.isError || syncIssues.length) return 'error'
     if (pendingCount > reviewIssues.length) return 'pending'
     if (reviewIssues.length) return 'conflict'
     if (query.isLoading) return 'loading'
     return 'synced'
-  }, [conflict, flushing, online, pendingCount, query.isError, query.isLoading, reviewIssues.length, syncError])
+  }, [conflict, flushing, online, pendingCount, query.isError, query.isLoading, reviewIssues.length, syncError, syncIssues.length])
 
   return {
     conflict,
     discardConflict,
+    discardRejected,
     discardReviewDraft,
     error: syncError || (query.error instanceof Error ? query.error.message : ''),
     executeMutation,
@@ -249,6 +291,8 @@ export function useConcertLibrary(scope?: string) {
     replaceRejectedReview,
     refetch: query.refetch,
     retryConflict,
+    retryRejected,
+    syncIssues,
     syncState,
   }
 }

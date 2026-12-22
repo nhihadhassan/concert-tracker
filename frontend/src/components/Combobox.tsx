@@ -7,6 +7,7 @@ interface ComboboxProps {
   suggestions: string[]
   defaultValue?: string
   required?: boolean
+  maxLength?: number
   placeholder?: string
   onBlur?: (event: React.FocusEvent<HTMLInputElement>) => void
   className?: string
@@ -14,7 +15,7 @@ interface ComboboxProps {
 
 const MAX_SUGGESTIONS = 8
 
-export function Combobox({ name, suggestions, defaultValue, required, placeholder, onBlur, className }: ComboboxProps) {
+export function Combobox({ name, suggestions, defaultValue, required, maxLength, placeholder, onBlur, className }: ComboboxProps) {
   const [open, setOpen] = useState(false)
   const [inputValue, setInputValue] = useState(defaultValue ?? '')
   const [highlight, setHighlight] = useState(-1)
@@ -73,6 +74,7 @@ export function Combobox({ name, suggestions, defaultValue, required, placeholde
         aria-activedescendant={open && highlight >= 0 ? `${listId}-${highlight}` : undefined}
         autoComplete="off"
         required={required}
+        maxLength={maxLength}
         placeholder={placeholder}
         defaultValue={defaultValue}
         onChange={(event) => {

@@ -6,6 +6,7 @@ import { Combobox } from './Combobox'
 import { DatePicker } from './DatePicker'
 import { Dropdown, type DropdownOption } from './Dropdown'
 import { addGuests, parseGuests, serializeGuests } from '../lib/guests'
+import { localDate } from '../lib/localDate'
 import { useConcertRating } from '../hooks/useConcertRating'
 import { ConcertRatingPreview, type ConcertRatingDraft } from './ConcertRatingPreview'
 import { artworkSrcSet, resizeArtwork } from '../lib/artwork'
@@ -64,7 +65,7 @@ const STATUS_OPTIONS: DropdownOption[] = [
 ]
 
 const autoStatusForDate = (dateValue: string) =>
-  dateValue < new Date().toISOString().slice(0, 10) ? 'Attended' : 'Want to Go'
+  dateValue < localDate() ? 'Attended' : 'Want to Go'
 
 export function AddConcertDialog({
   concert,
@@ -461,7 +462,7 @@ export function AddConcertDialog({
         <fieldset className="form-section quick-event" id="concert-form-event">
           <legend>Concert</legend>
           <div className="form-grid quick-event-grid">
-            <label className="field field-wide"><span>Artist</span><Combobox name="artist" suggestions={archiveSuggestions.artists} required defaultValue={concert?.artist} onBlur={(event) => {
+            <label className="field field-wide"><span>Artist</span><Combobox name="artist" maxLength={200} suggestions={archiveSuggestions.artists} required defaultValue={concert?.artist} onBlur={(event) => {
               if (concert || artworkQuery.trim()) return
               const query = cleanArtistName(event.currentTarget.value)
               if (!query) return
@@ -477,19 +478,19 @@ export function AddConcertDialog({
               }
             }} /></label>
             <label className="field"><span>Status</span><Dropdown name="status" label="Status" defaultValue={confirmAttendance ? 'Attended' : concert?.status ?? 'Want to Go'} options={STATUS_OPTIONS} onChange={() => { statusTouched.current = true }} /></label>
-            <label className="field field-wide"><span>Venue</span><Combobox name="venue" suggestions={archiveSuggestions.venues} required defaultValue={concert?.venue} /></label>
+            <label className="field field-wide"><span>Venue</span><Combobox name="venue" maxLength={300} suggestions={archiveSuggestions.venues} required defaultValue={concert?.venue} /></label>
           </div>
         </fieldset>
 
         <details className="form-disclosure" open={Boolean(concert)}>
           <summary><span>Event details</span></summary>
           <div className="form-grid disclosure-content">
-            <label className="field field-wide"><span>Tour name</span><input name="tour" defaultValue={concert?.tour ?? ''} /></label>
+            <label className="field field-wide"><span>Tour name</span><input name="tour" maxLength={300} defaultValue={concert?.tour ?? ''} /></label>
             <label className="field"><span>Price</span><input name="price" type="number" min="0" step="0.01" defaultValue={concert?.price ?? ''} /></label>
             <label className="field"><span>Projected rating (out of {rating.scale})</span><input name="projected" type="number" min="0" max={rating.scale} step={rating.step} defaultValue={rating.inputValue(concert?.projected)} /></label>
-            <label className="field"><span>Genre</span><Combobox name="genre" suggestions={archiveSuggestions.genres} defaultValue={concert?.genre ?? ''} /></label>
-            <label className="field"><span>Type</span><Combobox name="type" suggestions={archiveSuggestions.types} defaultValue={concert?.type ?? 'Concert'} /></label>
-            <label className="field field-wide"><span>Seat</span><input name="seat" defaultValue={concert?.seat ?? ''} /></label>
+            <label className="field"><span>Genre</span><Combobox name="genre" maxLength={100} suggestions={archiveSuggestions.genres} defaultValue={concert?.genre ?? ''} /></label>
+            <label className="field"><span>Type</span><Combobox name="type" maxLength={100} suggestions={archiveSuggestions.types} defaultValue={concert?.type ?? 'Concert'} /></label>
+            <label className="field field-wide"><span>Seat</span><input name="seat" maxLength={300} defaultValue={concert?.seat ?? ''} /></label>
           </div>
         </details>
 
@@ -582,7 +583,7 @@ export function AddConcertDialog({
             <label className="field"><span>Override reason</span><input readOnly={readOnlyDraft} name="overrideReason" maxLength={500} defaultValue={reviewDraft?.override_reason ?? ''} onChange={() => setReviewValidationError('')} /></label>
           </div>
           {reviewValidationError ? <p className="form-error" role="alert">{reviewValidationError}</p> : null}
-          <label className="field"><span>Review notes</span><textarea readOnly={readOnlyDraft} name="reviewNotes" rows={3} defaultValue={reviewDraft?.notes ?? ''} /></label>
+          <label className="field"><span>Review notes</span><textarea readOnly={readOnlyDraft} name="reviewNotes" maxLength={4000} rows={3} defaultValue={reviewDraft?.notes ?? ''} /></label>
           </fieldset>
         </details>
 
@@ -607,13 +608,13 @@ export function AddConcertDialog({
               {artworkError ? <p className="artwork-search-status" role="status">{artworkError}</p> : null}
               {artworkResults.length ? <div className="artwork-results" aria-label="Artwork options">{artworkResults.map((option) => <button key={option.url} type="button" className={imageUrl === option.url ? 'selected' : ''} aria-label={`Use ${option.title} artwork`} aria-pressed={imageUrl === option.url} title={`${option.title} by ${option.artist}`} onClick={() => setImageUrl(option.url)}><img src={option.url} alt="" loading="lazy" />{imageUrl === option.url ? <span><Check size={16} />Selected</span> : null}</button>)}</div> : null}
             </div>
-            <label className="field field-wide"><span>Artwork URL</span><input name="image" value={imageUrl} onChange={(event) => setImageUrl(event.target.value)} /></label>
+            <label className="field field-wide"><span>Artwork URL</span><input name="image" maxLength={4000} value={imageUrl} onChange={(event) => setImageUrl(event.target.value)} /></label>
             <div className="image-preview field-wide">
               <AnimatePresence mode="wait" initial={false}>{imageUrl ? <m.img key={imageUrl} src={imageUrl} alt={concert ? `${concert.artist} artwork preview` : 'Selected concert artwork preview'} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} /> : <m.span key="empty-preview" initial={{ opacity: 0 }} animate={{ opacity: 1 }}><Image size={18} />No artwork selected</m.span>}</AnimatePresence>
             </div>
-            <label className="field field-wide"><span>Concert setlist URL</span><input name="setlistUrl" type="url" defaultValue={concert?.setlist_url ?? ''} /></label>
-            <label className="field field-wide"><span>Spotify link</span><input name="spotify" type="url" placeholder="Playlist or artist page" defaultValue={concert?.spotify_url ?? ''} /></label>
-            <label className="field field-wide"><span>Event notes</span><textarea name="notes" rows={3} defaultValue={concert?.notes ?? ''} /></label>
+            <label className="field field-wide"><span>Concert setlist URL</span><input name="setlistUrl" maxLength={2000} type="url" defaultValue={concert?.setlist_url ?? ''} /></label>
+            <label className="field field-wide"><span>Spotify link</span><input name="spotify" maxLength={2000} type="url" placeholder="Playlist or artist page" defaultValue={concert?.spotify_url ?? ''} /></label>
+            <label className="field field-wide"><span>Event notes</span><textarea name="notes" maxLength={4000} rows={3} defaultValue={concert?.notes ?? ''} /></label>
           </div>
           </fieldset>
         </details>}

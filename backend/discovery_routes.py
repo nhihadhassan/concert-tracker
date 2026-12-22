@@ -38,6 +38,7 @@ import httpx
 from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel
 
+from backend.local_time import local_today
 from backend.settings import Settings, SettingsError, get_settings
 
 router = APIRouter(prefix="/v1/discovery", tags=["discovery"])
@@ -692,7 +693,7 @@ def _search_setlistfm(settings: Settings, artist: str, city: str) -> list[dict[s
 
 def _search_gemini(settings: Settings, artist: str, city: str) -> list[dict[str, Any]]:
     """Find future Toronto shows through Gemini's grounded Google Search."""
-    today = datetime.now().date().isoformat()
+    today = local_today(datetime.now(timezone.utc)).isoformat()
     prompt = f"""
 Search the live web for upcoming concerts or tour dates for {artist} in {city},
 Ontario, Canada, on or after {today}. Return only actual public events, not
@@ -860,7 +861,8 @@ def suggest_concerts(
                 continue
         elif (suggestion.city or "").strip().casefold() != TORONTO.casefold():
             continue
-        if mode == "upcoming" and suggestion.date < datetime.now().date().isoformat():
+        today = local_today(datetime.now(timezone.utc)).isoformat()
+        if mode == "upcoming" and suggestion.date < today:
             continue
         key = (suggestion.date, suggestion.venue.lower())
         if key in seen:

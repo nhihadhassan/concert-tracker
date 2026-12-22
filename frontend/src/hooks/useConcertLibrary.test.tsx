@@ -110,3 +110,24 @@ it('retries a corrected review with its original identity and version', async ()
   expect(rows.size).toBe(0)
   expect(result.current.syncState).toBe('synced')
 })
+
+it('parks a rejected change, keeps syncing other shows, and resends the correction', async () => {
+  const create: QueuedMutation = { ...makeMutation('create', '/v1/concerts', { id: 'new', notes: 'too long' }), method: 'POST' }
+  const dependent = makeMutation('dependent', '/v1/concerts/new/attendees', {})
+  const other = makeMutation('other', '/v1/concerts/other/attendees', {})
+  for (const mutation of [create, dependent, other]) rows.set(mutation.id, mutation)
+  vi.mocked(sendQueuedMutation).mockRejectedValueOnce(new ApiError(422, 'notes are too long', null))
+
+  const { result } = renderLibrary()
+
+  await waitFor(() => expect(rows.has(other.id)).toBe(false))
+  await waitFor(() => expect(result.current.syncIssues).toHaveLength(1))
+  expect(result.current.syncState).toBe('error')
+  expect([...rows.keys()]).toEqual(['create', 'dependent'])
+
+  await act(() => result.current.retryRejected(result.current.syncIssues[0], { id: 'new', notes: 'short' }))
+
+  await waitFor(() => expect(rows.size).toBe(0))
+  expect(vi.mocked(sendQueuedMutation).mock.calls.map(([mutation]) => mutation.id)).toEqual(['create', 'other', 'create', 'dependent'])
+  expect(vi.mocked(sendQueuedMutation).mock.calls[2][0].body).toEqual({ id: 'new', notes: 'short' })
+})

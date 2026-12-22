@@ -245,6 +245,18 @@ def _preview(
     )
 
 
+def _deleted_concert_ids(rest: SupabaseRestClient, concert_ids: set[str]) -> set[str]:
+    deleted = set()
+    for concert_id in concert_ids:
+        rows = rest.select(
+            "concerts",
+            params={"select": "id,deleted_at", "id": f"eq.{concert_id}", "limit": 1},
+        )
+        if rows and rows[0].get("deleted_at") is not None:
+            deleted.add(concert_id)
+    return deleted
+
+
 def _read_replay(
     rest: SupabaseRestClient, user_id: str, key: UUID, request_hash: str
 ) -> Optional[BackupRestoreResponse]:
@@ -270,7 +282,7 @@ def _read_replay(
 def preview_backup(
     payload: PreviewRequest,
     user: PublicUser = Depends(current_user),
-    rest: SupabaseRestClient = Depends(get_rest_client),
+    rest: SupabaseRestClient = Depends(get_rest_client, scope="function"),
 ) -> BackupPreviewResponse:
     if user.library_id and user.role != "owner":
         raise HTTPException(403, "Only the library owner can restore a backup")
@@ -285,7 +297,7 @@ def restore_backup(
     payload: RestoreRequest,
     idempotency_key: UUID = Header(alias="Idempotency-Key"),
     user: PublicUser = Depends(current_user),
-    rest: SupabaseRestClient = Depends(get_rest_client),
+    rest: SupabaseRestClient = Depends(get_rest_client, scope="function"),
 ) -> BackupRestoreResponse:
     request_hash = _stable_hash(payload.model_dump(mode="json"))
     if user.library_id and user.role != "owner":
@@ -312,6 +324,8 @@ def restore_backup(
         active_members = {str(row["user_id"]) for row in members}
         records = []
         kept_conflicts = 0
+        new_ids = {item.key for item in preview.items if item.status == "new"}
+        deleted_ids = _deleted_concert_ids(rest, new_ids)
         for item in preview.items:
             if item.status == "duplicate":
                 continue
@@ -325,6 +339,15 @@ def restore_backup(
             record = _restorable(concert)
             record["concert"]["id"] = str(concert.id)
             record["target_id"] = item.target_id if item.status == "conflict" else None
+            if item.key in deleted_ids:
+                # The deleted row still owns this id. Revive it so the restore
+                # updates it; inserting the id again would fail the whole restore.
+                rest.update(
+                    "concerts",
+                    {"deleted_at": None, "last_mutation_id": str(idempotency_key)},
+                    params={"id": f"eq.{item.key}"},
+                )
+                record["target_id"] = item.key
             record["attendees"] = [
                 row for row in record["attendees"] if row["user_id"] in active_members
             ]

@@ -51,7 +51,7 @@ class CommitRequest(BaseModel):
     likely_choices: dict[str, Literal["link", "separate"]] = Field(default_factory=dict)
 
 
-def _account(rest: SupabaseRestClient = Depends(get_rest_client)) -> AccountData:
+def _account(rest: SupabaseRestClient = Depends(get_rest_client, scope="function")) -> AccountData:
     if not isinstance(rest, AccountData):
         raise HTTPException(403, "History import requires an Encore account library")
     return rest
