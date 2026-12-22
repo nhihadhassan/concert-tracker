@@ -33,6 +33,7 @@ import {
 import { StageReplay } from './StageReplay'
 import { StageEmpty } from './StageEmpty'
 import type { StageYear } from './StageFilters'
+import { useTileSize, type TileSize } from './tileSize'
 import './stage.css'
 
 import { stageDate } from './stageDate'
@@ -386,11 +387,12 @@ export function StageConcerts({
   notices?: ReactNode
   /** Follows a link to import or discovery. Left out for accounts without those pages. */
   onStartElsewhere?: (event: MouseEvent<HTMLAnchorElement>) => void
-  children: (year: StageYear, count: number) => ReactNode
+  children: (year: StageYear, count: number, size: TileSize) => ReactNode
 }) {
   const rating = useConcertRating()
   const [year, setYear] = useState('all')
   const [replay, setReplay] = useState(false)
+  const size = useTileSize()
   const replayButton = useRef<HTMLButtonElement>(null)
   const { disabled } = useCinematicMotion()
   const years = useMemo(
@@ -430,6 +432,16 @@ export function StageConcerts({
     concert.status === 'Want to Go' && concert.date < localDate
     && concert.attendees.some((attendee) => attendee.user_id === memberId && attendee.attendance_status === 'Planned'),
   ).sort((a, b) => b.date.localeCompare(a.date))
+  const mark = (concert: Concert) => (
+    concert.personal_rating != null ? (
+      <span className="stage-poster-rating" aria-label={`Rating: ${rating.scale === 100 ? rating.full(concert.personal_rating) : rating.accessible(concert.personal_rating)}`}>
+        {rating.format(concert.personal_rating)}{rating.scale !== 100 && <small className="stage-rating-unit">{rating.suffix}</small>}
+        {rating.showGuide && <ConcertRatingBadge score={concert.personal_rating} />}
+      </span>
+    ) : (
+      <span className="stage-poster-status">{concert.status}</span>
+    )
+  )
   const featured = selectFeaturedConcert(personalConcerts, localDate)
   const palette =
     selectedYear === 'all' ? 0 : Number(selectedYear) % palettes.length
@@ -533,8 +545,8 @@ export function StageConcerts({
             </ul>
           </details>
         )}
-        {children({ value: selectedYear, options: years, onChange: setYear }, filtered.length)}
-        <div className="stage-poster-area">
+        {children({ value: selectedYear, options: years, onChange: setYear }, filtered.length, size)}
+        <div className="stage-poster-area" data-list={size.list} style={{ '--tiles': size.columns } as CSSProperties}>
           {groups.length === 1 && <span
             key={selectedYear}
             className="stage-year-ghost"
@@ -549,7 +561,25 @@ export function StageConcerts({
                   <h3 id={`stage-year-header-${archiveYear}`}>{archiveYear}</h3>
                 </div>
               )}
-              <div className="stage-posters">
+              {size.list ? (
+                <ul className="stage-list">
+                  {group.map((concert) => (
+                    <li key={concert.id}>
+                      <button type="button" id={`stage-open-${concert.id}`} aria-label={`Open ${concert.artist} concert`} onClick={() => onOpen(concert)}>
+                        <span className="stage-list-art">
+                          {concert.image
+                            ? <img src={resizeArtwork(concert.image, 300)} alt="" loading="lazy" decoding="async" draggable={false} />
+                            : <Music2 size={22} aria-hidden="true" />}
+                        </span>
+                        <strong>{concert.artist}</strong>
+                        <span className="stage-list-venue">{venueName(concert.venue)}</span>
+                        <span className="stage-list-date">{stageDate(concert.date)}</span>
+                        {mark(concert)}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : <div className="stage-posters">
                 {group.map((concert) => (
                   <div className="stage-poster" key={concert.id}>
                     {concert.image ? (
@@ -576,7 +606,7 @@ export function StageConcerts({
                                 concert.image,
                                 [300, 640, 960],
                               )}
-                              sizes="(max-width: 700px) 44vw, 28vw"
+                              sizes={`${Math.ceil(88 / size.columns)}vw`}
                               alt=""
                               loading="lazy"
                               decoding="async"
@@ -588,14 +618,7 @@ export function StageConcerts({
                             </span>
                           )}
                           <span className="stage-poster-shade" />
-                          {concert.personal_rating != null ? (
-                            <span className="stage-poster-rating" aria-label={`Rating: ${rating.scale === 100 ? rating.full(concert.personal_rating) : rating.accessible(concert.personal_rating)}`}>
-                              {rating.format(concert.personal_rating)}{rating.scale !== 100 && <small className="stage-rating-unit">{rating.suffix}</small>}
-                              {rating.showGuide && <ConcertRatingBadge score={concert.personal_rating} />}
-                            </span>
-                          ) : (
-                            <span className="stage-poster-status">{concert.status}</span>
-                          )}
+                          {mark(concert)}
                           <strong className="stage-poster-title">
                             {concert.artist}
                           </strong>
@@ -608,7 +631,7 @@ export function StageConcerts({
                     </Tilt>
                   </div>
                 ))}
-              </div>
+              </div>}
             </section>
           )) : (
             <div className="stage-empty">

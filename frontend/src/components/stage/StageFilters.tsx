@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { Search, SlidersHorizontal, X } from 'lucide-react'
+import { Grid3x3, List, Search, SlidersHorizontal, Square, X } from 'lucide-react'
 import type { ConcertStatus } from '../../types'
 import { Dropdown } from '../Dropdown'
+import type { TileSize } from './tileSize'
 import './stage-filters.css'
 
 export interface StageYear {
@@ -21,9 +22,10 @@ const sorts = [
 ]
 
 /** One quiet line above the posters. On phones everything but search waits behind the filter button. */
-export function StageFilters({ year, count, genres, genre, search, sort, status, onGenreChange, onSearchChange, onSortChange, onStatusChange }: {
+export function StageFilters({ year, count, size, genres, genre, search, sort, status, onGenreChange, onSearchChange, onSortChange, onStatusChange }: {
   year: StageYear
   count: number
+  size: TileSize
   genres: string[]
   genre: string
   search: string
@@ -65,6 +67,20 @@ export function StageFilters({ year, count, genres, genre, search, sort, status,
         ) : null}
       </div>
       <p className="stage-result-count" role="status">{count} {count === 1 ? 'show' : 'shows'}</p>
+      <div className="stage-layout">
+        {size.list ? null : (
+          <label className="stage-tile-size" title="Tile size">
+            <Grid3x3 size={15} aria-hidden="true" />
+            <input type="range" aria-label="Tile size" min={size.min} max={size.max} step={1}
+              value={size.min + size.max - size.columns} aria-valuetext={`${size.columns} across`}
+              onChange={(event) => size.onChange(size.min + size.max - Number(event.target.value))} />
+            <Square size={17} aria-hidden="true" />
+          </label>
+        )}
+        <button type="button" className="stage-list-toggle" aria-label="List view" title="List view" aria-pressed={size.list} onClick={() => size.onListChange(!size.list)}>
+          <List size={19} aria-hidden="true" />
+        </button>
+      </div>
     </section>
   )
 }

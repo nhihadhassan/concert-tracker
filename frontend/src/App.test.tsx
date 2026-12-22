@@ -857,6 +857,24 @@ describe('Concert Tracker cloud shell', () => {
     expect(screen.getByRole('button', { name: 'Replay 2099' })).toBeDisabled()
   })
 
+  it('resizes the Stage tiles and remembers the choice', async () => {
+    window.history.replaceState({}, '', '/')
+    const view = render(<Dashboard member={member} />)
+    const slider = await screen.findByRole('slider', { name: 'Tile size' })
+    expect(slider).toHaveAttribute('aria-valuetext', '3 across')
+    fireEvent.change(slider, { target: { value: '2' } })
+    expect(slider).toHaveAttribute('aria-valuetext', '6 across')
+    view.unmount()
+    render(<Dashboard member={member} />)
+    expect(await screen.findByRole('slider', { name: 'Tile size' })).toHaveAttribute('aria-valuetext', '6 across')
+    fireEvent.click(screen.getByRole('button', { name: 'List view' }))
+    expect(screen.queryByRole('slider', { name: 'Tile size' })).not.toBeInTheDocument()
+    fireEvent.click(within(screen.getByRole('region', { name: '2025' })).getByRole('button', { name: 'Open Kali Uchis concert' }))
+    expect(await screen.findByRole('dialog', { name: 'Kali Uchis' })).toBeInTheDocument()
+    localStorage.removeItem('encore-tiles-wide')
+    localStorage.removeItem('encore-shows-list')
+  })
+
   it('closes a directly linked Stage concert back to the Stage page', async () => {
     window.history.replaceState({}, '', '/?concert=33333333-3333-4333-8333-333333333333')
     render(<Dashboard member={member} />)

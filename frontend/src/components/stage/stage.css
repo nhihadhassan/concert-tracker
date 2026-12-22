@@ -626,13 +626,14 @@
 }
 .stage-posters {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 35px 30px;
+  grid-template-columns: repeat(var(--tiles, 3), minmax(0, 1fr));
+  gap: 35px clamp(14px, calc(90px / var(--tiles, 3)), 30px);
 }
 .stage-poster {
   position: relative;
   isolation: isolate;
   min-width: 0;
+  container-type: inline-size;
 }
 .stage-poster-glow {
   position: absolute;
@@ -712,9 +713,9 @@
   bottom: 24px;
   left: 23px;
   right: 20px;
-  font: 900 clamp(32px, 4vw, 65px) / 0.92 var(--stage-type);
+  font: 900 clamp(15px, 14.3cqw, 84px) / 0.92 var(--stage-type);
   text-transform: uppercase;
-  letter-spacing: -1px;
+  letter-spacing: -0.018em;
   overflow-wrap: anywhere;
   color: #f5eee7;
 }
@@ -1231,11 +1232,9 @@
     min-height: 44px;
   }
   .stage-posters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 27px 16px;
+    gap: 27px clamp(10px, calc(32px / var(--tiles, 2)), 16px);
   }
   .stage-poster-title {
-    font-size: clamp(24px, 6vw, 40px);
     left: 12px;
     bottom: 15px;
     right: 10px;
@@ -1331,6 +1330,18 @@
   .stage-replay-controls > button:last-child span {
     font-size: 9px;
   }
+}
+/* Tiles the size control has made small, whatever the screen. */
+@container (max-width: 250px) {
+  .stage-page .stage-poster-title { left: 12px; right: 10px; bottom: 14px; }
+  .stage-page .stage-poster-rating { top: 10px; right: 10px; font-size: clamp(24px, 20cqw, 40px); }
+  .stage-page .stage-poster-status { top: 8px; right: 8px; }
+  .stage-page .stage-poster-meta { display: grid; gap: 2px; margin-top: 10px; }
+}
+@container (max-width: 140px) {
+  .stage-page .stage-poster-title { left: 8px; right: 6px; bottom: 9px; }
+  .stage-page .stage-poster-status { top: 6px; right: 6px; padding: 3px 5px; font-size: 0.6875rem; }
+  .stage-page .stage-poster-meta { font-size: 0.6875rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .stage-page *,
