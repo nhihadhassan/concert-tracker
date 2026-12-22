@@ -98,7 +98,14 @@ def _read_csv(text: str, mappings: dict[str, str]) -> tuple[list[str], list[dict
         required = {"artist", "date", "venue"}
         if not required.issubset(mappings):
             raise HTTPException(422, "Map artist, date, and venue to continue")
-        rows = list(reader)
+        # Encore's own export marks text that looks like a formula with a leading apostrophe.
+        rows = [
+            {
+                key: re.sub(r"^'(?=\s*[=+\-@])", "", value) if isinstance(value, str) else value
+                for key, value in row.items()
+            }
+            for row in reader
+        ]
     except csv.Error as exc:
         raise HTTPException(422, "The CSV could not be read") from exc
     if len(rows) > MAX_ROWS:

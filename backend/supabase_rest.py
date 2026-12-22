@@ -51,15 +51,8 @@ class SupabaseRestClient:
         except httpx.HTTPError as exc:
             raise SupabaseRestError(503, "Cloud data service is unavailable") from exc
         if response.status_code >= 400:
-            try:
-                body = response.json()
-                message = body.get("message") or body.get("hint") or body.get("details")
-            except ValueError:
-                message = None
-            raise SupabaseRestError(
-                response.status_code,
-                str(message or "Cloud data request failed"),
-            )
+            # The provider's own message can name tables and values, so it stays out of the reply.
+            raise SupabaseRestError(response.status_code, "Cloud data request failed")
         return response
 
     def select(

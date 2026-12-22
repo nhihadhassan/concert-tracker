@@ -76,6 +76,7 @@ RELATED = (
             exists (
                 select 1 from public.encore_follows f
                 where f.author_id = p.author_id and f.follower_id = %(member)s
+                  and f.approved_at is not null
             ) as is_following,
             exists (
                 select 1 from public.friend_controls f

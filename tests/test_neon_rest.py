@@ -203,3 +203,16 @@ def test_json_safe_row_applies_to_every_column():
         "price": 12.5,
         "artist": "Yeat",
     }
+
+
+@pytest.mark.parametrize(
+    "error, status",
+    [(psycopg.errors.UniqueViolation, 409), (psycopg.errors.CheckViolation, 500)],
+)
+def test_database_errors_never_repeat_table_names_or_values(error, status, caplog):
+    from backend.neon_rest import _translate_pg_error
+
+    result = _translate_pg_error(error('duplicate key "concerts_pkey" (secret note)'))
+    assert result.status_code == status
+    for text in (result.message, caplog.text):
+        assert "concerts" not in text and "secret" not in text

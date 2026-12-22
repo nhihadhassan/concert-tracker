@@ -114,12 +114,14 @@ def profile_by_handle(connection, member, handle):
                  else p.handle end as display_name,
             case when e.show_profile then e.metro end as metro,
             case when e.show_profile then e.favorite_artists else '{{}}' end as favorite_artists,
-            exists (select 1 from public.encore_follows f where f.follower_id = %(member)s
-                and f.author_id = p.author_id) as following
+            f.approved_at is not null as following,
+            f.follower_id is not null and f.approved_at is null as requested
         from (select member_id as author_id, handle from public.social_profiles) p
         join public.app_members m on m.user_id = p.author_id and m.is_active
             and m.deleted_at is null
         left join public.encore_preferences e on e.member_id = p.author_id
+        left join public.encore_follows f on f.follower_id = %(member)s
+            and f.author_id = p.author_id
         where p.handle = %(handle)s and p.author_id <> %(member)s and not ({BLOCKED})
         """,
         {"member": member, "handle": handle.strip().lower()},
@@ -144,7 +146,10 @@ def set_follow(handle: str, enabled: bool, rest: AccountData = Depends(commercia
         target = profile_by_handle(connection, member, handle)
         if enabled:
             connection.execute(
-                "insert into public.encore_follows values (%s, %s) on conflict do nothing",
+                """
+                insert into public.encore_follows (follower_id, author_id) values (%s, %s)
+                on conflict do nothing
+                """,
                 (member, target["author_id"]),
             )
         else:
@@ -152,7 +157,49 @@ def set_follow(handle: str, enabled: bool, rest: AccountData = Depends(commercia
                 "delete from public.encore_follows where follower_id = %s and author_id = %s",
                 (member, target["author_id"]),
             )
-    return {"following": enabled}
+        current = profile_by_handle(connection, member, handle)
+    return {"following": current["following"], "requested": current["requested"]}
+
+
+@router.get("/followers")
+def followers(rest: AccountData = Depends(commercial_account)):
+    """People who follow the member, and people waiting for the member to approve them."""
+    with rest._connection() as connection:
+        return connection.execute(
+            f"""
+            select p.handle, coalesce(e.profile_name, m.display_name) as display_name,
+                   f.approved_at is not null as approved
+            from public.encore_follows f
+            join (select member_id as author_id, handle from public.social_profiles) p
+                on p.author_id = f.follower_id
+            join public.app_members m on m.user_id = p.author_id and m.is_active
+                and m.deleted_at is null
+            left join public.encore_preferences e on e.member_id = p.author_id
+            where f.author_id = %(member)s and not ({BLOCKED})
+            order by approved, display_name, p.handle
+            """,
+            {"member": rest.member.user_id},
+        ).fetchall()
+
+
+@router.put("/followers/{handle}")
+def answer_follower(handle: str, approved: bool, rest: AccountData = Depends(commercial_account)):
+    """Approve a request, or decline it. Declining also removes a current follower."""
+    member = rest.member.user_id
+    change = (
+        "update public.encore_follows set approved_at = coalesce(approved_at, now())"
+        if approved
+        else "delete from public.encore_follows"
+    )
+    with rest._connection() as connection:
+        follower = profile_by_handle(connection, member, handle)["author_id"]
+        answered = connection.execute(
+            change + " where follower_id = %s and author_id = %s returning follower_id",
+            (follower, member),
+        ).fetchone()
+    if not answered:
+        raise HTTPException(404, "Follow request not found")
+    return {"ok": True}
 
 
 @router.get("/favorites")

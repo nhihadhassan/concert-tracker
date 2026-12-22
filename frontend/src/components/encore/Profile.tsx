@@ -20,6 +20,7 @@ interface ProfileSummary {
   metro: string | null
   favorite_artists: string[]
   following: boolean
+  requested: boolean
 }
 
 function ProfileLookup({ scope, initialHandle }: { scope: string; initialHandle?: string }) {
@@ -61,7 +62,7 @@ function ProfileLookup({ scope, initialHandle }: { scope: string; initialHandle?
         <button type="submit" className="button button-secondary">
           Find handle
         </button>
-        <a href="/?view=friends">Friend requests and blocks</a>
+        <a href="/?view=friends">Requests, followers and blocks</a>
       </form>
       {profile.isFetching ? <p role="status">Looking up handle…</p> : null}
       {profile.error || follow.error ? (
@@ -81,9 +82,9 @@ function ProfileLookup({ scope, initialHandle }: { scope: string; initialHandle?
             type="button"
             className="button button-secondary"
             disabled={follow.isPending}
-            onClick={() => follow.mutate(!profile.data.following)}
+            onClick={() => follow.mutate(!(profile.data.following || profile.data.requested))}
           >
-            {profile.data.following ? 'Unfollow' : 'Follow'}
+            {profile.data.following ? 'Unfollow' : profile.data.requested ? 'Cancel follow request' : 'Ask to follow'}
           </button>
         </div>
       ) : null}

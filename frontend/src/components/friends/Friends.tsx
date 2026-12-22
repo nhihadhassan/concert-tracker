@@ -8,6 +8,7 @@ const base = '/v1/friends'
 import { StagePageHero } from '../encore/StageArtwork'
 import { encoreKey } from '../encore/api'
 import { friendsKey } from './queryKey'
+import { Followers } from './Followers'
 
 export interface FriendPost {
   id: string
@@ -204,6 +205,7 @@ export function Friends({ scope, eventId, stage = false }: { scope: string; even
           </ul> : null}
         </> : null}
       </section>
+      {stage && profile.data?.handle ? <Followers scope={scope} /> : null}
       {feed.isFetching && !feed.data ? <p role="status">Loading activity…</p> : null}
       {feed.error ? <p role="alert">{feed.error.message}</p> : null}
       {feed.data && !feed.error ? <div className="friends-feed">

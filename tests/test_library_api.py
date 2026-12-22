@@ -377,3 +377,16 @@ def test_csv_and_soft_delete_use_cloud_state() -> None:
     assert "93.0,93.0" in csv_response.text
     assert deleted.status_code == 200
     assert library.json()["concerts"] == []
+
+
+def test_export_text_cannot_run_as_a_formula_and_imports_back_unchanged():
+    from backend.encore_import import _read_csv
+    from backend.library_routes import _cell
+
+    for name in ("=HYPERLINK(1)", "+44", "-M-", "@home", " =1+1"):
+        assert _cell(name) == f"'{name}"
+        text = f"Artist,Date,Venue\n{_cell(name)},2026-01-01,Hall\n"
+        mappings = {"artist": "Artist", "date": "Date", "venue": "Venue"}
+        assert _read_csv(text, mappings)[1][0]["Artist"] == name
+    for name in ("Little Simz", "'Til Tuesday", ""):
+        assert _cell(name) == name

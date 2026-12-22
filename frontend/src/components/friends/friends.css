@@ -122,3 +122,8 @@
   font-family: 'Stage Condensed', 'Arial Narrow', sans-serif;
   margin: 0;
 }
+
+/* The Stage page stays dark in both themes. */
+.friends-page.encore-preview { color: #f5eee7; }
+.friends-page.encore-preview :is(.friends-panel, .friends-panel h2, .friends-feed h2) { color: inherit; }
+.friends-page.encore-preview .friends-panel { padding: 1rem; }

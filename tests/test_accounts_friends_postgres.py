@@ -451,6 +451,7 @@ def test_shared_going_reviews_and_withdrawal(signed_lab):
 
 PREVIEW = "/v1/encore"
 CLIPS = ROOT / "db/neon/migrations/20261222120000_encore_clips.sql"
+FOLLOW_APPROVAL = ROOT / "db/neon/migrations/20261222130000_encore_follow_approval.sql"
 HELP_DESK = ROOT / "db/neon/migrations/20261221140000_encore_help_desk.sql"
 
 
@@ -465,6 +466,7 @@ def commercial_lab(signed_lab, monkeypatch, tmp_path):
         lab.db.execute(path.read_text())
     lab.db.execute(HELP_DESK.read_text())
     lab.db.execute(CLIPS.read_text())
+    lab.db.execute(FOLLOW_APPROVAL.read_text())
     assert lab.client.get(f"{PREVIEW}/preferences", headers=lab.signed("owner")).status_code == 404
     monkeypatch.setenv("ENCORE_COMMERCIAL_ENABLED", "true")
     monkeypatch.setattr(encore_media, "MEDIA_ROOT", tmp_path / "private-media")
@@ -544,12 +546,27 @@ def test_preview_album_and_concert_activity_audiences(commercial_lab, monkeypatc
     post_id = result.json()["id"]
     direct = f"{PREVIEW}/activity/{post_id}"
     assert lab.client.get(direct, headers=visitor).status_code == 404
-    assert (
-        lab.client.put(
-            f"{PREVIEW}/profiles/partner/follow?enabled=true", headers=visitor
-        ).status_code
-        == 200
-    )
+    follow = f"{PREVIEW}/profiles/partner/follow?enabled=true"
+    waiting = {"following": False, "requested": True}
+    assert lab.client.put(follow, headers=visitor).json() == waiting
+    assert lab.client.get(direct, headers=visitor).status_code == 404
+    approve = "?approved=true"
+    # Only the author can approve, and only someone who asked.
+    own = f"{PREVIEW}/followers/partner{approve}"
+    assert lab.client.put(own, headers=visitor).status_code == 404
+    assert lab.client.put(f"{PREVIEW}/followers/extra{approve}", headers=partner).status_code == 404
+    assert lab.client.get(direct, headers=visitor).status_code == 404
+    answer = f"{PREVIEW}/followers/visitor"
+    assert lab.client.put(f"{answer}{approve}", headers=partner).status_code == 200
+    listed = lab.client.get(f"{PREVIEW}/followers", headers=partner).json()
+    assert [(row["handle"], row["approved"]) for row in listed] == [("visitor", True)]
+    assert lab.client.get(direct, headers=visitor).status_code == 200
+    # Asking again changes nothing, and removing a follower takes access away.
+    assert lab.client.put(follow, headers=visitor).json()["following"] is True
+    assert lab.client.put(f"{answer}?approved=false", headers=partner).status_code == 200
+    assert lab.client.get(direct, headers=visitor).status_code == 404
+    assert lab.client.put(follow, headers=visitor).json() == waiting
+    assert lab.client.put(f"{answer}{approve}", headers=partner).status_code == 200
     visible = lab.client.get(direct, headers=visitor)
     assert visible.status_code == 200, visible.text
     assert visible.json()["score"] == 0
@@ -621,6 +638,9 @@ def test_preview_album_and_concert_activity_audiences(commercial_lab, monkeypatc
     assert (
         lab.client.post("/v1/friends/connections/partner/block", headers=visitor).status_code == 200
     )
+    assert lab.client.get(direct, headers=visitor).status_code == 404
+    # Unblocking does not quietly bring the follow back.
+    assert lab.client.post("/v1/friends/connections/partner/unblock", headers=visitor).is_success
     assert lab.client.get(direct, headers=visitor).status_code == 404
     assert lab.client.delete(direct, headers=partner).status_code == 200
     assert lab.client.get(direct, headers=partner).status_code == 404
