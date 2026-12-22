@@ -32,6 +32,7 @@ import {
 } from '../../hooks/useCinematicMotion'
 import { StageReplay } from './StageReplay'
 import { StageEmpty } from './StageEmpty'
+import type { StageYear } from './StageFilters'
 import './stage.css'
 
 import { stageDate } from './stageDate'
@@ -385,7 +386,7 @@ export function StageConcerts({
   notices?: ReactNode
   /** Follows a link to import or discovery. Left out for accounts without those pages. */
   onStartElsewhere?: (event: MouseEvent<HTMLAnchorElement>) => void
-  children: (yearFilter: ReactNode, yearActive: boolean) => ReactNode
+  children: (year: StageYear, count: number) => ReactNode
 }) {
   const rating = useConcertRating()
   const [year, setYear] = useState('all')
@@ -432,20 +433,6 @@ export function StageConcerts({
   const featured = selectFeaturedConcert(personalConcerts, localDate)
   const palette =
     selectedYear === 'all' ? 0 : Number(selectedYear) % palettes.length
-  const yearFilter = (
-    <div className="stage-year-tabs" role="group" aria-label="Filter by year">
-      {['all', ...years].map((value) => (
-        <button
-          key={value}
-          type="button"
-          aria-pressed={selectedYear === value}
-          onClick={() => setYear(value)}
-        >
-          {value === 'all' ? 'All years' : value}
-        </button>
-      ))}
-    </div>
-  )
   if (!allConcerts.length && !personalConcerts.length) {
     return (
       <main className="stage-page" data-motion={disabled ? 'off' : 'on'}>
@@ -546,10 +533,7 @@ export function StageConcerts({
             </ul>
           </details>
         )}
-        {children(yearFilter, selectedYear !== 'all')}
-        <p className="stage-result-count" role="status">
-          {filtered.length} {filtered.length === 1 ? 'show' : 'shows'}
-        </p>
+        {children({ value: selectedYear, options: years, onChange: setYear }, filtered.length)}
         <div className="stage-poster-area">
           {groups.length === 1 && <span
             key={selectedYear}

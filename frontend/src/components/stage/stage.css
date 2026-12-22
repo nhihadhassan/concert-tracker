@@ -559,57 +559,6 @@
   color: #d4c8bd;
   cursor: default;
 }
-.stage-year-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-  margin: 0;
-}
-.stage-page .filters-footer {
-  grid-column: 1 / -1;
-  min-width: 0;
-  margin-top: 4px;
-}
-.stage-page .filters-quick-sorts {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 10px;
-}
-.stage-page .filters-quick-sort {
-  min-height: 44px;
-  padding: 8px 13px;
-  border: 1px solid #ffffff28;
-  border-radius: 4px;
-  background: #20202b;
-  color: #eee3ed;
-  font: 12px var(--font-data);
-}
-.stage-page .filters-quick-sort[aria-pressed='true'] {
-  border-color: var(--stage-accent);
-  background: color-mix(in srgb, var(--stage-accent) 18%, #20202b);
-}
-.stage-year-tabs button {
-  background: transparent;
-  border: 1px solid #ffffff20;
-  border-radius: 4px;
-  padding: 9px 14px;
-  font: 11px var(--font-data);
-  color: #d0bfce;
-}
-.stage-year-tabs button[aria-pressed='true'] {
-  background: var(--stage-accent);
-  color: #20121d;
-  border-color: transparent;
-}
-.stage-page .filters {
-  position: relative;
-  z-index: 2;
-  background: #15151d;
-  border-color: #ffffff25;
-  box-shadow: none;
-}
 .stage-page .field > span {
   color: #cbbdcb;
 }
@@ -1280,13 +1229,6 @@
     font-size: 11px;
     padding: 11px 13px;
     min-height: 44px;
-  }
-  .stage-year-tabs {
-    gap: 6px;
-  }
-  .stage-year-tabs button {
-    font-size: 10px;
-    padding: 9px 10px;
   }
   .stage-posters {
     grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -202,6 +202,11 @@ const member = {
   data_mode: 'staging' as const,
 }
 
+const pick = (menu: string, option: string) => {
+  fireEvent.click(screen.getByRole('button', { name: menu }))
+  fireEvent.click(screen.getByRole('option', { name: option }))
+}
+
 describe('Concert Tracker cloud shell', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
@@ -370,13 +375,16 @@ describe('Concert Tracker cloud shell', () => {
     expect(within(archive).getByRole('region', { name: '2025' })).toContainElement(
       within(archive).getByRole('button', { name: 'Open Kali Uchis concert' }),
     )
-    fireEvent.click(within(archive).getByRole('button', { name: 'Highest score' }))
+    pick('Sort by', 'Highest score')
     expect(yearHeadings()).toEqual([])
     expect(within(archive).getAllByRole('button', { name: /^Open .* concert$/ }).map((button) => button.getAttribute('aria-label')))
       .toEqual(['Open Kali Uchis concert', 'Open J. Cole concert'])
 
-    fireEvent.click(within(archive).getByRole('button', { name: 'Most recent' }))
-    fireEvent.click(within(archive).getByRole('button', { name: '2025' }))
+    pick('Year', '2025')
+    expect(within(archive).getByRole('button', { name: 'Filters (2)' })).toBeInTheDocument()
+    fireEvent.click(within(archive).getByRole('button', { name: 'Clear' }))
+    expect(yearHeadings()).toEqual(['2099', '2025'])
+    pick('Year', '2025')
     expect(yearHeadings()).toEqual([])
     expect(within(archive).getByRole('button', { name: 'Open Kali Uchis concert' })).toBeInTheDocument()
     expect(within(archive).queryByRole('button', { name: 'Open J. Cole concert' })).not.toBeInTheDocument()
@@ -473,7 +481,7 @@ describe('Concert Tracker cloud shell', () => {
     render(<Dashboard member={member} />)
     fireEvent.click(await screen.findByRole('link', { name: 'Stage view' }))
     await screen.findByRole('link', { name: 'Classic view' })
-    const search = screen.getByPlaceholderText('e.g. Kendrick, Scotiabank...')
+    const search = screen.getByRole('searchbox', { name: 'Search artist or venue' })
     fireEvent.change(search, { target: { value: 'No matching artist' } })
 
     expect(await screen.findByRole('heading', { name: 'No matching shows.' })).toBeInTheDocument()
@@ -835,7 +843,7 @@ describe('Concert Tracker cloud shell', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Flip ticket' }))
     expect(screen.getByRole('button', { name: 'Show artwork' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByText('Going with')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: '2025' }))
+    pick('Year', '2025')
     expect(screen.queryByRole('button', { name: 'Open J. Cole concert' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Open Kali Uchis concert' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Replay 2025' }))
@@ -845,7 +853,7 @@ describe('Concert Tracker cloud shell', () => {
     expect(within(replay).getByRole('button', { name: 'Next show' })).toBeDisabled()
     fireEvent.click(within(replay).getByRole('button', { name: 'Close Replay' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Replay 2025' })).toHaveFocus())
-    fireEvent.click(screen.getByRole('button', { name: '2099' }))
+    pick('Year', '2099')
     expect(screen.getByRole('button', { name: 'Replay 2099' })).toBeDisabled()
   })
 
