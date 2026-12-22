@@ -12,6 +12,7 @@ import { encoreKey, jsonWrite, previewRequest, useFavorites } from './api'
 import { Dropdown } from '../Dropdown'
 import { names, savePreferences, type Preferences } from './preferences'
 import { ProfileSetup } from './ProfileSetup'
+import { AuraCard } from './Aura'
 import './ProfileJournal.css'
 
 interface ProfileSummary {
@@ -21,6 +22,7 @@ interface ProfileSummary {
   favorite_artists: string[]
   following: boolean
   requested: boolean
+  aura?: number
 }
 
 function ProfileLookup({ scope, initialHandle }: { scope: string; initialHandle?: string }) {
@@ -74,6 +76,7 @@ function ProfileLookup({ scope, initialHandle }: { scope: string; initialHandle?
           <p>
             @{profile.data.handle}
             {profile.data.metro ? ` · ${profile.data.metro}` : ''}
+            {profile.data.aura != null ? ` · ${profile.data.aura.toLocaleString('en-CA')} Aura` : ''}
           </p>
           {profile.data.favorite_artists.length ? (
             <p>Favorite artists · {profile.data.favorite_artists.join(', ')}</p>
@@ -488,6 +491,7 @@ export function Profile({
       </StagePageHero>
       {preferences.isPending ? <p role="status">Loading your profile…</p> : null}
       {preferences.error ? <p role="alert">{preferences.error.message}</p> : null}
+      <AuraCard scope={scope} />
       <ProfileJournal attended={attended} favorites={favoriteShows} catalog={catalog} memberId={memberId}
         loadingFavorites={favorites.isPending} favoritesError={favorites.error?.message} />
       <nav className="encore-profile-menu" aria-label="Profile shortcuts">
