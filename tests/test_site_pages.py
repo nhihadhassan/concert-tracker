@@ -10,10 +10,12 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_unknown_pages_get_the_styled_404_without_signing_in() -> None:
-    response = TestClient(app).get("/v1/not-found")
+    client = TestClient(app)
 
-    assert response.status_code == 404
-    assert "This page missed the encore." in response.text
+    for path in ("/nope", "/a/b/c", "/v1"):
+        response = client.get(path)
+        assert response.status_code == 404
+        assert "This page missed the encore." in response.text
 
 
 def test_every_public_file_is_routed_to_the_frontend() -> None:

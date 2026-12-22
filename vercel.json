@@ -48,8 +48,7 @@
     },
     {
       "source": "/:path*",
-      "destination": { "service": "backend", "path": "/v1/not-found" },
-      "transforms": [{ "type": "request.path", "op": "set", "args": "/v1/not-found" }]
+      "destination": { "service": "backend", "path": "/:path*" }
     }
   ]
 }

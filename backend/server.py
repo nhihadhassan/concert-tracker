@@ -70,24 +70,19 @@ app = FastAPI(
 )
 
 
-# vercel.json sends every unknown web path here so it gets the styled page and a 404.
-NOT_FOUND_PATH = "/v1/not-found"
+# vercel.json sends every unknown web path to this service, path unchanged.
 NOT_FOUND_PAGE = Path(__file__).resolve().parents[1] / "frontend" / "public" / "404.html"
-
-
-@app.api_route(NOT_FOUND_PATH, methods=["GET", "HEAD"], include_in_schema=False)
-def not_found_page() -> HTMLResponse:
-    return HTMLResponse(NOT_FOUND_PAGE.read_text(encoding="utf-8"), status_code=404)
 
 
 @app.middleware("http")
 async def verify_account_request(request: Request, call_next):
+    # The API lives under /v1, so any other page request is a wrong address.
+    if request.method in ("GET", "HEAD") and "/v1/" not in request.scope["path"]:
+        return HTMLResponse(NOT_FOUND_PAGE.read_text(encoding="utf-8"), status_code=404)
     if legacy_auth_enabled():
         return await call_next(request)
     path = request.url.path.rstrip("/")
     if path.endswith("/v1/health") and request.method == "GET":
-        return await call_next(request)
-    if path == NOT_FOUND_PATH:
         return await call_next(request)
     try:
         member = await run_in_threadpool(current_user, request)
