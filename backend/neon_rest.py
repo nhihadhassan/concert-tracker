@@ -31,8 +31,8 @@ from typing import Any
 from uuid import UUID
 
 import psycopg
-from psycopg.rows import dict_row
 
+from backend import db_pool
 from backend.supabase_rest import SupabaseRestError
 
 # Tables that carry created_by/updated_by audit columns in db/neon/schema.sql.
@@ -170,12 +170,16 @@ class NeonRestClient:
         self._actor_id = str(actor_id)
         self._snapshot_connection: psycopg.Connection | None = None
 
-    def _connect(self) -> psycopg.Connection:
+    @contextmanager
+    def _connect(self) -> Iterator[psycopg.Connection]:
+        opened = False
         try:
-            return psycopg.connect(
-                self._database_url, row_factory=dict_row, autocommit=True, connect_timeout=10
-            )
+            with db_pool.connection(self._database_url) as conn:
+                opened = True
+                yield conn
         except psycopg.Error as exc:
+            if opened:
+                raise
             raise _translate_pg_error(exc) from exc
 
     @contextmanager

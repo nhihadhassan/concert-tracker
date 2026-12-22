@@ -13,6 +13,14 @@ self.addEventListener('activate', (event) => {
   self.clients.claim()
 })
 
+self.addEventListener('message', (event) => {
+  if (event.data?.type !== 'encore-cache') return
+  const urls = event.data.urls.filter((url) => new URL(url).pathname.startsWith('/assets/'))
+  event.waitUntil(caches.open(CACHE_NAME).then((cache) => Promise.all(urls.map(async (url) => {
+    if (!await cache.match(url)) await cache.add(url).catch(() => undefined)
+  }))))
+})
+
 self.addEventListener('fetch', (event) => {
   const request = event.request
   const url = new URL(request.url)
@@ -31,7 +39,8 @@ self.addEventListener('fetch', (event) => {
     return
   }
 
-  event.respondWith(caches.match(request).then((cached) => {
+  // These are our own public files, so a header such as "Vary: Origin" must not hide a saved copy.
+  event.respondWith(caches.match(request, { ignoreVary: true }).then((cached) => {
     const fresh = fetch(request).then((response) => {
       if (response.ok) caches.open(CACHE_NAME).then((cache) => cache.put(request, response.clone()))
       return response

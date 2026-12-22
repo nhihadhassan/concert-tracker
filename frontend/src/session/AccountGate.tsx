@@ -7,13 +7,51 @@ import { SignOutContext } from './AccountActions'
 import { useCinematicMotion } from '../hooks/useCinematicMotion'
 import { SiteFooter } from '../components/SiteFooter'
 import './account.css'
+import { clearOfflineProfile, readOfflineProfile } from './offlineProfile'
+
+// Long enough for a slow connection, short enough to be usable in a venue with none.
+const SIGN_IN_WAIT_MS = 8_000
 
 function AccountSession({ children }: { children: ReactNode }) {
   const { getToken, isLoaded, isSignedIn, sessionId } = useAuth()
-  const { signOut } = useClerk()
+  const { signOut, status } = useClerk()
   const { disabled } = useCinematicMotion()
   const queryClient = useQueryClient()
   const [boundSession, setBoundSession] = useState<string | null>(null)
+  const [waited, setWaited] = useState(false)
+  // "Signed out" while the sign-in service is unreachable is not a real answer.
+  const unreachable = isLoaded && !isSignedIn && (!navigator.onLine || status === 'degraded')
+  const offline = (unreachable || (!isLoaded && (waited || !navigator.onLine))) && readOfflineProfile() !== null
+
+  useEffect(() => {
+    if (isLoaded) return
+    const timer = window.setTimeout(() => setWaited(true), SIGN_IN_WAIT_MS)
+    return () => window.clearTimeout(timer)
+  }, [isLoaded])
+
+  useEffect(() => {
+    if (!offline) return
+    // Requests fail like any dropped connection, so the saved copy and the outbox take over.
+    const unbind = bindApiSession(async () => { throw new TypeError('Sign-in is unreachable.') })
+    let retry = 0
+    // Reload to sign in again, but never over an open form.
+    const reconnect = () => {
+      window.clearTimeout(retry)
+      if (document.querySelector('dialog[open], [role="dialog"]')) retry = window.setTimeout(reconnect, 5_000)
+      else window.location.reload()
+    }
+    window.addEventListener('online', reconnect)
+    setBoundSession('offline')
+    return () => {
+      window.clearTimeout(retry)
+      window.removeEventListener('online', reconnect)
+      unbind()
+    }
+  }, [offline])
+
+  useEffect(() => {
+    if (isLoaded && !isSignedIn && !unreachable) clearOfflineProfile()
+  }, [isLoaded, isSignedIn, unreachable])
 
   useEffect(() => {
     if (!isSignedIn || !sessionId) return
@@ -26,6 +64,7 @@ function AccountSession({ children }: { children: ReactNode }) {
     }
   }, [getToken, isSignedIn, queryClient, sessionId])
 
+  if (offline && boundSession === 'offline') return <div key="offline">{children}</div>
   if (!isLoaded) return <EncoreLoading />
   if (!isSignedIn) {
     const params = new URLSearchParams(window.location.search)
@@ -57,7 +96,7 @@ function AccountSession({ children }: { children: ReactNode }) {
     )
   }
   if (boundSession !== sessionId) return <EncoreLoading />
-  return <SignOutContext.Provider value={() => { void signOut() }}><div key={sessionId}>{children}</div></SignOutContext.Provider>
+  return <SignOutContext.Provider value={() => { clearOfflineProfile(); void signOut() }}><div key={sessionId}>{children}</div></SignOutContext.Provider>
 }
 
 export function AccountGate({ publishableKey, children }: { publishableKey: string; children: ReactNode }) {

@@ -71,12 +71,60 @@ REPORT_TABLES = {
 def account_export(rest: AccountData = Depends(commercial_account)):
     member = rest.member.user_id
     with rest._connection() as connection:
-        return {
+        data = {
             name: connection.execute(
                 f"select {columns} from public.{table} where {owner} = %s", (member,)
             ).fetchall()
             for name, (table, owner, columns) in OWN_DATA.items()
         }
+        for name, query in OWN_JOURNAL.items():
+            data[name] = connection.execute(
+                query, {"member": member, "library": rest.library_id}
+            ).fetchall()
+        return data
+
+
+# The journal itself: the shows and albums in the member's library, and what they wrote.
+OWN_JOURNAL = {
+    "concerts": """
+        select c.id, c.artist, c.tour_name, c.concert_date, c.venue, c.price, c.genre, c.seat,
+               c.status, c.concert_type, c.notes, c.companions
+        from public.concerts c join public.library_concerts l on l.concert_id = c.id
+        where l.library_id = %(library)s and c.deleted_at is null
+    """,
+    "concert_attendance": """
+        select a.concert_id, a.attendance_status
+        from public.concert_attendees a
+        join public.library_concerts l on l.concert_id = a.concert_id
+        where l.library_id = %(library)s and a.user_id = %(member)s and a.deleted_at is null
+    """,
+    "concert_reviews": """
+        select r.concert_id, r.enjoyment_score, r.stage_score, r.setlist_score, r.seat_score,
+               r.performance_score, r.rating_override, r.rating_override_reason, r.review_notes
+        from public.concert_reviews r
+        join public.library_concerts l on l.concert_id = r.concert_id
+        where l.library_id = %(library)s and r.reviewer_user_id = %(member)s
+          and r.deleted_at is null
+    """,
+    "album_reviews": """
+        select a.id as album_id, a.title, a.artist, r.id as review_id, r.overall_score,
+               r.review_markdown, r.status
+        from public.album_reviews r
+        join public.library_album_reviews l on l.album_review_id = r.id
+        join public.albums a on a.id = r.album_id
+        where l.library_id = %(library)s and r.reviewer_user_id = %(member)s
+          and r.deleted_at is null
+    """,
+    "album_track_reviews": """
+        select t.album_review_id, k.title, t.personal_rank, t.score, t.notes
+        from public.album_track_reviews t
+        join public.album_reviews r on r.id = t.album_review_id
+        join public.library_album_reviews l on l.album_review_id = r.id
+        join public.album_tracks k on k.id = t.album_track_id
+        where l.library_id = %(library)s and r.reviewer_user_id = %(member)s
+          and t.deleted_at is null
+    """,
+}
 
 
 class AccountClosureWrite(StrictAlbumInput):
