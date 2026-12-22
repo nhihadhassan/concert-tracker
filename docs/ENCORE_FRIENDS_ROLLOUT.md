@@ -21,6 +21,8 @@ Use synthetic concerts, album records, and media for writes in the protected env
 
 ## Provision approved invitees
 
+For a new friend, an account listed in `ENCORE_MODERATOR_IDS` opens Friends and uses **Invite someone to Encore**. The link works for one person for seven days. They enter their own email, and Clerk sends the sign-up message there. This needs the `20261222140000_encore_invite_links.sql` migration. The command below remains for household members.
+
 The [invitation command](../scripts/encore_auth_invite.py) takes its database, Clerk instance, and redirect origin from the configured environment. Verify all three against the intended release target before issuing an invitation.
 
 - Use `--member` with a reviewed member UUID for a household member so the sign-in attaches to that member's existing history.

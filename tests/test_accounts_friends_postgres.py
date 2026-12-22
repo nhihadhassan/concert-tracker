@@ -452,6 +452,7 @@ def test_shared_going_reviews_and_withdrawal(signed_lab):
 PREVIEW = "/v1/encore"
 CLIPS = ROOT / "db/neon/migrations/20261222120000_encore_clips.sql"
 FOLLOW_APPROVAL = ROOT / "db/neon/migrations/20261222130000_encore_follow_approval.sql"
+INVITE_LINKS = ROOT / "db/neon/migrations/20261222140000_encore_invite_links.sql"
 HELP_DESK = ROOT / "db/neon/migrations/20261221140000_encore_help_desk.sql"
 
 
@@ -467,6 +468,7 @@ def commercial_lab(signed_lab, monkeypatch, tmp_path):
     lab.db.execute(HELP_DESK.read_text())
     lab.db.execute(CLIPS.read_text())
     lab.db.execute(FOLLOW_APPROVAL.read_text())
+    lab.db.execute(INVITE_LINKS.read_text())
     assert lab.client.get(f"{PREVIEW}/preferences", headers=lab.signed("owner")).status_code == 404
     monkeypatch.setenv("ENCORE_COMMERCIAL_ENABLED", "true")
     monkeypatch.setattr(encore_media, "MEDIA_ROOT", tmp_path / "private-media")

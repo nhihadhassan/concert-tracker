@@ -18,6 +18,9 @@ from backend.encore_curation import router as encore_curation_router
 from backend.encore_discover import router as encore_discover_router
 from backend.encore_groups import router as encore_groups_router
 from backend.encore_import import router as encore_import_router
+from backend.encore_invite_links import CLAIM_PATH
+from backend.encore_invite_links import public_router as encore_invite_claim_router
+from backend.encore_invite_links import router as encore_invite_links_router
 from backend.encore_media import router as encore_media_router
 from backend.encore_operations import router as encore_operations_router
 from backend.friends_routes import router as friends_router
@@ -83,6 +86,8 @@ async def verify_account_request(request: Request, call_next):
     path = request.url.path.rstrip("/")
     if path.endswith("/v1/health") and request.method == "GET":
         return await call_next(request)
+    if path == CLAIM_PATH and request.method == "POST":
+        return await call_next(request)
     try:
         member = await run_in_threadpool(current_user, request)
         expected_member = request.headers.get("x-encore-member")
@@ -135,8 +140,12 @@ for preview_router in (
     encore_import_router,
     encore_clips_router,
     encore_media_router,
+    encore_invite_links_router,
 ):
     app.include_router(preview_router, dependencies=[Depends(commercial_account)])
+
+
+app.include_router(encore_invite_claim_router)
 
 
 @app.get("/v1/health", response_model=HealthResponse, tags=["system"])

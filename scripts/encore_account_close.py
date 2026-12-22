@@ -50,6 +50,7 @@ STEPS = (
     ("encore_release_watch", "member_id = %(m)s"),
     ("encore_discovery_preferences", "member_id = %(m)s"),
     ("encore_supporter_interest", "member_id = %(m)s"),
+    ("encore_invite_links", "member_id = %(m)s or created_by = %(m)s"),
     ("encore_moderation_decisions", "moderator_id = %(m)s"),
     ("history_import_entries", f"import_id in ({_IMPORTS}) or concert_id = any(%(c)s)"),
     ("history_imports", f"id in ({_IMPORTS})"),

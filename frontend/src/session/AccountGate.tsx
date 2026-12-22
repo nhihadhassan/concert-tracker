@@ -6,6 +6,8 @@ import { bindApiSession } from '../lib/api'
 import { SignOutContext } from './AccountActions'
 import { SiteFooter } from '../components/SiteFooter'
 import { AccountScene } from './AccountScene'
+import { ClaimInvite } from './ClaimInvite'
+import { useInviteToken } from './useInviteToken'
 import { clearOfflineProfile, readOfflineProfile } from './offlineProfile'
 
 // Long enough for a slow connection, short enough to be usable in a venue with none.
@@ -15,6 +17,7 @@ function AccountSession({ children }: { children: ReactNode }) {
   const { getToken, isLoaded, isSignedIn, sessionId } = useAuth()
   const { signOut, status } = useClerk()
   const queryClient = useQueryClient()
+  const inviteToken = useInviteToken()
   const [boundSession, setBoundSession] = useState<string | null>(null)
   const [waited, setWaited] = useState(false)
   // "Signed out" while the sign-in service is unreachable is not a real answer.
@@ -70,12 +73,14 @@ function AccountSession({ children }: { children: ReactNode }) {
     const adminLogin = params.get('view') === 'profile' && params.get('admin') === '1'
     return (
       <div className="encore-account-layout">
-        <AccountScene invite={acceptingInvite}>
-          {acceptingInvite ? <SignUp routing="hash" /> : (
+        <AccountScene invite={acceptingInvite || inviteToken !== null}>
+          {acceptingInvite ? <SignUp routing="hash" /> : inviteToken !== null ? <ClaimInvite key={inviteToken} token={inviteToken} /> : (
             <SignIn routing="hash" forceRedirectUrl={adminLogin ? '/?view=profile&admin=1' : undefined} />
           )}
           {acceptingInvite ? (
             <p className="encore-account-note">By creating an account you agree to the <a href="/terms.html">terms</a> and <a href="/privacy.html">privacy notice</a>.</p>
+          ) : inviteToken !== null ? (
+            <p className="encore-account-note">Already have an account? <a href="/">Sign in</a></p>
           ) : (
             <p className="encore-account-note">Encore is invite-only. <a href="/privacy.html#help">How to get an account</a></p>
           )}

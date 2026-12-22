@@ -40,7 +40,8 @@ def test_every_address_needs_sign_in(signed_lab):  # noqa: F811
             method, re.sub(r"\{\w+\}", str(uuid4()), path)
         ).status_code
         for method, path in routes()
-        if path != "/v1/health"
+        # An invite link carries its own secret; tests/test_invite_links.py covers it.
+        if path not in {"/v1/health", "/v1/invite-links/claim"}
     }
     assert len(refused) > 100
     assert {key: code for key, code in refused.items() if code != 401} == {}
@@ -131,6 +132,7 @@ def test_a_stranger_cannot_read_or_change_anything(commercial_lab, monkeypatch):
             "media_id": media,
             "subject_id": album if "/favorites/" in path else media,
             "handle": "owner",
+            "link_id": uuid4(),
             "listened_on": date.today().isoformat(),
             "kind": "album" if "/favorites/" in path else "photo",
             "action": "remove",
