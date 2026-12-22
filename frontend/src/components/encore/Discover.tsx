@@ -169,6 +169,7 @@ function ConcertCards({ entries, scope }: { entries: ConcertEntry[]; scope: stri
                   .filter(Boolean)
                   .join(' · ')}
               />
+              <DateCue date={entry.date} />
               <div className="discover-concert-detail">
                 {entry.title !== entry.artist ? <p>{entry.title}</p> : null}
                 {entry.reason || entry.distance_km != null ? (
