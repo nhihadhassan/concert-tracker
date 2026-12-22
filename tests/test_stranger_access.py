@@ -141,7 +141,12 @@ def test_a_stranger_cannot_read_or_change_anything(commercial_lab, monkeypatch):
             method,
             path.format(**values),
             headers={**stranger, "Idempotency-Key": str(uuid4())},
-            params={"decision": "remove", "enabled": "true", "expected_row_version": 1},
+            params={
+                "decision": "remove",
+                "enabled": "true",
+                "approved": "true",
+                "expected_row_version": 1,
+            },
             json=None if method == "GET" else body,
         )
         assert "Secret" not in result.text and "Private" not in result.text

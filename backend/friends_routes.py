@@ -255,6 +255,14 @@ def update_connection(
                 "delete from public.friendships where first_member = %s and second_member = %s",
                 pair,
             )
+        if action == "block" and commercial_enabled():
+            connection.execute(
+                """
+                delete from public.encore_follows where (follower_id = %s and author_id = %s)
+                    or (follower_id = %s and author_id = %s)
+                """,
+                (*pair, *reversed(pair)),
+            )
     return {"ok": True}
 
 

@@ -22,6 +22,7 @@ where auth.uid() took priority when present).
 
 from __future__ import annotations
 
+import logging
 import re
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -34,6 +35,8 @@ import psycopg
 
 from backend import db_pool
 from backend.supabase_rest import SupabaseRestError
+
+logger = logging.getLogger(__name__)
 
 # Tables that carry created_by/updated_by audit columns in db/neon/schema.sql.
 # api_idempotency_keys and spotify_accounts do not, so they're excluded.
@@ -154,12 +157,17 @@ def _adapt_value(value: Any) -> Any:
 
 
 def _translate_pg_error(exc: psycopg.Error) -> SupabaseRestError:
+    """Keep table names and stored values in the server log, never in the reply."""
     if isinstance(exc, psycopg.errors.UniqueViolation):
-        return SupabaseRestError(409, str(exc).splitlines()[0])
+        logger.warning("Database conflict: %s", exc.diag.constraint_name)
+        return SupabaseRestError(
+            409, "This record changed or already exists. Refresh and try again"
+        )
     if isinstance(exc, psycopg.OperationalError):
         return SupabaseRestError(503, "Cloud data service is unavailable")
-    message = str(exc).splitlines()[0] if str(exc) else "Cloud data request failed"
-    return SupabaseRestError(500, message)
+    # The full message can contain what someone wrote, so only its kind is logged.
+    logger.error("Database request failed: %s %s", type(exc).__name__, exc.sqlstate)
+    return SupabaseRestError(500, "Cloud data request failed")
 
 
 class NeonRestClient:
@@ -203,6 +211,7 @@ class NeonRestClient:
         else:
             with self._connection() as conn, conn.cursor() as cur:
                 yield cur
+
     @contextmanager
     def _connection(self):
         with self._connect() as connection:

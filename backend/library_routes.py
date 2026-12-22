@@ -503,6 +503,11 @@ def get_library(
         raise _translate_rest(exc) from exc
 
 
+def _cell(value: str) -> str:
+    """Stop spreadsheet apps from running text that starts like a formula."""
+    return f"'{value}" if value.lstrip().startswith(("=", "+", "-", "@")) else value
+
+
 @router.get("/concerts/export.csv")
 def export_concerts_csv(
     user: PublicUser = Depends(current_user),
@@ -531,19 +536,21 @@ def export_concerts_csv(
     for concert in library.concerts:
         writer.writerow(
             [
-                concert.artist,
-                concert.tour or "",
+                _cell(concert.artist),
+                _cell(concert.tour or ""),
                 concert.date.isoformat(),
-                concert.venue,
+                _cell(concert.venue),
                 concert.price if concert.price is not None else "",
-                concert.genre or "",
+                _cell(concert.genre or ""),
                 concert.status,
                 concert.personal_rating * 10 if concert.personal_rating is not None else "",
                 concert.combined_rating * 10 if concert.combined_rating is not None else "",
-                ", ".join(
-                    row.display_name
-                    for row in concert.attendees
-                    if row.attendance_status != "Did Not Attend"
+                _cell(
+                    ", ".join(
+                        row.display_name
+                        for row in concert.attendees
+                        if row.attendance_status != "Did Not Attend"
+                    )
                 ),
             ]
         )
@@ -706,7 +713,8 @@ def delete_concert(
             raise _row_version_conflict(current)
         if user.library_id and user.role != "owner":
             contributors = (
-                ("concert_attendees", "user_id"), ("concert_reviews", "reviewer_user_id")
+                ("concert_attendees", "user_id"),
+                ("concert_reviews", "reviewer_user_id"),
             )
             for table, field in contributors:
                 linked = rest.select(
@@ -773,11 +781,13 @@ def update_attendees(
             },
         )
         existing_by_user = {
-            str(row["user_id"]): row for row in existing
+            str(row["user_id"]): row
+            for row in existing
             if not user.library_id or str(row["user_id"]) == user_id
         }
         active_status = (
-            payload.personal_status if user.library_id and payload.personal_status
+            payload.personal_status
+            if user.library_id and payload.personal_status
             else _attendance_status(str(concert["status"]))
         )
         if user.library_id and concert["status"] == "Cancelled" and active_status == "Planned":
