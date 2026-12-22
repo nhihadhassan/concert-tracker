@@ -57,7 +57,7 @@ const entryLink = (entry: ActivityEntry) => entry.audience === 'private' && entr
   : activityLink(entry.id)
 const titleOf = (entry: ActivityEntry) => (entry.category === 'album' ? entry.title : entry.artist)
 const actionOf = (entry: ActivityEntry) =>
-  entry.audience === 'private' ? 'Reviewed in Diary'
+  entry.audience === 'private' ? 'Private review'
     : entry.kind === 'going' ? 'Going' : entry.category === 'album' ? 'Album review' : 'Concert review'
 const scoreOf = (entry: ActivityEntry) =>
   entry.score == null
@@ -149,7 +149,7 @@ function FeedEntry({ entry, now }: { entry: ActivityEntry; now: Date }) {
       <div className="encore-feed-copy">
         <div className="encore-feed-byline">
           {avatar}
-          <span><strong>{name}</strong> {entry.audience === 'private' ? 'reviewed in Diary' :
+          <span><strong>{name}</strong> {entry.audience === 'private' ? 'reviewed privately' :
             entry.category === 'album' ? 'shared an album review' : 'shared a concert review'}</span>
           {timestamp}
         </div>
@@ -396,8 +396,8 @@ export function Activity({ scope, post, people }: { scope: string; post?: string
           {feed.isSuccess && !entries.length ? (
             <div className="encore-feed-empty">
               <h2>{relationship === 'friends' || relationship === 'following' ? 'No shared posts yet' : 'No activity yet'}</h2>
-              <a href={relationship === 'friends' || relationship === 'following' ? '/?view=friends' : '/?view=diary'}>
-                {relationship === 'friends' || relationship === 'following' ? 'Open Friends' : 'Open your diary'}
+              <a href={relationship === 'friends' || relationship === 'following' ? '/?view=friends' : '/'}>
+                {relationship === 'friends' || relationship === 'following' ? 'Open Friends' : 'Open your concerts'}
                 <ArrowRight size={16} aria-hidden="true" />
               </a>
             </div>
@@ -547,7 +547,7 @@ export function FriendsHighlights({ scope, personalConcerts }: { scope: string; 
       ) : isHome ? (
         <div className="encore-empty">
           <p>No recent activity yet.</p>
-          <div className="encore-pills"><a href="/?view=diary">Open your diary</a></div>
+          <div className="encore-pills"><a href="/">Open your concerts</a></div>
         </div>
       ) : (
         <p>No posts shared by friends yet.</p>

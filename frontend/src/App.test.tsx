@@ -514,7 +514,8 @@ describe('Concert Tracker cloud shell', () => {
 
   it('opens the functional add form', async () => {
     render(<Dashboard member={member} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Add concert' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Concert' }))
     expect(
       await screen.findByRole('heading', { name: 'Add concert' }, { timeout: 5_000 }),
     ).toBeInTheDocument()
@@ -651,7 +652,8 @@ describe('Concert Tracker cloud shell', () => {
 
   it('defaults a newly entered past concert to attended', async () => {
     const { container } = render(<Dashboard member={member} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Add concert' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Concert' }))
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Select date' }))
     // Previous month's 1st is guaranteed to be in the past regardless of today's day-of-month.
@@ -1016,17 +1018,29 @@ describe('Concert Tracker cloud shell', () => {
     expect(screen.getByPlaceholderText('e.g. Kendrick, Scotiabank...')).toBeInTheDocument()
   })
 
-  it('closes export options with Escape and returns focus', async () => {
+  it('keeps exports in the menu, closes it with Escape and returns focus', async () => {
     render(<Dashboard member={member} />)
     const heading = screen.getByRole('heading', { name: 'Concert Archive', level: 1 })
     await waitFor(() => expect(heading).toHaveFocus())
-    const toggle = screen.getByLabelText('Export options')
-    const menu = toggle.closest('details')
+    const toggle = screen.getByRole('button', { name: 'Menu' })
     fireEvent.click(toggle)
-    await waitFor(() => expect(menu).toHaveAttribute('open'))
-    fireEvent.keyDown(document, { key: 'Escape' })
-    await waitFor(() => expect(menu).not.toHaveAttribute('open'))
+    const menu = screen.getByRole('dialog', { name: 'Menu' })
+    expect(within(menu).getByRole('button', { name: 'Export spreadsheet (CSV)' })).toBeInTheDocument()
+    fireEvent.keyDown(menu, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Menu' })).not.toBeInTheDocument()
     expect(toggle).toHaveFocus()
+  })
+
+  it('offers a concert or an album from the one Add button, and opens the old diary link on Concerts', async () => {
+    window.history.replaceState({}, '', '/?view=diary')
+    render(<Dashboard member={member} />)
+    expect(await screen.findByRole('navigation', { name: 'Library' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    const choices = screen.getByRole('group', { name: 'What to add' })
+    expect(within(choices).getByRole('button', { name: 'Concert' })).toBeInTheDocument()
+    expect(within(choices).getByRole('button', { name: 'Album' })).toBeInTheDocument()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('group', { name: 'What to add' })).not.toBeInTheDocument()
   })
 
   it('opens straight into the library with no sign-in step', async () => {

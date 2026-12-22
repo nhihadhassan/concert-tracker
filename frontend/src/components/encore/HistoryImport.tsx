@@ -211,7 +211,7 @@ export function HistoryImport({ scope }: { scope: string }) {
         </button>
       </header>
       <p className="history-import-copy">
-        Choose a CSV, map its columns, and review matches before adding anything to your Diary.
+        Choose a CSV, map its columns, and review matches before adding anything to your concerts.
       </p>
       <label className="history-import-file">
         Concert history CSV
@@ -338,7 +338,7 @@ export function HistoryImport({ scope }: { scope: string }) {
             disabled={busy || readyRows === 0}
             onClick={() => void commit()}
           >
-            {busy ? 'Saving…' : `Add ${readyRows} rows to Diary`}
+            {busy ? 'Saving…' : `Add ${readyRows} rows to concerts`}
           </button>
           <small>Preview expires {new Date(preview.expires_at).toLocaleString()}.</small>
         </div>

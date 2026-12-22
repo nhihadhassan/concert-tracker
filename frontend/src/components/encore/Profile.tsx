@@ -391,7 +391,7 @@ function AccountTools({ scope, admin = false }: { scope: string; admin?: boolean
 }
 
 const profileLinks = [
-  { href: '/?view=diary', label: 'Diary' },
+  { href: '/', label: 'Concerts' },
   { href: '/?view=albums', label: 'Album reviews' },
   { href: '/?view=wrapped', label: 'Wrapped' },
   { href: '/?view=friends', label: 'Friends' },

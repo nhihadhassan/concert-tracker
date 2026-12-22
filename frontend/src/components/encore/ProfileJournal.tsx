@@ -91,7 +91,7 @@ export function ProfileJournal({
         <section className="profile-journal-section" id="profile-diary" aria-labelledby="profile-diary-title">
           <header>
             <h2 id="profile-diary-title">Show diary</h2>
-            <a href="/?view=diary">View diary <ArrowUpRight size={14} aria-hidden="true" /></a>
+            <a href="/">View all shows <ArrowUpRight size={14} aria-hidden="true" /></a>
           </header>
           {attended.length ? <ul className="profile-journal-list">
             {attended.slice(0, 4).map((concert) => <li key={concert.id}>

@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState, type MouseEvent } from 'react'
-import { BarChart3, CalendarPlus, ChevronDown, Cloud, Disc3, Download, FileJson, FileUp, House, ListMusic, LogOut, Moon, Radio, Plus, RefreshCw, Settings, Sparkles, Sun, Table2, TriangleAlert, UserRound, WifiOff } from 'lucide-react'
+import { AddButton } from './AddButton'
+import { AppMenu } from './AppMenu'
+import { BarChart3, ChevronDown, Cloud, Disc3, House, ListMusic, Radio, RefreshCw, Settings, Sparkles, TriangleAlert, UserRound, WifiOff } from 'lucide-react'
 import { AnimatePresence, m } from 'motion/react'
 import type { PreviewView } from '../lib/metadata'
 import type { SyncState } from '../types'
@@ -8,7 +10,6 @@ type HeaderView = PreviewView | 'concerts' | 'albums' | 'stats' | 'wrapped' | 's
 
 interface AppHeaderProps {
   activeView: HeaderView
-  addLabel?: string
   hasFriends?: boolean
   hasPreview?: boolean
   /** While it is not yet known which tabs this member has. */
@@ -19,6 +20,7 @@ interface AppHeaderProps {
   pendingCount?: number
   syncState?: SyncState
   onAdd?: () => void
+  onAddAlbum?: () => void
   onExportCalendar?: () => void
   onExportCsv?: () => void
   onExportJson?: () => void
@@ -56,7 +58,6 @@ const legacyNavigation = [
 
 const profileNavigation = [
   { href: '/?view=profile', label: 'Profile', view: 'profile' },
-  { href: '/?view=diary', label: 'Diary', view: 'diary' },
   { href: '/?view=friends', label: 'Friends', view: 'friends' },
   { href: '/?view=groups', label: 'Groups', view: 'groups' },
   { href: '/?view=discover&saved=1', label: 'Saved shows', view: 'saved-shows' },
@@ -131,7 +132,7 @@ function ProfileNavigation({ activeView, active, onViewNavigate }: Pick<AppHeade
 function PrimaryNavigation({ activeView, onViewNavigate, hasFriends, hasPreview }: Pick<AppHeaderProps, 'activeView' | 'onViewNavigate' | 'hasFriends' | 'hasPreview'>) {
   const items = hasPreview ? previewNavigation : legacyNavigation.filter((item) => hasFriends || item.view !== 'friends')
   const section = hasPreview
-    ? activeView === 'discover' ? 'home' : activeView === 'home' || activeView === 'concerts' || activeView === 'activity' ? activeView : 'profile'
+    ? activeView === 'discover' ? 'home' : activeView === 'albums' ? 'concerts' : activeView === 'home' || activeView === 'concerts' || activeView === 'activity' ? activeView : 'profile'
     : activeView
   return (
     <nav className={`primary-nav encore-navigation${hasPreview ? ' encore-preview-nav' : ''}`} aria-label="Primary navigation">
@@ -149,37 +150,12 @@ function PrimaryNavigation({ activeView, onViewNavigate, hasFriends, hasPreview 
 }
 
 export function AppHeader(props: AppHeaderProps) {
-  const exportMenu = useRef<HTMLDetailsElement>(null)
-  const exportToggle = useRef<HTMLElement>(null)
-  const [exportOpen, setExportOpen] = useState(false)
   const sync = syncDisplay(props.syncState ?? 'loading', props.pendingCount ?? 0)
   const SyncIcon = sync.icon
-  const runExport = (action: () => void) => {
-    setExportOpen(false)
-    action()
-  }
-  useEffect(() => {
-    if (!exportOpen) return
-    const closeOutside = (event: PointerEvent) => {
-      if (event.target instanceof Node && !exportMenu.current?.contains(event.target)) setExportOpen(false)
-    }
-    const closeWithKeyboard = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      setExportOpen(false)
-      exportToggle.current?.focus()
-    }
-    document.addEventListener('pointerdown', closeOutside)
-    document.addEventListener('keydown', closeWithKeyboard)
-    return () => {
-      document.removeEventListener('pointerdown', closeOutside)
-      document.removeEventListener('keydown', closeWithKeyboard)
-    }
-  }, [exportOpen])
   return <>
     <header className={`app-header encore-header${props.hasPreview ? ' encore-preview-header' : ''}`}>
       <div className="header-inner">
         <div className="header-status">
-          {props.memberName ? <span className="header-member">{props.memberName}</span> : null}
           <AnimatePresence mode="popLayout" initial={false}><m.span key={`${props.syncState}-${sync.label}`} className={`sync-label sync-${props.syncState ?? 'loading'}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}><SyncIcon size={13} aria-hidden="true" />{sync.label}</m.span></AnimatePresence>
         </div>
         <a className="brand-lockup" href="/" onClick={props.onHome} aria-label="Encore, return to Concerts">
@@ -189,26 +165,12 @@ export function AppHeader(props: AppHeaderProps) {
           </svg>
           <span className="brand-title">ENCORE<span className="brand-period">.</span></span>
         </a>
-        {props.loading ? <div className="header-actions header-actions-loading" aria-hidden="true"><span className="skeleton" /><span className="skeleton" /></div> : <div className="header-actions">
-          <button className="button button-secondary button-icon" type="button" onClick={props.onThemeToggle} title={props.darkMode ? 'Use light theme' : 'Use dark theme'}>
-            {props.darkMode ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}<span className="button-label">{props.darkMode ? 'Light' : 'Dark'}</span>
-          </button>
-          <details className="export-menu" ref={exportMenu} open={exportOpen} onToggle={(event) => setExportOpen(event.currentTarget.open)}>
-            <summary ref={exportToggle} className="button button-secondary" role="button" aria-label="Export options" aria-expanded={exportOpen}><Download size={18} aria-hidden="true" /><span>Export</span></summary>
-            <div className="export-menu-popover" role="group" aria-label="Export concert data">
-              <button type="button" onClick={() => props.onExportCsv && runExport(props.onExportCsv)}><Table2 size={17} aria-hidden="true" /><span><strong>CSV spreadsheet</strong><small>Concert rows for analysis</small></span></button>
-              <button type="button" onClick={() => props.onExportJson && runExport(props.onExportJson)}><FileJson size={17} aria-hidden="true" /><span><strong>JSON backup</strong><small>Concerts and albums</small></span></button>
-              {props.onRestoreBackup ? <button type="button" onClick={() => runExport(props.onRestoreBackup!)}><FileUp size={17} aria-hidden="true" /><span><strong>Restore backup</strong><small>Preview changes before restoring</small></span></button> : null}
-              <button type="button" onClick={() => props.onExportCalendar && runExport(props.onExportCalendar)}><CalendarPlus size={17} aria-hidden="true" /><span><strong>Upcoming calendar</strong><small>ICS file for calendar apps</small></span></button>
-            </div>
-          </details>
-          <button className="button button-primary" type="button" onClick={props.onAdd}><Plus size={18} aria-hidden="true" /><span>{props.addLabel}</span></button>
-          {props.onSignOut ? <button className="button button-secondary header-sign-out" type="button" onClick={props.onSignOut} aria-label="Sign out" title="Sign out">
-            <LogOut size={18} aria-hidden="true" /><span>Sign out</span>
-          </button> : null}
-        </div>}
+        <div className="header-actions">
+          {props.loading ? <span className="encore-menu-trigger" aria-hidden="true" /> : <AppMenu darkMode={props.darkMode} hasPreview={props.hasPreview} memberName={props.memberName} onExportCalendar={props.onExportCalendar} onExportCsv={props.onExportCsv} onExportJson={props.onExportJson} onRestoreBackup={props.onRestoreBackup} onSignOut={props.onSignOut} onThemeToggle={props.onThemeToggle} onViewNavigate={props.onViewNavigate} />}
+        </div>
       </div>
       {props.hideNavigation ? null : <PrimaryNavigation activeView={props.activeView} hasFriends={props.hasFriends} hasPreview={props.hasPreview} onViewNavigate={props.onViewNavigate} />}
     </header>
+    {!props.loading && props.onAdd && props.onAddAlbum ? <AddButton onAddConcert={props.onAdd} onAddAlbum={props.onAddAlbum} /> : null}
   </>
 }
