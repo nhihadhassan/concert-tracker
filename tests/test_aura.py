@@ -19,6 +19,10 @@ def test_aura_counts_each_reaction_once_and_only_from_people_who_can_see_it(
         return lab.client.get(f"{PREVIEW}/aura", headers=headers).json()["total"]
 
     album = lab.client.get("/v1/albums", headers=partner).json()["albums"][0]
+    lab.db.execute(
+        "update public.album_reviews set status = 'published', overall_score = 8 where id = %s",
+        (album["reviews"][0]["id"],),
+    )
     share = lab.client.put(
         f"{PREVIEW}/albums/{album['id']}/activity",
         headers=partner,
