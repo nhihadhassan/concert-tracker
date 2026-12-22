@@ -1,0 +1,88 @@
+/* First-run screens for a new, empty library. Always Stage's dark, in either theme. */
+/* The doubled selector outranks `.app > *`, which would otherwise pin the dialog to the page. */
+.app > .welcome,
+.welcome {
+  position: fixed;
+  inset: 0;
+  width: min(34rem, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  height: fit-content;
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  border: 1px solid #ffffff26;
+  border-radius: 14px;
+  color: #f5eee7;
+  background: #090a0d;
+  color-scheme: dark;
+}
+.welcome::backdrop { background: #050407cc; backdrop-filter: blur(6px); }
+.welcome-lights { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.welcome-lights span {
+  position: absolute;
+  top: -20%;
+  width: 34%;
+  height: 130%;
+  background: linear-gradient(#ff714959, transparent 75%);
+  clip-path: polygon(45% 0, 55% 0, 100% 100%, 0 100%);
+  filter: blur(10px);
+  transform-origin: 50% 0;
+  animation: welcome-sweep 13s ease-in-out infinite alternate;
+}
+.welcome-lights span:nth-child(1) { left: -4%; }
+.welcome-lights span:nth-child(2) { left: 40%; background: linear-gradient(#8b6cff40, transparent 75%); animation-delay: -5s; }
+.welcome-lights span:nth-child(3) { right: -8%; background: linear-gradient(#ffc36b33, transparent 75%); animation-delay: -9s; }
+@keyframes welcome-sweep { from { transform: rotate(-9deg); } to { transform: rotate(9deg); } }
+.welcome-body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: min(33rem, calc(100dvh - 26px));
+  padding: 28px clamp(22px, 6vw, 40px) 32px;
+  animation: welcome-in 0.3s ease-out;
+}
+@keyframes welcome-in { from { opacity: 0; translate: 0 10px; } }
+.welcome form { display: contents; }
+.welcome-count { margin: 0 0 auto; color: #ffab8f; font: 0.75rem var(--font-data); letter-spacing: 0.12em; text-transform: uppercase; }
+.welcome h2 {
+  margin: 28px 0 16px;
+  font: 900 clamp(3.2rem, 15vw, 5rem) / 0.9 'Stage Condensed', 'Arial Narrow', sans-serif;
+  text-transform: uppercase;
+  color: #f5eee7;
+  overflow-wrap: anywhere;
+}
+.welcome h2:focus { outline: none; }
+.welcome p { margin: 0 0 10px; color: #d6cac6; line-height: 1.5; }
+.welcome label { display: grid; gap: 6px; margin: 8px 0; font-size: 0.85rem; }
+.welcome input {
+  min-height: 46px;
+  padding: 0 12px;
+  border: 1px solid #ffffff3d;
+  border-radius: 4px;
+  color: #f5eee7;
+  background: #17141acc;
+  font-size: 1rem;
+}
+.welcome .welcome-note { margin-top: 8px; color: #bcb0b7; font-size: 0.82rem; }
+.welcome .welcome-error { color: #ff9d9d; }
+.welcome-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.welcome-actions button {
+  min-height: 46px;
+  padding: 0 18px;
+  border: 1px solid #ffffff3d;
+  border-radius: 3px;
+  color: #f5eee7;
+  background: transparent;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.welcome-actions .welcome-primary { border-color: #f0dfd1; color: #21141a; background: #f0dfd1; }
+.welcome-actions button:disabled { opacity: 0.6; }
+.welcome button:focus-visible, .welcome input:focus-visible { outline: 2px solid #ffc79c; outline-offset: 2px; }
+.app[data-encore-motion='false'] .welcome-lights span,
+.app[data-encore-motion='false'] .welcome-body { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .welcome-lights span, .welcome-body { animation: none; }
+}
