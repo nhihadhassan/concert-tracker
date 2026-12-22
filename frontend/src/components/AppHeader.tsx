@@ -11,6 +11,8 @@ interface AppHeaderProps {
   addLabel?: string
   hasFriends?: boolean
   hasPreview?: boolean
+  /** While it is not yet known which tabs this member has. */
+  hideNavigation?: boolean
   darkMode: boolean
   loading?: boolean
   memberName?: string
@@ -206,7 +208,7 @@ export function AppHeader(props: AppHeaderProps) {
           </button> : null}
         </div>}
       </div>
-      <PrimaryNavigation activeView={props.activeView} hasFriends={props.hasFriends} hasPreview={props.hasPreview} onViewNavigate={props.onViewNavigate} />
+      {props.hideNavigation ? null : <PrimaryNavigation activeView={props.activeView} hasFriends={props.hasFriends} hasPreview={props.hasPreview} onViewNavigate={props.onViewNavigate} />}
     </header>
   </>
 }

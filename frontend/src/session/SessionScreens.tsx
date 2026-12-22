@@ -1,7 +1,8 @@
-import { EncoreStatus } from '../components/EncoreStatus'
 import { AppHeader } from '../components/AppHeader'
+import { OpeningStage, StageLights } from '../components/show/OpeningStage'
 import { previewViews, type PreviewView } from '../lib/metadata'
 import { useEncoreSignOut } from './AccountActions'
+import { readOfflineProfile } from './offlineProfile'
 
 const savedThemeIsDark = () => localStorage.getItem('concert-theme') !== 'light'
 
@@ -27,31 +28,54 @@ export function ViewLoading({ label = 'Loading view', compact = false }: { label
 export function EncoreLoading() {
   const darkMode = savedThemeIsDark()
   const view = initialView()
+  // The last member on this device decides the tabs. Someone new sees none until the app knows theirs.
+  const saved = readOfflineProfile()
   return (
     <div className={`app stage-site ${darkMode ? 'theme-dark' : 'theme-light'}`}>
       <a className="skip-link" href="#encore-main">Skip to content</a>
-      <AppHeader activeView={view} darkMode={darkMode} hasPreview={previewViews.some((preview) => preview === view)} loading />
+      <AppHeader activeView={view} darkMode={darkMode} hasFriends={Boolean(saved?.friends_enabled)}
+        hasPreview={Boolean(saved?.commercial_enabled)} hideNavigation={!saved} loading />
       <main id="encore-main" tabIndex={-1} aria-label="Opening Encore" aria-busy="true">
-        <h1 className="sr-only">Opening Encore</h1>
-        <ViewLoading label="Opening Encore" />
+        <OpeningStage label="Opening Encore"><h1 className="sr-only">Opening Encore</h1></OpeningStage>
       </main>
     </div>
   )
 }
 
-function BlockedScreen({ title, message, onSignOut }: { title: string; message: string; onSignOut?: () => void }) {
-  const darkMode = savedThemeIsDark()
+function BlockedScreen({ title, message, ticket, retry = true, onSignOut }: {
+  title: string
+  message: string
+  ticket: string
+  /** Off when trying again would only give the same answer. */
+  retry?: boolean
+  onSignOut?: () => void
+}) {
   return (
-    <div className={`app ${darkMode ? 'theme-dark' : 'theme-light'}`}>
-      <AppHeader activeView={initialView()} darkMode={darkMode} loading />
-      <EncoreStatus title={title} message={message} alert>
-        <button className="button button-primary" type="button" onClick={() => location.reload()}>Try again</button>
-        {onSignOut ? <button className="button button-secondary" type="button" onClick={onSignOut}>Sign out</button> : null}
-        <a href="/privacy.html#help">Get help</a>
-      </EncoreStatus>
-    </div>
+    <main className="blocked" role="alert">
+      <StageLights />
+      <a className="blocked-wordmark" href="/" aria-label="Encore">
+        <svg width="22" height="27" viewBox="0 0 26 32" fill="none" stroke="currentColor" strokeWidth="5" aria-hidden="true"><path d="M3 5H23M3 16H18M3 27H23M3 5V27" /></svg>
+        <span>ENCORE<em>.</em></span>
+      </a>
+      <div className="torn" aria-hidden="true">
+        <div className="torn-main"><span className="ticket-brand">ENCORE<em>.</em></span><strong>{ticket}</strong></div>
+        <div className="torn-stub"><b /></div>
+      </div>
+      <div className="blocked-body">
+        <h1>{title}</h1>
+        <p>{message}</p>
+        <div className="blocked-actions">
+          {retry ? <button className="show-button show-button-primary" type="button" onClick={() => location.reload()}>Try again</button> : null}
+          <a className={`show-button${retry ? '' : ' show-button-primary'}`} href="/privacy.html#help">Get help</a>
+          {onSignOut ? <button className="show-button" type="button" onClick={onSignOut}>Sign out</button> : null}
+        </div>
+      </div>
+    </main>
   )
 }
+
+// Wording set in backend/clerk_auth.py. An invite also fails when the account uses a different email address.
+const INVITE_REFUSED = 'This Encore invitation is no longer valid'
 
 export function SessionError({ message }: { message: string }) {
   const signOut = useEncoreSignOut()
@@ -62,10 +86,12 @@ export function SessionError({ message }: { message: string }) {
     window.history.replaceState(window.history.state, '', url)
     signOut()
   })
-  return <BlockedScreen title="Library unavailable" message={message || 'The concert library could not be reached.'} onSignOut={leave} />
+  if (message === INVITE_REFUSED) return <BlockedScreen title="This invite won’t work" ticket="Not valid" retry={false} onSignOut={leave}
+    message="It may have expired, been used already, or been sent to a different email address. Ask whoever invited you for a new one." />
+  return <BlockedScreen title="Library unavailable" ticket="On hold" message={message || 'The concert library could not be reached.'} onSignOut={leave} />
 }
 
 export function SignInUnavailable() {
-  return <BlockedScreen title="Sign-in unavailable"
+  return <BlockedScreen title="Sign-in unavailable" ticket="On hold"
     message="Check your connection or turn off your ad blocker, then try again." />
 }
