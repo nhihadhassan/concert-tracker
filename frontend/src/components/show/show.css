@@ -150,7 +150,6 @@
   animation: show-sheen 4.5s ease-in-out infinite;
 }
 @keyframes show-sheen { 0%, 25% { transform: translateX(-60%); } 75%, 100% { transform: translateX(60%); } }
-.ticket-back { grid-template-columns: 1fr; place-items: center; background: #ff7149; transform: rotateY(180deg); translate: 0 0 -6px; }
 .ticket-main { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; padding: 0 18px; }
 .ticket-brand { font: 900 1.5rem / 1 'Stage Condensed', 'Arial Narrow', sans-serif; }
 .ticket-brand em, .deck em { color: #e8532b; font-style: normal; }
