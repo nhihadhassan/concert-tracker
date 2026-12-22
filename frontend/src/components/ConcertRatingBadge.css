@@ -94,11 +94,19 @@
   clip-path: polygon(50% 0, 61% 38%, 100% 50%, 61% 62%, 50% 100%, 39% 62%, 0 50%, 39% 38%);
 }
 
-.stats-spotlight-show .concert-rating-badge { display: flex; justify-content: flex-end; }
-.detail-rating-primary > .concert-rating-badge {
-  font: 650 13px / 1.2 system-ui, sans-serif;
-  letter-spacing: normal;
-  text-transform: none;
+/* A score lit in its tier, with no badge or label beside it. The repeated class outranks each page's own number color. */
+.app .tier-score.tier-score[data-tier] {
+  color: var(--badge-light);
+  text-shadow: 0 2px 12px #090a0d, 0 0 24px color-mix(in srgb, var(--badge-light) 45%, transparent);
+}
+.app .tier-score.tier-score[data-tier='miss'] { text-shadow: 0 2px 12px #090a0d; }
+.app .tier-score.tier-score[data-tier='encore'] {
+  text-shadow: 0 2px 12px #090a0d, 0 0 14px color-mix(in srgb, var(--badge-light) 60%, transparent), 0 0 38px color-mix(in srgb, var(--badge-light) 55%, transparent);
+}
+/* Classic details sit on white in the light theme. */
+.app.theme-light .concert-detail-overlay:not(.concert-detail-overlay-stage) .tier-score.tier-score[data-tier] {
+  color: color-mix(in oklab, var(--badge-light) 48%, #1c1014);
+  text-shadow: none;
 }
 
 .concert-rating-preview {
