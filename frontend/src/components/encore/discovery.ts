@@ -42,9 +42,37 @@ const base = '/v1/encore'
 
 export const discoverArtistLink = (artist: string) => `/?view=discover&artist=${encodeURIComponent(artist)}`
 
+const TORONTO = 'America/Toronto'
+
+/** How far a zone's clock is ahead of UTC at a given moment, in milliseconds. */
+const zoneOffset = (instant: number, zone: string) => {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: zone, hourCycle: 'h23',
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit',
+  }).formatToParts(instant)
+  const part = (type: string) => Number(parts.find((entry) => entry.type === type)?.value)
+  return Date.UTC(part('year'), part('month') - 1, part('day'), part('hour'), part('minute'), part('second')) - instant
+}
+
+/** The same moment on a Toronto clock. A show with no time or an unknown zone is left as listed. */
+const inToronto = (date: string, time: string, zone: string | null) => {
+  const wall = Date.parse(`${date}T${time.length === 5 ? `${time}:00` : time}Z`)
+  if (Number.isNaN(wall)) return null
+  if (!zone || zone === TORONTO) return wall
+  try {
+    const instant = wall - zoneOffset(wall - zoneOffset(wall, zone), zone)
+    return instant + zoneOffset(instant, TORONTO)
+  } catch {
+    return wall
+  }
+}
+
+/** Times read as 12-hour Toronto time, so no zone is printed. */
 export const dateLabel = (date: string | null, time: string | null, zone: string | null) => {
   if (!date) return 'Date to be announced'
-  const parsed = new Date(`${date}T12:00:00Z`)
+  const local = time ? inToronto(date, time, zone) : null
+  const parsed = new Date(local ?? Date.parse(`${date}T12:00:00Z`))
   const day = Number.isNaN(parsed.getTime())
     ? date
     : parsed.toLocaleDateString(undefined, {
@@ -54,7 +82,9 @@ export const dateLabel = (date: string | null, time: string | null, zone: string
         year: 'numeric',
         timeZone: 'UTC',
       })
-  return `${day}${time ? ` · ${time}${zone ? ` ${zone}` : ''}` : ''}`
+  if (local === null) return `${day}${time ? ` · ${time}` : ''}`
+  const clock = parsed.toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'UTC' })
+  return `${day} · ${clock}`
 }
 
 export function useEvents(scope: string, filters: Filters) {
