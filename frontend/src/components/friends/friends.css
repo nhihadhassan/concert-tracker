@@ -131,3 +131,15 @@
 .invite-links li { align-items: center; }
 .invite-links small { display: block; }
 .invite-links button { flex: none; }
+
+.friends-panel .invite-shows { display: grid; gap: .5rem; min-width: 0; margin: 0; padding: 0; border: 0; width: 100%; }
+.invite-shows legend { margin-bottom: .25rem; padding: 0; font-weight: 700; }
+.invite-shows p { margin: 0; opacity: .8; }
+.friends-page .invite-shows .invite-show { display: flex; align-items: center; justify-content: space-between; gap: .75rem; width: 100%; min-height: 56px; padding: .65rem .85rem; border: 1px solid #ffffff1f; border-radius: 12px; color: inherit; background: #ffffff0a; font: inherit; text-align: left; cursor: pointer; }
+.friends-page .invite-shows .invite-show span { display: grid; gap: 2px; min-width: 0; }
+.friends-page .invite-shows .invite-show small { opacity: .75; }
+.friends-page .invite-shows .invite-show i { display: grid; flex: none; place-items: center; width: 24px; height: 24px; border: 1px solid #ffffff4d; border-radius: 50%; }
+.friends-page .invite-shows .invite-show[aria-pressed='true'] { border-color: #ef7a55; box-shadow: 0 0 18px #ef7a5540; }
+.friends-page .invite-shows .invite-show[aria-pressed='true'] i { border-color: #ef7a55; color: #21141a; background: #ef7a55; }
+.friends-page .invite-shows .invite-show:focus-visible { outline: 2px solid #ffc79c; outline-offset: 2px; }
+.invite-shows > .button { justify-self: start; }

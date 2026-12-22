@@ -20,3 +20,12 @@ export const addGuests = (existing: string[], raw: string): string[] => {
   }
   return next
 }
+
+/** A first name matches a full one: "Sam" is "Sam Lee" but not "Samantha". */
+export function samePerson(written: string, name: string): boolean {
+  const first = written.toLocaleLowerCase().split(/\s+/).filter(Boolean)
+  const second = name.toLocaleLowerCase().split(/\s+/).filter(Boolean)
+  if (!first.length || !second.length) return false
+  if (first.length === 1 || second.length === 1) return first[0] === second[0]
+  return first.join(' ') === second.join(' ')
+}

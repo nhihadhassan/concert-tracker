@@ -25,6 +25,7 @@ from backend import db_pool
 from backend.account_data import AccountData
 from backend.album_models import StrictAlbumInput
 from backend.encore_operations import moderator_account
+from backend.encore_shared_shows import inviter_shows
 from backend.settings import Settings, commercial_enabled, get_settings
 
 logger = logging.getLogger(__name__)
@@ -42,6 +43,7 @@ _JOINED = "exists (select 1 from public.auth_identities i where i.member_id = l.
 
 class InviteLinkWrite(StrictAlbumInput):
     display_name: str = Field(max_length=80)
+    concert_ids: list[UUID] = Field(default_factory=list, max_length=100)
 
     @field_validator("display_name")
     @classmethod
@@ -131,6 +133,12 @@ def invite_links(rest: AccountData = Depends(moderator_account)):
         ).fetchall()
 
 
+@router.get("/shows")
+def shows_to_suggest(rest: AccountData = Depends(moderator_account)):
+    with rest._connection() as connection:
+        return inviter_shows(connection, rest.library_id, rest.member.user_id)
+
+
 @router.post("")
 def create_invite_link(payload: InviteLinkWrite, rest: AccountData = Depends(moderator_account)):
     settings = get_settings()
@@ -146,10 +154,18 @@ def create_invite_link(payload: InviteLinkWrite, rest: AccountData = Depends(mod
             raise HTTPException(409, "Cancel an unused invite link before making another")
         connection.execute(
             """
-            insert into public.encore_invite_links (token_hash, created_by, display_name)
-            values (%s, %s, %s)
+            insert into public.encore_invite_links
+                (token_hash, created_by, display_name, concert_ids)
+            select %s, %s, %s, coalesce(array_agg(concert_id), '{}')
+            from public.library_concerts where library_id = %s and concert_id = any(%s)
             """,
-            (_hash(token), rest.member.user_id, payload.display_name),
+            (
+                _hash(token),
+                rest.member.user_id,
+                payload.display_name,
+                rest.library_id,
+                payload.concert_ids,
+            ),
         )
     # After the # so the secret never reaches a server log.
     return {"url": f"{settings.clerk_app_origin}/#invite={token}"}

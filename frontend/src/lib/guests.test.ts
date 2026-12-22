@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addGuests, parseGuests, serializeGuests } from './guests'
+import { addGuests, parseGuests, serializeGuests, samePerson } from './guests'
 
 describe('parseGuests', () => {
   it('splits a comma-separated list and trims each name', () => {
@@ -46,5 +46,14 @@ describe('serializeGuests', () => {
 
   it('stores no guests as null rather than an empty string', () => {
     expect(serializeGuests([])).toBeNull()
+  })
+})
+
+describe('samePerson', () => {
+  it('matches a first name to a full name and nothing looser', () => {
+    expect(samePerson('Choyon', 'choyon Ahmed')).toBe(true)
+    expect(samePerson('Sam', 'Samantha')).toBe(false)
+    expect(samePerson('Sam Lee', 'Sam Roy')).toBe(false)
+    expect(samePerson('', 'Sam')).toBe(false)
   })
 })
