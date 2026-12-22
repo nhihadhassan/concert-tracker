@@ -137,7 +137,7 @@ export function HelpChat() {
               <input ref={field} aria-label="Your question" placeholder="Ask a question" maxLength={500} value={question} onChange={(event) => setQuestion(event.target.value)} />
               <button type="submit" aria-label="Send question" disabled={busy || !question.trim()}><SendHorizontal size={18} aria-hidden="true" /></button>
             </form>
-            {service.ai ? <small>AI answers can be wrong. <a href="/privacy.html">Privacy</a></small> : null}
+            {service.ai ? <small>Google AI can be wrong. Don’t share personal details. <a href="/privacy.html">Privacy</a></small> : null}
           </> : tab === 'feedback' ? <form className="help-chat-feedback" onSubmit={(event) => void send(event)}>
             <label>Type<select value={kind} onChange={(event) => setKind(event.target.value)}>
               <option value="idea">Idea</option>
