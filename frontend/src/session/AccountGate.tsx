@@ -4,9 +4,8 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { EncoreLoading, SignInUnavailable } from './SessionScreens'
 import { bindApiSession } from '../lib/api'
 import { SignOutContext } from './AccountActions'
-import { useCinematicMotion } from '../hooks/useCinematicMotion'
 import { SiteFooter } from '../components/SiteFooter'
-import './account.css'
+import { AccountScene } from './AccountScene'
 import { clearOfflineProfile, readOfflineProfile } from './offlineProfile'
 
 // Long enough for a slow connection, short enough to be usable in a venue with none.
@@ -15,7 +14,6 @@ const SIGN_IN_WAIT_MS = 8_000
 function AccountSession({ children }: { children: ReactNode }) {
   const { getToken, isLoaded, isSignedIn, sessionId } = useAuth()
   const { signOut, status } = useClerk()
-  const { disabled } = useCinematicMotion()
   const queryClient = useQueryClient()
   const [boundSession, setBoundSession] = useState<string | null>(null)
   const [waited, setWaited] = useState(false)
@@ -72,25 +70,16 @@ function AccountSession({ children }: { children: ReactNode }) {
     const adminLogin = params.get('view') === 'profile' && params.get('admin') === '1'
     return (
       <div className="encore-account-layout">
-        <main className="encore-account-screen" data-motion-disabled={disabled} aria-label="Sign in to Encore">
-          <div className="encore-account-intro">
-            <a className="encore-account-wordmark" href="/" aria-label="Encore">
-              <img src="/favicon.svg" width="56" height="56" alt="" />
-              <span>ENCORE<span>.</span></span>
-            </a>
-            <p>Your concert and album journal</p>
-          </div>
-          <div className="encore-account-form">
-            {acceptingInvite ? <SignUp routing="hash" /> : (
-              <SignIn routing="hash" forceRedirectUrl={adminLogin ? '/?view=profile&admin=1' : undefined} />
-            )}
-            {acceptingInvite ? (
-              <p className="encore-account-note">By creating an account you agree to the <a href="/terms.html">terms</a> and <a href="/privacy.html">privacy notice</a>.</p>
-            ) : (
-              <p className="encore-account-note">Encore is invite-only. <a href="/privacy.html#help">How to get an account</a></p>
-            )}
-          </div>
-        </main>
+        <AccountScene invite={acceptingInvite}>
+          {acceptingInvite ? <SignUp routing="hash" /> : (
+            <SignIn routing="hash" forceRedirectUrl={adminLogin ? '/?view=profile&admin=1' : undefined} />
+          )}
+          {acceptingInvite ? (
+            <p className="encore-account-note">By creating an account you agree to the <a href="/terms.html">terms</a> and <a href="/privacy.html">privacy notice</a>.</p>
+          ) : (
+            <p className="encore-account-note">Encore is invite-only. <a href="/privacy.html#help">How to get an account</a></p>
+          )}
+        </AccountScene>
         <SiteFooter />
       </div>
     )
