@@ -46,6 +46,8 @@ import './components/AppHeader.css'
 import './components/stage/stage-surfaces.css'
 import './components/encore/encore.css'
 
+interface NoticeAction { label: string; run: () => void }
+
 const StageConcerts = lazy(() => import('./components/stage/StageConcerts').then((module) => ({ default: module.StageConcerts })))
 
 const AlbumJournal = lazy(() => import('./components/AlbumJournal').then((module) => ({
@@ -337,7 +339,7 @@ function ConcertDashboard({ member }: DashboardProps) {
     }
   })
   const [showHiddenConcerts, setShowHiddenConcerts] = useState(false)
-  const [notice, setNotice] = useState<{ message: string; celebratory: boolean } | null>(null)
+  const [notice, setNotice] = useState<{ message: string; celebratory: boolean; action?: NoticeAction } | null>(null)
   const noticeTimer = useRef<number | null>(null)
   const returnFocusConcertId = useRef<string | null>(null)
   const concertOpener = useRef<HTMLElement | null>(null)
@@ -457,16 +459,18 @@ function ConcertDashboard({ member }: DashboardProps) {
     if (!library) return []
     return showHiddenConcerts ? library.concerts : library.concerts.filter((concert) => !hiddenConcerts.has(concert.id))
   }, [hiddenConcerts, library, showHiddenConcerts])
-  const toggleConcertArchiveVisibility = (concert: Concert) => {
-    const hidden = hiddenConcerts.has(concert.id)
-    const next = hidden ? hiddenConcertIds.filter((id) => id !== concert.id) : [...hiddenConcertIds, concert.id]
-    setHiddenConcertIds(next)
-    if (!hidden) setShowHiddenConcerts(false)
-    try {
-      localStorage.setItem(archiveStorageKey, JSON.stringify(next))
-    } catch {
-      // Keep the archive preference active in this session.
-    }
+  const setArchiveHidden = (id: string, hidden: boolean) => {
+    if (hidden) setShowHiddenConcerts(false)
+    setHiddenConcertIds((current) => {
+      const others = current.filter((entry) => entry !== id)
+      const next = hidden ? [...others, id] : others
+      try {
+        localStorage.setItem(archiveStorageKey, JSON.stringify(next))
+      } catch {
+        // Keep the archive preference active in this session.
+      }
+      return next
+    })
   }
   const archiveVisibility = hiddenConcerts.size > 0 ? <label className="archive-visibility">
     <input type="checkbox" checked={showHiddenConcerts} onChange={(event) => setShowHiddenConcerts(event.target.checked)} />
@@ -487,10 +491,27 @@ function ConcertDashboard({ member }: DashboardProps) {
     (library?.concerts ?? []).map((concert) => concert.genre).filter((value): value is string => Boolean(value)),
   )].sort(), [library])
 
-  const flashNotice = (message: string, celebratory = false) => {
+  const flashNotice = (message: string, celebratory = false, action?: NoticeAction) => {
     if (noticeTimer.current !== null) window.clearTimeout(noticeTimer.current)
-    setNotice({ message, celebratory })
-    noticeTimer.current = window.setTimeout(() => setNotice(null), 2600)
+    setNotice({ message, celebratory, action })
+    noticeTimer.current = window.setTimeout(() => setNotice(null), action ? 8000 : 2600)
+  }
+
+  const toggleConcertArchiveVisibility = (concert: Concert) => {
+    if (hiddenConcerts.has(concert.id)) {
+      setArchiveHidden(concert.id, false)
+      flashNotice(`${concert.artist} is back in your archive`)
+      return
+    }
+    setArchiveHidden(concert.id, true)
+    closeConcertOverlay()
+    flashNotice(`${concert.artist} hidden from your archive`, false, {
+      label: 'Undo',
+      run: () => {
+        setArchiveHidden(concert.id, false)
+        setNotice(null)
+      },
+    })
   }
 
   // The rejected change as the form should show it: what was typed, not what the server holds.
@@ -953,7 +974,7 @@ function ConcertDashboard({ member }: DashboardProps) {
       {showBackToTop ? <button className="site-back-to-top" type="button" aria-label="Back to top" onClick={() => window.scrollTo({ top: 0, behavior: stageMotionDisabled ? 'auto' : 'smooth' })}><ArrowUp size={15} aria-hidden="true" /><span>Top</span></button> : null}
       {member.library_id ? <HelpChat /> : null}
       {member.library_id && library ? <Welcome userId={member.user_id} name={member.display_name} eligible={library.concerts.length === 0 && (route.kind === 'stage' || route.kind === 'concerts')} friends={Boolean(member.friends_enabled)} paused={dialogOpen} onAddShow={openNew} /> : null}
-      <AnimatePresence>{notice ? <m.div className={`toast${notice.celebratory ? ' toast-celebration' : ''}`} role="status" initial={{ opacity: 0, y: 12, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8 }} transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}>{notice.celebratory ? <Sparkles size={18} /> : <CheckCircle2 size={18} />}{notice.message}</m.div> : null}</AnimatePresence>
+      <AnimatePresence>{notice ? <m.div className={`toast${notice.celebratory ? ' toast-celebration' : ''}`} role="status" initial={{ opacity: 0, y: 12, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8 }} transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}>{notice.celebratory ? <Sparkles size={18} /> : <CheckCircle2 size={18} />}{notice.message}{notice.action ? <button type="button" className="toast-action" onClick={notice.action.run}>{notice.action.label}</button> : null}</m.div> : null}</AnimatePresence>
     </div>
   )
 }
