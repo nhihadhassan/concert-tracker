@@ -198,21 +198,16 @@
   .app .encore-header .header-actions .export-menu { width: auto; position: static; }
   .app .encore-header .export-menu-popover { top: calc(100% + 4px); right: 0; left: auto; }
   .app .encore-header .encore-navigation { gap: 0; }
+  /* Icon over label, so all six tabs fit a phone without clipping either edge. */
   .app .encore-header .encore-navigation > a,
-  .app .encore-header .encore-profile-trigger { flex: 1; padding: 0 6px; font-size: 11px; gap: 5px; }
-  .app .encore-header .encore-navigation svg { width: 14px; }
+  .app .encore-header .encore-profile-trigger { flex: 1 1 0; min-width: 0; min-height: 52px; flex-direction: column; padding: 6px 1px; font-size: 11px; gap: 4px; }
+  .app .encore-header .encore-navigation svg { width: 16px; }
 }
 @media (max-width: 380px) {
   .app .encore-header .header-inner { width: calc(100% - 24px); }
   .app .encore-header .header-actions .button { padding: 0 8px; font-size: 11px; gap: 4px; }
   .app .encore-header .header-actions .button-icon { width: 44px; padding: 0; }
   .encore-header .header-member { display: none; }
-}
-
-@media (max-width: 380px) {
-  .app .encore-header .encore-navigation > a,
-  .app .encore-header .encore-profile-trigger { padding-inline: 4px; gap: 3px; }
-  .app .encore-header .encore-navigation svg { width: 12px; }
 }
 
 .app .encore-header .encore-preview-nav {
