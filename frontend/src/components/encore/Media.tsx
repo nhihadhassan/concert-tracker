@@ -5,6 +5,9 @@ import { Dropdown } from '../Dropdown'
 import type { Concert } from '../../types'
 import { StagePageHero } from './StageArtwork'
 import { formatMediaSize, preparePhotoUpload } from './mediaUpload'
+import { stageDate } from '../stage/stageDate'
+import { RecapPhoto } from './RecapPhoto'
+import { RecapUploader } from './RecapUploader'
 import './media.css'
 
 type MediaItem = {
@@ -52,12 +55,12 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   return response.json() as Promise<T>
 }
 
-function PhotoUploadFields({ multiple = false }: { multiple?: boolean }) {
+function PhotoUploadFields() {
   return (
     <>
       <label>
-        {multiple ? 'Photos' : 'Photo'}
-        <input name="upload" type="file" multiple={multiple} accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" required />
+        Photo
+        <input name="upload" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" required />
       </label>
       <label>
         Photo quality
@@ -124,6 +127,15 @@ function MediaPreview({
       if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
   }, [id, status, scope, load, attempt])
+  if (kind === 'recap_photo' && status !== 'rejected') return (
+    <article className="recap-photo" ref={card}>
+      <RecapPhoto id={id} url={url} caption={item.caption} isMine={item.is_mine} audience={item.audience}
+        onAudienceChange={onAudienceChange} onRemove={onRemove} onReport={onReport}>
+        {url ? <img src={url} alt={item.caption || 'Concert recap photo'} /> : null}
+        {error ? <p role="alert">{error}</p> : null}
+      </RecapPhoto>
+    </article>
+  )
   const extension = kind === 'clip' ? (item.mime_type === 'video/webm' ? 'webm' : 'mp4') : 'jpg'
   return (
     <article className="encore-media-item" ref={card}>
@@ -167,12 +179,6 @@ function MediaPreview({
             ? 'Rejected'
             : 'Saved'} · {formatMediaSize(item.size_bytes)}
       </p>
-      {item.is_mine && item.kind === 'recap_photo' && onAudienceChange ? (
-        <label>
-          Who can see this?
-          <Dropdown label="Who can see this?" value={item.audience} onChange={(value) => onAudienceChange(value as 'private' | 'friends')} options={[{ value: 'private', label: 'Only me' }, { value: 'friends', label: 'Friends' }]} />
-        </label>
-      ) : null}
       <div className="encore-media-actions">
         {status !== 'rejected' && url ? (
           <a href={url} download={`encore-${id}.${extension}`}>Download</a>
@@ -291,57 +297,6 @@ export function Media({
     }
   }
 
-  const uploadRecap = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    const limits = capabilities.data
-    if (!limits) return
-    const form = event.currentTarget
-    const fields = new FormData(form)
-    const input = form.elements.namedItem('upload')
-    if (!(input instanceof HTMLInputElement) || !input.files?.length) return
-    const files = [...input.files]
-    const path = '/recaps'
-    const saved = media.data?.filter((item) => item.is_mine && item.kind === 'recap_photo').length ?? 0
-    const room = limits.recap_photos - saved
-    if (files.length > room) {
-      setUploadError({ path, message: room > 0
-        ? `You can add ${room} more ${room === 1 ? 'photo' : 'photos'} to this show.`
-        : `This show already has ${limits.recap_photos} photos. Remove one to add another.` })
-      return
-    }
-    setBusy(true)
-    setUploadError(null)
-    setError('')
-    const failed: { file: File; message: string }[] = []
-    for (const [index, file] of files.entries()) {
-      setNotice(files.length === 1 ? 'Uploading your photo…' : `Uploading photo ${index + 1} of ${files.length}…`)
-      try {
-        const body = new FormData(form)
-        body.set('upload', await preparePhotoUpload(file, fields.get('quality'), limits.photo_upload_bytes))
-        await request<MediaItem>(path, { method: 'POST', body })
-      } catch (reason) {
-        failed.push({ file, message: reason instanceof Error ? reason.message : 'Upload failed. Try again.' })
-      }
-    }
-    const added = files.length - failed.length
-    setNotice(added ? `Added ${added} ${added === 1 ? 'photo' : 'photos'}.` : '')
-    if (failed.length) {
-      // Keep only the photos that still need uploading, so trying again adds no duplicates.
-      try {
-        const rest = new DataTransfer()
-        for (const { file } of failed) rest.items.add(file)
-        input.files = rest.files
-      } catch {
-        input.value = ''
-      }
-      setUploadError({ path, message: files.length === 1
-        ? failed[0].message
-        : `Not added: ${failed.map(({ file, message }) => `${file.name} (${message})`).join(', ')}` })
-    } else form.reset()
-    await queryClient.invalidateQueries({ queryKey: key })
-    setBusy(false)
-  }
-
   const decideSeatView = async (id: string, decision: 'approve' | 'reject') => {
     setBusy(true)
     setError('')
@@ -374,49 +329,38 @@ export function Media({
     }
   }
 
+  const photos = (media.data ?? []).filter((item) => item.kind === 'recap_photo' && item.status !== 'rejected')
+  const others = (media.data ?? []).filter((item) => !photos.includes(item) && (item.kind !== 'seat_view' || item.status === 'rejected'))
+
   return (
     <main className="encore-preview encore-media">
       <StagePageHero label="Photo recaps" title={concert?.artist} image={concert?.image}>
         {concert ? (
           <p>
-            {concert.venue} · {concert.date}
+            {concert.venue} · {stageDate(concert.date)}
           </p>
         ) : null}
-        <a href="/?view=profile">Back to profile</a>
+        <div className="encore-actions">
+          {concertId ? <a href={`/?concert=${encodeURIComponent(concertId)}`}>Back to show</a> : <a href="/?view=profile">Back to profile</a>}
+        </div>
       </StagePageHero>
-      {capabilities.data ? (
-        <p className="encore-media-meta">
-          Storage and daily downloads · {formatMediaSize(capabilities.data.concert_bytes)} per concert
-          {' · '}{formatMediaSize(capabilities.data.account_bytes)} per account
-        </p>
-      ) : null}
       {capabilities.error ? <p role="alert">{capabilities.error.message}</p> : null}
-      {concertId && capabilities.data?.recaps ? (
-        <form className="encore-media-form" onSubmit={(event) => void uploadRecap(event)}>
-          <input type="hidden" name="concert_id" value={concertId} />
-          <PhotoUploadFields multiple />
-          <label>
-            Caption
-            <input name="caption" maxLength={500} />
-          </label>
-          <label>
-            Who can see this?
-            <Dropdown name="audience" label="Who can see this?" defaultValue="private" options={[{ value: 'private', label: 'Only me' }, { value: 'friends', label: 'Friends' }]} />
-          </label>
-          <label className="encore-media-consent">
-            <input name="consent" type="checkbox" value="true" required />
-            I have permission to share these photos.
-          </label>
-          {uploadError?.path === "/recaps" ? <p role="alert">{uploadError.message}</p> : null}
-          <button type="submit" disabled={busy}>Add photos</button>
-        </form>
+      {concertId && capabilities.data?.recaps && !media.isLoading ? (
+        <RecapUploader concertId={concertId} limit={capabilities.data.recap_photos}
+          room={capabilities.data.recap_photos - photos.filter((item) => item.is_mine).length}
+          uploadBytes={capabilities.data.photo_upload_bytes}
+          send={(body) => request<MediaItem>('/recaps', { method: 'POST', body })}
+          onSaved={() => queryClient.invalidateQueries({ queryKey: key })} />
       ) : !concertId ? (
-        <p>Open a concert to add a recap.</p>
+        <div className="encore-empty">
+          <p>Open a show to add photos.</p>
+          <div className="encore-pills"><a href="/">Your shows</a></div>
+        </div>
       ) : null}
       {notice ? <p role="status">{notice}</p> : null}
       {busy ? <progress aria-label="Uploading or saving media" /> : null}
       {error ? <p role="alert">{error}</p> : null}
-      {media.isLoading ? <p role="status">Loading recaps…</p> : null}
+      {media.isLoading ? <p role="status">Loading photos…</p> : null}
       {media.error ? <p role="alert">{media.error.message}</p> : null}
       {capabilities.data?.seat_views ? (() => {
         const seatViews = (media.data ?? []).filter((item) => item.kind === 'seat_view' && item.status === 'available')
@@ -448,18 +392,29 @@ export function Media({
           </section>
         )
       })() : null}
-      <div className="encore-media-grid">
-        {media.data?.filter((item) => item.kind !== 'seat_view' || item.status === 'rejected').map((item) => (
-          <MediaPreview
-            scope={scope}
-            key={`${scope}:${item.id}:${item.status}`}
-            item={item}
-            onRemove={() => void remove(item.id)}
-            onReport={() => setReporting(item.id)}
-            onAudienceChange={(nextAudience) => void changeAudience(item.id, nextAudience)}
-          />
-        ))}
-      </div>
+      {photos.length ? (
+        <section className="recap-gallery" aria-labelledby="recap-gallery-heading">
+          <header>
+            <h2 id="recap-gallery-heading">{concertId ? 'From this show' : 'Your photos'}</h2>
+            <span>{photos.length} {photos.length === 1 ? 'photo' : 'photos'}</span>
+          </header>
+          <div className="recap-photos">
+            {photos.map((item) => (
+              <MediaPreview scope={scope} key={`${scope}:${item.id}:${item.status}`} item={item}
+                onRemove={() => void remove(item.id)} onReport={() => setReporting(item.id)}
+                onAudienceChange={(nextAudience) => void changeAudience(item.id, nextAudience)} />
+            ))}
+          </div>
+        </section>
+      ) : null}
+      {others.length ? (
+        <div className="encore-media-grid">
+          {others.map((item) => (
+            <MediaPreview scope={scope} key={`${scope}:${item.id}:${item.status}`} item={item}
+              onRemove={() => void remove(item.id)} onReport={() => setReporting(item.id)} />
+          ))}
+        </div>
+      ) : null}
       {reporting ? (
         <form onSubmit={(event) => void sendReport(event)} className="encore-media-report">
           <label>

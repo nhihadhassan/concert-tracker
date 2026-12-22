@@ -57,3 +57,153 @@
 @media (max-width: 480px) {
   .encore-media-form, .encore-media-prototype-form, .encore-media-report { padding: .75rem; }
 }
+
+/* Recap photos: pick, look, then add. */
+.encore-preview.encore-media { gap: 2rem; }
+.recap-uploader { display: grid; gap: 1rem; min-width: 0; }
+.encore-preview.encore-media > .recap-uploader { margin-top: 2rem; padding: 0; }
+.recap-uploader form { display: grid; gap: 1.75rem; min-width: 0; }
+.encore-media .recap-uploader :is(.recap-drop, .recap-pick-more label) input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.recap-drop {
+  position: relative;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: .4rem;
+  min-height: clamp(13rem, 30vw, 19rem);
+  border-radius: .6rem;
+  background:
+    radial-gradient(ellipse 60% 85% at 50% -8%, #ffd8a72e, transparent 72%),
+    linear-gradient(#211820, #141116);
+  color: #f5eee7;
+  transition: background-color .2s ease;
+}
+.recap-drop svg { margin-bottom: .35rem; color: #ffd2ad; }
+.encore-preview.encore-media .recap-drop strong { color: #f5eee7; font: 900 2.4rem/1 'Stage Condensed', 'Arial Narrow', sans-serif; text-transform: uppercase; }
+.recap-drop span { color: #c4b7af; font-size: .9rem; }
+.encore-preview.encore-media .recap-drop:hover strong { color: #ffd2ad; }
+.recap-uploader label:focus-within:has(input[type='file']:focus-visible) { outline: 3px solid #ffb28f; outline-offset: 3px; }
+
+.recap-picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(30%, 9.5rem), 1fr));
+  gap: .6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.recap-picks > li {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: .35rem;
+  background: #211820;
+  color: #c4b7af;
+}
+.recap-picks img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: opacity .25s ease; }
+.recap-picks [data-state='sending'] img, .recap-picks [data-state='saved'] img { opacity: .4; }
+.recap-picks [data-state='failed'] { box-shadow: inset 0 0 0 2px #ff8a70; }
+.recap-picks [data-state='failed'] img { opacity: .5; }
+.recap-picks > li > * { grid-area: 1 / 1; }
+.recap-picks :is([data-state='sending'], [data-state='saved']) > svg { visibility: hidden; }
+.recap-pick-state { z-index: 1; color: #fff8f0; }
+.recap-picks [data-state='sending'] .recap-pick-state svg { animation: recap-turn .9s linear infinite; }
+@keyframes recap-turn { to { transform: rotate(1turn); } }
+.encore-media .recap-picks button {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff8f0;
+}
+.recap-picks button svg { box-sizing: content-box; padding: 5px; border-radius: 50%; background: #0f0b0fb3; }
+.recap-pick-more label { position: absolute; inset: 0; display: grid; place-items: center; }
+
+.recap-problems { display: grid; gap: .4rem; margin: 0; padding: 0; list-style: none; color: #ffb9a6; font-size: .9rem; }
+.recap-uploader p { margin: 0; }
+.recap-details { display: grid; gap: 1.5rem; min-width: 0; max-width: 44rem; margin: 0; padding: 0; border: 0; }
+.recap-caption, .recap-choice legend { color: #c4b7af; font-size: .875rem; font-weight: 600; }
+.recap-caption { display: grid; gap: .5rem; }
+.encore-preview.encore-media .recap-caption input {
+  min-height: 48px;
+  padding: .6rem 0;
+  border: 0;
+  border-bottom: 1px solid #f5eee733;
+  border-radius: 0;
+  background: none;
+  color: #f5eee7;
+  font-size: 1rem;
+}
+.encore-preview.encore-media .recap-caption input:focus-visible { outline: 0; border-bottom-color: #ffd2ad; box-shadow: 0 1px #ffd2ad; }
+.recap-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1.5rem; }
+.recap-choice { min-width: 0; margin: 0; padding: 0; border: 0; }
+.recap-choice legend { margin-bottom: .5rem; padding: 0; }
+.recap-choice > div { display: flex; gap: 4px; padding: 4px; border-radius: 2rem; background: #1a1418; }
+.recap-choice label { position: relative; flex: 1; }
+.encore-preview.encore-media .recap-choice input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; opacity: 0; cursor: pointer; }
+.recap-choice span { display: grid; place-items: center; min-height: 44px; border-radius: 2rem; color: #f5eee7; font-size: .95rem; transition: background .18s ease, color .18s ease; }
+.recap-choice input:checked + span { background: #f0dfd1; color: #1c1217; font-weight: 700; }
+.recap-choice input:focus-visible + span { outline: 3px solid #ffb28f; outline-offset: 2px; }
+.encore-preview.encore-media .recap-consent { display: flex; grid-template-columns: none; align-items: center; gap: .75rem; min-height: 44px; }
+.encore-media .recap-consent input { flex: none; width: 1.35rem; height: 1.35rem; accent-color: #f0dfd1; }
+.encore-media .recap-submit {
+  justify-content: center;
+  width: 100%;
+  max-width: 24rem;
+  min-height: 54px;
+  border: 0;
+  border-radius: 2rem;
+  background: #f0dfd1;
+  color: #1c1217;
+  font-size: 1rem;
+  font-weight: 700;
+}
+.encore-media .recap-submit:hover { background: #ffcca6; }
+.recap-full { color: #c4b7af; }
+
+.encore-preview.encore-media > .recap-gallery { margin-top: 1rem; padding: 0; }
+.recap-gallery > header > span { color: #c4b7af; font-size: .9rem; }
+.recap-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(46%, 15rem), 1fr)); gap: 1.75rem .9rem; }
+.recap-photo { min-width: 0; }
+.recap-photo-frame { display: grid; place-items: center; aspect-ratio: 4 / 5; overflow: hidden; border-radius: .35rem; background: linear-gradient(145deg, #2b1f2a, #171318); }
+.recap-photo-frame img { width: 100%; height: 100%; object-fit: cover; animation: recap-arrive .4s ease-out; }
+@keyframes recap-arrive { from { opacity: 0; } }
+.recap-photo-frame p { margin: 0; padding: 1rem; font-size: .85rem; text-align: center; }
+.recap-photo-caption { margin: .65rem 0 0; font-size: .92rem; line-height: 1.45; overflow-wrap: anywhere; }
+.recap-photo-actions { display: flex; align-items: center; justify-content: space-between; margin-top: .2rem; }
+.recap-photo-tools { display: flex; margin-left: auto; }
+.encore-media .recap-photo-actions :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  min-width: 40px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #c4b7af;
+  font-size: .82rem;
+}
+.encore-media .recap-photo-actions :is(button, a):hover { color: #f5eee7; }
+.encore-media .recap-photo-actions .recap-photo-confirm { color: #ffb9a6; font-weight: 700; }
+@media (prefers-reduced-motion: reduce) {
+  .recap-photo-frame img, .recap-picks [data-state='sending'] .recap-pick-state svg { animation: none; }
+}
+[data-encore-motion='false'] :is(.recap-photo-frame img, .recap-pick-state svg) { animation: none; }
