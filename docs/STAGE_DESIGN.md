@@ -52,7 +52,7 @@ fill empty space. Artist names and actual show information provide the content.
 
 | Feature | Required behavior |
 | --- | --- |
-| Opening stage | Use the existing featured-concert selector and the personal library. Show the next eligible concert, falling back to the latest attended show. Keep huge type, drifting artwork/haze, moving spotlights, and the foreground ticket. Handle an empty library with an Add concert action. |
+| Opening stage | Use the existing featured-concert selector and the personal library. Show the next eligible concert, falling back to the latest attended show. Keep huge type, drifting artwork/haze, moving spotlights, and the foreground ticket. With no concerts at all, show only the blank ticket (it opens Add concert) plus links to discovery and CSV import; leave out search, filters, Replay, and the archive until there is something in them. |
 | Poster hover | Spring tilt, artwork zoom/saturation, blurred colour spill, and one quick light sweep. Keyboard focus also reveals the treatment. Information must not depend on hover; touch remains fully usable. |
 | Show entrance | Expand the selected artwork through a shared view transition where supported, then reveal detail layers with a brief warm flare. Reuse the existing details and actions. Unsupported browsers get a working dialog with the normal entrance fallback. |
 | Concert strip | Repeat real artists and dates in a continuous desktop ribbon that pauses on hover. Use a static, horizontally scrollable strip on phones, with motion paused, and during keyboard navigation. Keep the focused concert visible. Any visible entry, including a repeated desktop entry, opens its concert. |
@@ -69,6 +69,15 @@ fill empty space. Artist names and actual show information provide the content.
 Replay uses a quiet synthesized pulse only after explicit sound opt-in. It is not a music
 stream, Spotify playback, or a promise of beat detection. Manual navigation must work with
 motion disabled. Replay uses personal attendance, not every attended record in the shared library.
+
+## Opening and blocked screens
+
+The ticket from sign-up carries through the app's start. While the library loads, the ticket is
+scanned at the door; it waits 0.3s so a fast start never flashes it, and after 8s offers Reload.
+Show only the tabs the last member on the device had, never a guess. When someone cannot get in,
+show a torn ticket, what happened, and only actions that can help: a refused invitation offers
+help and sign out, not a retry. These screens have no navigation. All of it lives in
+`frontend/src/components/show/` and `frontend/src/session/SessionScreens.tsx`.
 
 ## Motion language
 
@@ -103,6 +112,7 @@ Paths below are relative to the repository root.
 | --- | --- |
 | `frontend/src/App.tsx` | Query-string routes, lazy Stage loading, shared library/filter props, concert opening/closing, history, and focus restoration. |
 | `frontend/src/components/stage/StageConcerts.tsx` | Hero, floating/flip ticket, ribbon, year filters, poster archive, and Replay eligibility. |
+| `frontend/src/components/stage/StageEmpty.tsx` and `stage-empty.css` | The first-visit Concerts page, for a library with no shows. |
 | `frontend/src/components/stage/StageReplay.tsx` | Native fullscreen dialog, playback/manual navigation, opt-in audio and cleanup. |
 | `frontend/src/components/stage/stage.css` | Stage tokens, composition, responsive rules, effects, scoped detail theme, and reduced-motion overrides. |
 | `frontend/src/components/stage/stage-surfaces.css` | Approved shared dialog, album journal/editor, detail, Stats, Wrapped, and Classic companion styling, scoped to `.stage-surface`. |
