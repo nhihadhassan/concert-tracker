@@ -31,6 +31,7 @@ type Capabilities = {
   clips: boolean
   clip_compression: boolean
   photo_upload_bytes: number
+  recap_photos: number
   clip_upload_bytes: number
   clip_original_bytes: number
   concert_bytes: number
@@ -51,12 +52,12 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   return response.json() as Promise<T>
 }
 
-function PhotoUploadFields() {
+function PhotoUploadFields({ multiple = false }: { multiple?: boolean }) {
   return (
     <>
       <label>
-        Photo
-        <input name="upload" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" required />
+        {multiple ? 'Photos' : 'Photo'}
+        <input name="upload" type="file" multiple={multiple} accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" required />
       </label>
       <label>
         Photo quality
@@ -290,6 +291,57 @@ export function Media({
     }
   }
 
+  const uploadRecap = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const limits = capabilities.data
+    if (!limits) return
+    const form = event.currentTarget
+    const fields = new FormData(form)
+    const input = form.elements.namedItem('upload')
+    if (!(input instanceof HTMLInputElement) || !input.files?.length) return
+    const files = [...input.files]
+    const path = '/recaps'
+    const saved = media.data?.filter((item) => item.is_mine && item.kind === 'recap_photo').length ?? 0
+    const room = limits.recap_photos - saved
+    if (files.length > room) {
+      setUploadError({ path, message: room > 0
+        ? `You can add ${room} more ${room === 1 ? 'photo' : 'photos'} to this show.`
+        : `This show already has ${limits.recap_photos} photos. Remove one to add another.` })
+      return
+    }
+    setBusy(true)
+    setUploadError(null)
+    setError('')
+    const failed: { file: File; message: string }[] = []
+    for (const [index, file] of files.entries()) {
+      setNotice(files.length === 1 ? 'Uploading your photo…' : `Uploading photo ${index + 1} of ${files.length}…`)
+      try {
+        const body = new FormData(form)
+        body.set('upload', await preparePhotoUpload(file, fields.get('quality'), limits.photo_upload_bytes))
+        await request<MediaItem>(path, { method: 'POST', body })
+      } catch (reason) {
+        failed.push({ file, message: reason instanceof Error ? reason.message : 'Upload failed. Try again.' })
+      }
+    }
+    const added = files.length - failed.length
+    setNotice(added ? `Added ${added} ${added === 1 ? 'photo' : 'photos'}.` : '')
+    if (failed.length) {
+      // Keep only the photos that still need uploading, so trying again adds no duplicates.
+      try {
+        const rest = new DataTransfer()
+        for (const { file } of failed) rest.items.add(file)
+        input.files = rest.files
+      } catch {
+        input.value = ''
+      }
+      setUploadError({ path, message: files.length === 1
+        ? failed[0].message
+        : `Not added: ${failed.map(({ file, message }) => `${file.name} (${message})`).join(', ')}` })
+    } else form.reset()
+    await queryClient.invalidateQueries({ queryKey: key })
+    setBusy(false)
+  }
+
   const decideSeatView = async (id: string, decision: 'approve' | 'reject') => {
     setBusy(true)
     setError('')
@@ -340,9 +392,9 @@ export function Media({
       ) : null}
       {capabilities.error ? <p role="alert">{capabilities.error.message}</p> : null}
       {concertId && capabilities.data?.recaps ? (
-        <form className="encore-media-form" onSubmit={(event) => void upload(event, '/recaps')}>
+        <form className="encore-media-form" onSubmit={(event) => void uploadRecap(event)}>
           <input type="hidden" name="concert_id" value={concertId} />
-          <PhotoUploadFields />
+          <PhotoUploadFields multiple />
           <label>
             Caption
             <input name="caption" maxLength={500} />
@@ -353,10 +405,10 @@ export function Media({
           </label>
           <label className="encore-media-consent">
             <input name="consent" type="checkbox" value="true" required />
-            I have permission to share this photo.
+            I have permission to share these photos.
           </label>
           {uploadError?.path === "/recaps" ? <p role="alert">{uploadError.message}</p> : null}
-          <button type="submit" disabled={busy}>Add photo</button>
+          <button type="submit" disabled={busy}>Add photos</button>
         </form>
       ) : !concertId ? (
         <p>Open a concert to add a recap.</p>

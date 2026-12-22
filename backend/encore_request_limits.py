@@ -15,7 +15,7 @@ from backend.supabase_rest import get_rest_client
 
 Operation = Literal["upload", "download", "message", "report", "discovery"]
 REQUESTS_PER_MINUTE: dict[Operation, int] = {
-    "upload": 8,
+    "upload": 20,  # Room for a full recap picked at once.
     "download": 60,
     "message": 15,
     "report": 8,
