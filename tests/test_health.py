@@ -77,6 +77,7 @@ def test_api_exposes_only_reviewed_write_routes() -> None:
         ("PUT", "/v1/encore/followers/{handle}"),
         ("POST", "/v1/encore/invite-links"),
         ("DELETE", "/v1/encore/invite-links/{link_id}"),
+        ("POST", "/v1/encore/shared-shows"),
         ("POST", "/v1/invite-links/claim"),
         ("PUT", "/v1/encore/favorites/{kind}/{subject_id}"),
         ("PUT", "/v1/encore/listens/{album_id}/{listened_on}"),

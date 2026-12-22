@@ -78,3 +78,19 @@
 }
 .welcome .show[data-still='true'] .welcome-body { animation: none; }
 @media (prefers-reduced-motion: reduce) { .welcome-body { animation: none; } }
+
+/* Suggested shows need the room the prop would take. */
+.welcome-stage[data-list] { grid-template-rows: auto auto; align-content: start; }
+.welcome-stage[data-list] .welcome-body { grid-row: 2; }
+.welcome-shows { display: grid; gap: 10px; margin: 16px 0 0; padding: 0; list-style: none; }
+.welcome-shows button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px; border: 1px solid #ffffff1f; border-radius: 14px; color: #f5eee7; background: #17141acc; font: inherit; text-align: left; cursor: pointer; }
+.welcome-shows img, .welcome-show-blank { flex: none; width: 56px; height: 56px; border-radius: 8px; object-fit: cover; }
+.welcome-show-blank { background: linear-gradient(140deg, #ef7a55, #3b1d3a); }
+.welcome-shows button > span:not(.welcome-show-blank) { display: grid; flex: 1; gap: 3px; min-width: 0; }
+.welcome-shows strong { overflow-wrap: anywhere; font-size: 1.05rem; }
+.welcome-shows small { color: #cbbdb8; }
+.welcome-shows i { display: grid; flex: none; place-items: center; width: 26px; height: 26px; border: 1px solid #ffffff4d; border-radius: 50%; }
+.welcome-shows button[aria-pressed='true'] { border-color: #ef7a55; box-shadow: 0 0 22px #ef7a5547; }
+.welcome-shows button[aria-pressed='true'] i { border-color: #ef7a55; color: #21141a; background: #ef7a55; }
+.welcome-shows button[aria-pressed='false'] { opacity: 0.6; }
+@media (min-width: 900px) { .welcome-stage[data-list] { grid-template-columns: minmax(0, 40rem); justify-content: center; } }

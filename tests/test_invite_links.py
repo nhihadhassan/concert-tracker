@@ -1,6 +1,7 @@
 """One-time invite links, from making one to joining, and the ways someone could misuse one."""
 
 from concurrent.futures import ThreadPoolExecutor
+from uuid import uuid4
 
 import httpx
 import pytest
@@ -160,3 +161,40 @@ def test_two_people_opening_one_link_at_once_leave_one_account(lab):
     old, new = lab.sent
     assert lab.join("old", old["email_address"], old).status_code == 403
     assert lab.join("new", new["email_address"], new).status_code == 200
+
+
+def test_only_the_picked_shows_are_offered_to_the_new_member(lab):
+    owner = lab.headers["owner"]
+    lab.db.execute(
+        """
+        update public.concerts set status = 'Attended', companions = 'Ryan Lee, Mia',
+            notes = 'Private note', seat = 'Row 1', price = 90,
+            image_url = 'https://example.invalid/art.jpg'
+        where id = %s
+        """,
+        (lab.past,),
+    )
+    listed = lab.client.get(f"{LINKS}/shows", headers=owner).json()
+    assert {"Ryan Lee", "Mia"} <= set(next(r for r in listed if r["id"] == str(lab.past))["with"])
+    assert lab.client.get(f"{LINKS}/shows", headers=lab.headers["partner"]).status_code == 404
+
+    body = {"display_name": "Ryan", "concert_ids": [str(lab.past), str(uuid4())]}
+    token = lab.client.post(LINKS, headers=owner, json=body).json()["url"].split("#invite=")[1]
+    assert lab.claim(token, "ryan@example.invalid").status_code == 200
+    assert lab.join("ryan", "ryan@example.invalid", lab.sent[0]).status_code == 200
+    ryan, shared = lab.signed("ryan"), f"{PREVIEW}/shared-shows"
+
+    offer = lab.client.get(shared, headers=ryan).json()
+    assert [row["id"] for row in offer["shows"]] == [str(lab.past)]
+    assert set(offer["shows"][0]) == {"id", "artist", "date", "venue", "image"}
+    # Nobody else is offered them.
+    assert lab.client.get(shared, headers=lab.headers["visitor"]).json()["shows"] == []
+
+    wanted = {"ids": [str(lab.past)]}
+    assert lab.client.post(shared, headers=lab.headers["visitor"], json=wanted).status_code == 404
+    assert lab.client.post(shared, headers=ryan, json=wanted).json() == {"added": 1}
+    assert lab.client.post(shared, headers=ryan, json=wanted).status_code == 404
+    (mine,) = lab.client.get("/v1/library", headers=ryan).json()["concerts"]
+    assert mine["status"] == "Attended" and mine["id"] != str(lab.past)
+    assert mine["companions"] and mine["image"] == "https://example.invalid/art.jpg"
+    assert (mine["notes"], mine["seat"], mine["price"]) == (None, None, None)

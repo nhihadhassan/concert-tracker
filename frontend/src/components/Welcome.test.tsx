@@ -43,4 +43,19 @@ describe('Welcome', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(localStorage.getItem('encore-welcome:new')).toBe('1')
   })
+
+  it('suggests the shows the inviter picked and adds the ticked ones', async () => {
+    const show = (id: string, artist: string) => ({ id, artist, date: '2026-06-12', venue: 'Rogers Centre', image: null })
+    vi.mocked(apiRequest).mockImplementation((path, init) => Promise.resolve(
+      init?.method === 'POST' ? { added: 1 } : path === '/v1/encore/shared-shows' ? { from: 'Alex Lee', shows: [show('a', 'First Act'), show('b', 'Second Act')] } : { handle: null }))
+    const onAdded = vi.fn()
+    render(<Welcome {...props} onAdded={onAdded} />)
+    click('Get started')
+    await screen.findByRole('heading', { name: 'You werethere.' })
+    fireEvent.click(screen.getByRole('button', { name: /Second Act/ }))
+    click('Add 1 show')
+    await screen.findByLabelText('Your handle')
+    expect(onAdded).toHaveBeenCalled()
+    expect(apiRequest).toHaveBeenCalledWith('/v1/encore/shared-shows', { method: 'POST', body: '{"ids":["a"]}' })
+  })
 })
