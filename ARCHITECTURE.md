@@ -62,8 +62,10 @@ denials and request limits at the edge.
 
 Postgres stores media ownership, audience, status, file size, and storage location. FastAPI
 authorizes access, sanitizes photos, and enforces concert and account quotas before writing to
-the dedicated private R2 bucket or the local preview filesystem. Household clips stay on the
-local host. FastAPI serves protected files. Postgres serializes shared storage and daily read
+the dedicated private R2 bucket or the local preview filesystem. Clips are
+converted and trimmed in the browser, then go straight to R2 through a short-lived signed link, and
+FastAPI checks the stored file before anyone can see it. FastAPI serves protected photos and hands
+out signed playback links for clips. Postgres serializes shared storage and daily read
 reservations and enforces per-account and environment-wide media request limits. Read reservations
 commit before the storage request so a slow object read cannot hold the deployment's quota lock.
 The production Neon integration is scoped to Production, and the separate rehearsal project has

@@ -6,7 +6,7 @@ const accept = 'image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.hei
 
 type Pick = { id: number; file: File; url: string; state: 'ready' | 'sending' | 'saved' | 'failed'; message?: string }
 
-function Choice<T extends string>({ name, legend, options }: {
+export function Choice<T extends string>({ name, legend, options }: {
   name: string
   legend: string
   options: readonly { value: T; label: string }[]

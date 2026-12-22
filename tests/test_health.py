@@ -112,10 +112,11 @@ def test_api_exposes_only_reviewed_write_routes() -> None:
         ("DELETE", "/v1/encore/media/profile-photos/{slot}"),
         ("POST", "/v1/encore/media/seat-views"),
         ("POST", "/v1/encore/media/clips"),
+        ("POST", "/v1/encore/media/clips/{media_id}/finish"),
         ("DELETE", "/v1/encore/media/{media_id}"),
         ("PUT", "/v1/encore/media/{media_id}/audience"),
         ("POST", "/v1/encore/media/{media_id}/report"),
         ("POST", "/v1/encore/media/seat-views/{media_id}/review/{decision}"),
-            ("POST", "/v1/help/ask"),
-            ("POST", "/v1/help/feedback"),
+        ("POST", "/v1/help/ask"),
+        ("POST", "/v1/help/feedback"),
     }

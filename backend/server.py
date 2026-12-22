@@ -13,6 +13,7 @@ from backend.calculation_routes import router as calculation_router
 from backend.discovery_routes import router as discovery_router
 from backend.encore_activity import commercial_account
 from backend.encore_activity import router as encore_activity_router
+from backend.encore_clips import router as encore_clips_router
 from backend.encore_curation import router as encore_curation_router
 from backend.encore_discover import router as encore_discover_router
 from backend.encore_groups import router as encore_groups_router
@@ -129,7 +130,12 @@ app.include_router(encore_activity_router)
 app.include_router(encore_curation_router)
 app.include_router(encore_discover_router)
 app.include_router(encore_operations_router)
-for preview_router in (encore_groups_router, encore_import_router, encore_media_router):
+for preview_router in (
+    encore_groups_router,
+    encore_import_router,
+    encore_clips_router,
+    encore_media_router,
+):
     app.include_router(preview_router, dependencies=[Depends(commercial_account)])
 
 

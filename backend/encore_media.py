@@ -23,7 +23,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.formparsers import MultiPartException
 from starlette.types import Message
 
-from backend import encore_clip_compression, encore_photo_storage
+from backend import encore_photo_storage
 from backend.account_data import AccountData
 from backend.encore_request_limits import limit_requests, reserve_request
 from backend.friends_routes import account
@@ -35,10 +35,12 @@ PHOTO_LIMIT = 12
 PHOTO_FORMATS = {"JPEG", "MPO", "PNG", "WEBP", "HEIF"}
 PHOTO_BYTES_LIMIT = 12_000_000
 HOSTED_PHOTO_BYTES_LIMIT = 4_000_000
-CLIP_BYTES_LIMIT = 50_000_000
+CLIP_LIMIT = 3
+CLIP_SECONDS = 30
+CLIP_BYTES_LIMIT = 25_000_000
 CONCERT_QUOTA_BYTES = 100_000_000
 ACCOUNT_QUOTA_BYTES = 2_000_000_000
-CLIP_ACCOUNT_QUOTA_BYTES = 100_000_000
+CLIP_ACCOUNT_QUOTA_BYTES = 500_000_000
 DEPLOYMENT_STORAGE_LIMIT_BYTES = 5_000_000_000
 DEPLOYMENT_DAILY_DOWNLOAD_LIMIT_BYTES = 2_000_000_000
 LEGACY_CONCERT = UUID(int=0)
@@ -57,9 +59,7 @@ class MediaTransferRoute(APIRoute):
                 return await handle(request)
 
             await run_in_threadpool(reserve_request, request, "upload")
-            upload_limit = (
-                CONCERT_QUOTA_BYTES if self.path.endswith("/clips") else _photo_upload_limit()
-            )
+            upload_limit = _photo_upload_limit()
             body_limit = upload_limit + 64_000  # File bytes plus the multipart fields.
             too_large = f"Upload must be {upload_limit // 1_000_000} MB or smaller"
             content_length = request.headers.get("content-length")
@@ -145,9 +145,6 @@ def media_capabilities(
     user: PublicUser = Depends(current_user), rest: AccountData = Depends(account)
 ):
     photo_backend = _photo_backend()
-    clips = _filesystem_available() and _enabled_for_household(
-        user, "ENCORE_HOUSEHOLD_CLIPS_ENABLED"
-    )
     with rest._connection() as connection:
         profile_photos = photo_backend is not None and _profile_photo_table_exists(connection)
     return {
@@ -155,17 +152,17 @@ def media_capabilities(
         "seat_views": (
             photo_backend is not None and _enabled_for_household(user, "ENCORE_SEAT_VIEWS_ENABLED")
         ),
-        "clips": clips,
+        "clips": clips_enabled(),
         "profile_photos": profile_photos,
-        "clip_compression": clips and encore_clip_compression.available(),
         "storage_mode": {
             "r2": "cloudflare-r2",
             "local": "local-private-filesystem",
         }.get(photo_backend, "unavailable"),
         "photo_upload_bytes": _photo_upload_limit(),
         "recap_photos": PHOTO_LIMIT,
-        "clip_upload_bytes": CONCERT_QUOTA_BYTES,
-        "clip_original_bytes": CLIP_BYTES_LIMIT,
+        "recap_clips": CLIP_LIMIT,
+        "clip_seconds": CLIP_SECONDS,
+        "clip_upload_bytes": CLIP_BYTES_LIMIT,
         "concert_bytes": CONCERT_QUOTA_BYTES,
         "account_bytes": ACCOUNT_QUOTA_BYTES,
     }
@@ -176,6 +173,13 @@ def _enabled_for_household(user: PublicUser, feature: str) -> bool:
         os.getenv(feature, "").strip().lower() == "true"
         and os.getenv("ENCORE_HOUSEHOLD_LIBRARY_ID", "").strip() == str(user.library_id)
         and bool(user.library_id)
+    )
+
+
+def clips_enabled() -> bool:
+    """Clips upload straight from the browser to R2, so they need it and an explicit switch."""
+    return (
+        os.getenv("ENCORE_CLIPS_ENABLED", "").strip().lower() == "true" and _photo_backend() == "r2"
     )
 
 
@@ -261,9 +265,9 @@ def _visible(
             %s and m.status = 'pending_review' and m.kind = 'seat_view'
           ))
           and (m.owner_id = %s or (
-            m.kind in ('seat_view', 'clip') and m.library_id = %s
+            m.kind = 'seat_view' and m.library_id = %s
           ) or (
-            m.kind = 'recap_photo' and m.audience = 'friends' and exists (
+            m.kind in ('recap_photo', 'clip') and m.audience = 'friends' and exists (
               select 1 from public.friendships f
               where f.first_member = least(m.owner_id, %s::uuid)
                 and f.second_member = greatest(m.owner_id, %s::uuid)
@@ -294,7 +298,7 @@ def _visible(
         raise HTTPException(404, "Media not found")
     if row["kind"] == "seat_view" and not _enabled_for_household(user, "ENCORE_SEAT_VIEWS_ENABLED"):
         raise HTTPException(404, "Media not found")
-    if row["kind"] == "clip" and not _enabled_for_household(user, "ENCORE_HOUSEHOLD_CLIPS_ENABLED"):
+    if row["kind"] == "clip" and not clips_enabled():
         raise HTTPException(404, "Media not found")
     return row
 
@@ -366,7 +370,9 @@ def _save(
             kind,
             audience,
             caption,
-            encore_photo_storage.object_key(media_id) if storage_backend == "r2" else media_id.hex,
+            encore_photo_storage.object_key(media_id, kind)
+            if storage_backend == "r2"
+            else media_id.hex,
             mime_type,
             size_bytes,
             consent_scope,
@@ -420,7 +426,7 @@ def _check_quota(
     if usage["concert_used"] + addition > CONCERT_QUOTA_BYTES:
         raise HTTPException(413, "This concert has reached its 100 MB storage limit")
     if clip and usage["clip_used"] + addition > CLIP_ACCOUNT_QUOTA_BYTES:
-        raise HTTPException(413, "You reached the household clip experiment's 100 MB limit")
+        raise HTTPException(413, "Your 500 MB video limit has been reached")
     if usage["deployment_used"] + addition > DEPLOYMENT_STORAGE_LIMIT_BYTES:
         raise HTTPException(413, "Encore media storage is full. Remove an upload to free space.")
 
@@ -494,9 +500,9 @@ def list_media(
                               where owner.user_id = m.owner_id and owner.is_active
                                   and owner.deleted_at is null)
                   and (m.owner_id = %s or (
-                    m.kind in ('seat_view', 'clip') and m.library_id = %s
+                    m.kind = 'seat_view' and m.library_id = %s
                   ) or (
-                    m.kind = 'recap_photo' and m.audience = 'friends' and exists (
+                    m.kind in ('recap_photo', 'clip') and m.audience = 'friends' and exists (
                       select 1 from public.friendships f
                       where f.first_member = least(m.owner_id, %s::uuid)
                         and f.second_member = greatest(m.owner_id, %s::uuid)
@@ -542,10 +548,7 @@ def list_media(
                 row["kind"] != "seat_view"
                 or _enabled_for_household(user, "ENCORE_SEAT_VIEWS_ENABLED")
             )
-            and (
-                row["kind"] != "clip"
-                or _enabled_for_household(user, "ENCORE_HOUSEHOLD_CLIPS_ENABLED")
-            )
+            and (row["kind"] != "clip" or clips_enabled())
         ]
         return [_record(row) for row in rows]
 
@@ -655,64 +658,6 @@ def submit_seat_view(
     return item
 
 
-@transfer_router.post("/clips", response_model=MediaItem)
-def upload_clip(
-    concert_id: UUID = Form(...),
-    caption: str = Form("", max_length=500),
-    recording_consent: bool = Form(...),
-    publication_consent: bool = Form(...),
-    quality: Literal["original", "720p", "1080p"] = Form("original"),
-    upload: UploadFile = File(...),
-    user: PublicUser = Depends(current_user),
-    rest: AccountData = Depends(account),
-):
-    _require_filesystem_storage()
-    if not _enabled_for_household(user, "ENCORE_HOUSEHOLD_CLIPS_ENABLED"):
-        raise HTTPException(404, "Household clips are not enabled")
-    if not recording_consent or not publication_consent:
-        raise HTTPException(400, "Confirm recording and household publication consent")
-    _assert_concert(rest, concert_id)
-    limit = CLIP_BYTES_LIMIT if quality == "original" else CONCERT_QUOTA_BYTES
-    content = upload.file.read(limit + 1)
-    if len(content) > limit:
-        raise HTTPException(413, f"Clips must be {limit // 1_000_000} MB or smaller")
-    mime_type = upload.content_type
-    if content[4:8] == b"ftyp" and (
-        mime_type == "video/mp4" or (quality != "original" and mime_type == "video/quicktime")
-    ):
-        container = "mov"
-    elif mime_type == "video/webm" and content.startswith(b"\x1a\x45\xdf\xa3"):
-        container = "matroska"
-    else:
-        raise HTTPException(415, "Use an MP4 or WebM clip, or compress a QuickTime clip")
-    if quality != "original":
-        content = encore_clip_compression.compress(
-            content, container, int(quality[:-1]), CLIP_BYTES_LIMIT
-        )
-        mime_type = "video/mp4"
-    media_id = uuid4()
-    with rest._connection() as connection:
-        _check_quota(connection, user.user_id, concert_id, len(content), clip=True)
-        _save(
-            connection,
-            media_id=media_id,
-            user=user,
-            kind="clip",
-            audience="private",
-            caption=caption.strip(),
-            concert_id=concert_id,
-            mime_type=mime_type,
-            size_bytes=len(content),
-            consent_scope="recording_and_household_share",
-            metadata={},
-        )
-        _write_media(media_id, content)
-        row = connection.execute(
-            "select * from public.encore_media where id = %s", (media_id,)
-        ).fetchone()
-    return _record(row)
-
-
 @transfer_router.get("/{media_id}/content")
 def get_content(
     media_id: UUID, user: PublicUser = Depends(current_user), rest: AccountData = Depends(account)
@@ -727,9 +672,12 @@ def get_content(
                 user.role == "owner" and _enabled_for_household(user, "ENCORE_SEAT_VIEWS_ENABLED")
             ),
         )
-        maximum = CLIP_BYTES_LIMIT if row["kind"] == "clip" else PHOTO_BYTES_LIMIT
+        if row["kind"] == "clip":
+            raise HTTPException(
+                404, "Media not found"
+            )  # Clips play from storage, not through here.
         size = row["size_bytes"]
-        if size > maximum:
+        if size > PHOTO_BYTES_LIMIT:
             raise HTTPException(413, "This media file exceeds the download size limit")
         if row["storage_backend"] == "r2":
             if (
@@ -767,7 +715,7 @@ def remove_media(
 ):
     with rest._connection() as connection:
         row = connection.execute(
-            "select storage_backend, storage_bucket, concert_id from public.encore_media "
+            "select kind, storage_backend, storage_bucket, concert_id from public.encore_media "
             "where id = %s and owner_id = %s and deleted_at is null",
             (media_id, user.user_id),
         ).fetchone()
@@ -782,7 +730,7 @@ def remove_media(
         if deleted is None:
             raise HTTPException(404, "Media not found")
         if row["storage_backend"] == "r2":
-            encore_photo_storage.delete(media_id, row["storage_bucket"])
+            encore_photo_storage.delete(media_id, row["storage_bucket"], row["kind"])
         else:
             _require_filesystem_storage()
             _storage_path(media_id).unlink(missing_ok=True)
@@ -801,11 +749,12 @@ def update_audience(
             raise HTTPException(404, "Media not found")
         row = connection.execute(
             "update public.encore_media set audience = %s where id = %s and owner_id = %s "
-            "and kind = 'recap_photo' and deleted_at is null returning id",
+            "and (kind = 'recap_photo' or consent_scope = 'clip_share') "
+            "and deleted_at is null returning id",
             (payload.audience, media_id, user.user_id),
         ).fetchone()
     if row is None:
-        raise HTTPException(404, "Recap photo not found")
+        raise HTTPException(404, "Media not found")
     return {"audience": payload.audience}
 
 

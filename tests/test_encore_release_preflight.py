@@ -42,10 +42,8 @@ def test_partial_r2_fails_and_redacts_values():
 
 
 def test_household_and_commercial_activation_checks():
-    assert (
-        as_map("local-fixture", {"ENCORE_HOUSEHOLD_CLIPS_ENABLED": "true"})["profile flags"]
-        == "FAIL"
-    )
+    assert as_map("local-fixture", {"ENCORE_SEAT_VIEWS_ENABLED": "true"})["profile flags"] == "FAIL"
+    assert as_map("local-fixture", {"ENCORE_CLIPS_ENABLED": "true"})["clips"] == "FAIL"
     hosted = as_map("hosted-friends", {"ENCORE_COMMERCIAL_ENABLED": "true"})
     assert hosted["commercial dependencies"] == "FAIL"
     assert hosted["media credentials"] == "FAIL"

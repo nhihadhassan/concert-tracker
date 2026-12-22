@@ -2,11 +2,17 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { encoreFetch } from '../../lib/api'
+import { convertClip, readClip } from './clipConvert'
+import { sendClip } from './mediaUpload'
 import { Media } from './Media'
 
 vi.mock('../../lib/api', () => ({ encoreFetch: vi.fn() }))
 vi.mock('./mediaUpload', async (original) => ({
-  ...await original<typeof import('./mediaUpload')>(), preparePhotoUpload: vi.fn(async (file: File) => file),
+  ...await original<typeof import('./mediaUpload')>(), preparePhotoUpload: vi.fn(async (file: File) => file), sendClip: vi.fn(async () => undefined),
+}))
+vi.mock('./clipConvert', () => ({
+  readClip: vi.fn(async () => ({ duration: 95, strip: 'data:image/jpeg;base64,' })),
+  convertClip: vi.fn(async () => new Blob(['clip'], { type: 'video/mp4' })),
 }))
 
 const photo = (name: string) => new File(['photo'], name, { type: 'image/jpeg' })
@@ -62,4 +68,70 @@ it('takes only as many photos as the show has room for', async () => {
   await choose(...['1', '2', '3', '4'].map((name) => photo(`${name}.jpeg`)))
   expect(screen.getByRole('alert')).toHaveTextContent('This show has room for 3 more photos, so 1 was left out.')
   expect(screen.getByRole('button', { name: 'Add 3 photos' })).toBeInTheDocument()
+})
+
+const videos = { clips: true, recap_clips: 3, clip_seconds: 30, clip_upload_bytes: 25_000_000 }
+let steps: string[]
+function serveVideos(saved: object[] = []) {
+  steps = []
+  HTMLMediaElement.prototype.pause = vi.fn()
+  vi.mocked(sendClip).mockReset().mockResolvedValue(undefined)
+  vi.mocked(convertClip).mockClear()
+  vi.mocked(encoreFetch).mockImplementation(async (path, options) => {
+    if (path.endsWith('/capabilities')) return Response.json(videos)
+    if (path.endsWith('/playback')) return Response.json({ url: 'https://storage.test/clip', download_url: 'https://storage.test/save' })
+    if (!options?.method) return Response.json(saved)
+    steps.push(`${options.method} ${path.replace('/v1/encore/media', '')}`)
+    return Response.json({ id: 'v1', upload_url: 'https://storage.test/put' })
+  })
+}
+async function chooseVideo() {
+  render(<QueryClientProvider client={new QueryClient()}><Media scope="member:library" concertId="show" /></QueryClientProvider>)
+  fireEvent.change(await screen.findByLabelText('Choose a video'), { target: { files: [new File(['video'], 'IMG.mov', { type: 'video/quicktime' })] } })
+}
+
+it('trims a long video, sends it to storage, and starts it as private', async () => {
+  serveVideos()
+  await chooseVideo()
+  fireEvent.change(await screen.findByLabelText('Choose 30 seconds'), { target: { value: '12' } })
+  expect(screen.getByText('0:12 to 0:42')).toBeInTheDocument()
+  submit('Add video')
+  expect(await screen.findByText('Added 1 video.')).toBeInTheDocument()
+  expect(vi.mocked(convertClip).mock.calls[0][1]).toMatchObject({ start: 12, seconds: 30 })
+  expect(vi.mocked(sendClip).mock.calls[0][0]).toBe('https://storage.test/put')
+  expect(steps).toEqual(['POST /clips', 'POST /clips/v1/finish'])
+  const [, sent] = vi.mocked(encoreFetch).mock.calls.find(([path]) => path.endsWith('/clips'))!
+  expect(JSON.parse(String(sent!.body))).toMatchObject({ concert_id: 'show', audience: 'private', size_bytes: 4 })
+})
+
+it('gives back the place of a failed upload and tries again without converting twice', async () => {
+  serveVideos()
+  vi.mocked(sendClip).mockRejectedValueOnce(new Error('The upload was interrupted.'))
+  await chooseVideo()
+  await screen.findByRole('button', { name: 'Add video' })
+  submit('Add video')
+  expect(await screen.findByRole('alert')).toHaveTextContent('The upload was interrupted.')
+  submit('Try again')
+  expect(await screen.findByText('Added 1 video.')).toBeInTheDocument()
+  expect(steps).toEqual(['POST /clips', 'DELETE /v1', 'POST /clips', 'POST /clips/v1/finish'])
+  expect(convertClip).toHaveBeenCalledTimes(1)
+})
+
+it('explains a video this browser cannot open', async () => {
+  serveVideos()
+  vi.mocked(readClip).mockRejectedValueOnce(new Error('This browser cannot open this video.'))
+  await chooseVideo()
+  expect(await screen.findByRole('alert')).toHaveTextContent('This browser cannot open this video.')
+  expect(screen.getByLabelText('Choose a video')).toBeEnabled()
+})
+
+it('counts saved videos toward the limit and shows no uploader without the feature', async () => {
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
+  const clip = (id: string) => ({ id, kind: 'clip', audience: 'private', caption: '', status: 'available', is_mine: true })
+  serveVideos([clip('a'), clip('b'), clip('c')])
+  render(<QueryClientProvider client={new QueryClient()}><Media scope="member:library" concertId="show" /></QueryClientProvider>)
+  expect(await screen.findByText('This show has all 3 videos. Remove one to add another.')).toBeInTheDocument()
+  expect(screen.getByText('3 videos')).toBeInTheDocument()
+  expect(screen.getAllByRole('button', { name: 'Remove video' })).toHaveLength(3)
+  vi.unstubAllGlobals()
 })

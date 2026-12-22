@@ -37,3 +37,26 @@ export async function preparePhotoUpload(file: File, quality: FormDataEntryValue
     URL.revokeObjectURL(url)
   }
 }
+
+export function formatClipTime(seconds: number): string {
+  const whole = Math.round(seconds)
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`
+}
+
+/** Puts a clip straight into storage. Only XMLHttpRequest reports how much has been sent. */
+export function sendClip(url: string, clip: Blob, signal: AbortSignal, onProgress: (portion: number) => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest()
+    const stop = () => request.abort()
+    request.open('PUT', url)
+    request.setRequestHeader('Content-Type', 'video/mp4')
+    request.upload.onprogress = ({ loaded, total }) => onProgress(total ? loaded / total : 0)
+    request.onload = () => request.status >= 200 && request.status < 300 ? resolve() : reject(new Error('The video could not be uploaded. Try again.'))
+    request.onerror = () => reject(new Error('The upload was interrupted. Check your connection and try again.'))
+    request.onabort = () => reject(new DOMException('Cancelled', 'AbortError'))
+    request.onloadend = () => signal.removeEventListener('abort', stop)
+    signal.addEventListener('abort', stop)
+    if (signal.aborted) return reject(new DOMException('Cancelled', 'AbortError'))
+    request.send(clip)
+  })
+}
