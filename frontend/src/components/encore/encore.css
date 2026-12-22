@@ -2,7 +2,7 @@
 .encore-journal-tools {
   --encore-ink: #f5eee7;
   --encore-muted: #c4b7af;
-  --encore-link: #ff9d83;
+  --encore-link: #f5eee7;
   --encore-surface: #1a1418;
   --encore-line: #584141;
   color: var(--encore-ink);
@@ -539,53 +539,6 @@
   margin-block-start: 0.25rem;
 }
 
-.encore-hero-navigation {
-  position: absolute;
-  inset: auto var(--encore-gutter) 0.85rem auto;
-  display: flex;
-  align-items: center;
-  border-radius: 999px;
-  background: #130d13a8;
-}
-
-.encore-hero-navigation button {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  color: var(--encore-ink);
-  background: transparent;
-  border: 0;
-  border-radius: 50%;
-  cursor: pointer;
-}
-
-.encore-hero-dot::before {
-  content: '';
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #f5eee77a;
-}
-
-.encore-hero-dot[aria-current='true']::before,
-.encore-hero-dot:hover::before {
-  width: 9px;
-  height: 9px;
-  background: #ffab91;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .encore-hero-pause:not([data-paused='true']) {
-    opacity: 0;
-  }
-  .encore-page-hero:hover .encore-hero-pause,
-  .encore-hero-navigation:focus-within .encore-hero-pause {
-    opacity: 1;
-  }
-}
-
 .encore-home-section-links {
   display: flex;
   flex-wrap: wrap;
@@ -984,3 +937,50 @@
     border-color: #ff966f80;
   }
 }
+
+/* Links read as quiet buttons, not coloured text. Only links inside a sentence stay underlined. */
+.encore-preview a { text-decoration: none; }
+.encore-preview :is(p, li) a:not([class]) { text-decoration: underline; text-decoration-thickness: 1px; }
+
+.encore-preview section > header > a,
+.encore-preview > header > a,
+.encore-preview .encore-actions > a:not(.encore-hero-cta),
+.encore-preview .encore-pills > a {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  min-height: 44px;
+  padding: 0 1.1rem;
+  border: 1px solid #f5eee729;
+  border-radius: 2rem;
+  background: #f5eee70d;
+  color: var(--encore-ink);
+  font-size: .9rem;
+  font-weight: 600;
+  overflow-wrap: normal;
+  transition: background .18s ease, border-color .18s ease;
+}
+
+.encore-preview section > header > a:hover,
+.encore-preview .encore-actions > a:not(.encore-hero-cta):hover,
+.encore-preview .encore-pills > a:hover { border-color: #f5eee766; background: #f5eee71a; }
+
+.encore-pills { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.25rem; }
+
+.encore-empty {
+  padding: 1.5rem 1.35rem;
+  border-radius: 1rem;
+  background: #f5eee70a;
+  line-height: 1.6;
+}
+.encore-preview .encore-empty p { margin: 0; }
+.encore-empty .encore-pills { margin-top: 1rem; }
+
+/* Room to breathe. */
+.encore-preview.encore-home > section,
+.encore-preview.encore-diary > section { margin-top: 3rem; padding: 0; }
+.encore-preview.encore-home section > header,
+.encore-preview.encore-diary section > header { justify-content: space-between; margin-bottom: 1.25rem; }
+.encore-preview.encore-home > .encore-page-hero { min-height: 0; padding-block: 3.5rem 2.75rem; }
+.encore-preview.encore-home > .encore-page-hero-with-art { min-height: 24rem; }
+.encore-home > .encore-page-hero .encore-actions { margin-top: 1.5rem; }

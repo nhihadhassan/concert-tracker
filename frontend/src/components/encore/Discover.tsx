@@ -409,7 +409,7 @@ export function UpcomingConcerts({
   return (
     <section className="encore-home-section" aria-labelledby="upcoming-nearby-title">
       <header>
-        <h2 id="upcoming-nearby-title">Upcoming near you</h2>
+        <h2 id="upcoming-nearby-title">Near you</h2>
         <Dropdown
           className="encore-nearby-range"
           label="Upcoming timeframe"
@@ -418,10 +418,6 @@ export function UpcomingConcerts({
           options={nearbyRanges}
         />
       </header>
-      <nav className="encore-home-section-links" aria-label="Concert discovery">
-        <a href={`/?view=discover&days=${days}`}>See more</a>
-        <a href="/?view=profile#profile-settings">Refine your taste</a>
-      </nav>
       <ArtistFeedbackStatus actions={artistActions} />
       {result.isLoading ? (
         <p role="status">Loading upcoming shows…</p>
@@ -443,8 +439,12 @@ export function UpcomingConcerts({
           ))}
         </div>
       ) : (
-        <p>No upcoming shows found for your area.</p>
+        <div className="encore-empty"><p>No upcoming shows found for your area.</p></div>
       )}
+      <nav className="encore-pills" aria-label="Concert discovery">
+        <a href={`/?view=discover&days=${days}`}>See all shows</a>
+        <a href="/?view=profile#profile-settings">Refine your taste</a>
+      </nav>
     </section>
   )
 }
@@ -486,8 +486,8 @@ export function UpcomingReleases({ scope }: { scope: string }) {
   return (
     <section className="encore-home-section" aria-labelledby="upcoming-albums-title">
       <header>
-        <h2 id="upcoming-albums-title">Upcoming albums</h2>
-        <a href="/?view=discover&section=releases">Release calendar</a>
+        <h2 id="upcoming-albums-title">New albums</h2>
+        <a href="/?view=discover&section=releases">Calendar</a>
       </header>
       {result.isLoading ? (
         <p>Loading release dates…</p>
@@ -497,7 +497,7 @@ export function UpcomingReleases({ scope }: { scope: string }) {
         <ReleaseCards releases={releases} scope={scope} preview />
       ) : (
         <>
-          <p role="status">{releaseEmptyMessage(result.data?.catalog)}</p>
+          <div className="encore-empty"><p role="status">{releaseEmptyMessage(result.data?.catalog)}</p></div>
           <RecentlyReleased scope={scope} />
         </>
       )}

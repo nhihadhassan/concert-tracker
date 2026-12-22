@@ -8,22 +8,11 @@ import { ProfileJournal } from './ProfileJournal'
 import { ProfilePhotoSettings } from './ProfilePhotos'
 import { loadProfilePhotos, profilePhotosKey, useProfilePhotoUrl } from './useProfilePhotos'
 import { PosterLink, StagePageHero } from './StageArtwork'
-import { apiRequest } from '../../lib/api'
 import { encoreKey, jsonWrite, previewRequest, useFavorites } from './api'
 import { Dropdown } from '../Dropdown'
+import { names, savePreferences, type Preferences } from './preferences'
+import { ProfileSetup } from './ProfileSetup'
 import './ProfileJournal.css'
-
-interface Preferences {
-  handle: string | null
-  profile_name: string | null
-  metro: 'Toronto' | null
-  radius_km: number
-  favorite_artists: string[]
-  favorite_venues: string[]
-  favorite_genres: string[]
-  show_profile: boolean
-  onboarding_completed: boolean
-}
 
 interface ProfileSummary {
   handle: string
@@ -102,66 +91,37 @@ function ProfileLookup({ scope, initialHandle }: { scope: string; initialHandle?
   )
 }
 
-const names = (value: string) =>
-  value
-    .split(',')
-    .map((item) => item.trim())
-    .filter(Boolean)
-
-function PreferencesForm({
-  scope,
-  initial,
-  setup,
-}: {
-  scope: string
-  initial: Preferences
-  setup: boolean
-}) {
+function PreferencesForm({ scope, initial }: { scope: string; initial: Preferences }) {
   const client = useQueryClient()
   const [handle, setHandle] = useState(initial.handle ?? '')
   const [profileName, setProfileName] = useState(initial.profile_name ?? '')
-  const [metro, setMetro] = useState(initial.metro ?? '')
+  const [metro, setMetro] = useState<'' | 'Toronto'>(initial.metro ?? '')
   const [radius, setRadius] = useState(initial.radius_km)
   const [showProfile, setShowProfile] = useState(initial.show_profile)
   const [artists, setArtists] = useState(initial.favorite_artists.join(', '))
   const [venues, setVenues] = useState(initial.favorite_venues.join(', '))
   const [genres, setGenres] = useState(initial.favorite_genres.join(', '))
   const save = useMutation({
-    mutationFn: async (skip: boolean) => {
-      if (!skip && !initial.handle && handle) {
-        await apiRequest('/v1/friends/profile', jsonWrite('PUT', { handle }), undefined, scope)
-      }
-      const body = skip
-        ? {
-            metro: initial.metro,
-            radius_km: initial.radius_km,
-            profile_name: initial.profile_name,
-            favorite_artists: initial.favorite_artists,
-            favorite_venues: initial.favorite_venues,
-            favorite_genres: initial.favorite_genres,
-            show_profile: initial.show_profile,
-          }
-        : {
-            metro: metro || null,
-            radius_km: radius,
-            profile_name: profileName || null,
-            show_profile: showProfile,
-            favorite_artists: names(artists),
-            favorite_venues: names(venues),
-            favorite_genres: names(genres),
-          }
-      await previewRequest(scope, '/preferences', jsonWrite('PUT', { ...body, onboarding_completed: true }))
-    },
+    mutationFn: () => savePreferences(scope, initial, {
+      handle,
+      profile_name: profileName || null,
+      metro: metro || null,
+      radius_km: radius,
+      show_profile: showProfile,
+      favorite_artists: names(artists),
+      favorite_venues: names(venues),
+      favorite_genres: names(genres),
+    }),
     onSuccess: () => client.invalidateQueries({ queryKey: encoreKey(scope) }),
   })
   return (
     <section aria-labelledby="encore-your-profile">
-      <h2 id="encore-your-profile">{setup ? 'Set up your profile' : 'Your profile'}</h2>
+      <h2 id="encore-your-profile">Your profile</h2>
       <form
         className="encore-form-grid"
         onSubmit={(event) => {
           event.preventDefault()
-          save.mutate(false)
+          save.mutate()
         }}
       >
         {initial.handle ? (
@@ -226,27 +186,10 @@ function PreferencesForm({
           <button type="submit" className="button button-primary" disabled={save.isPending}>
             Save profile
           </button>
-          {setup && !initial.onboarding_completed ? (
-            <button
-              className="button button-secondary"
-              type="button"
-              disabled={save.isPending}
-              onClick={() => save.mutate(true)}
-            >
-              Skip setup
-            </button>
-          ) : null}
         </div>
       </form>
       {save.isSuccess ? <p role="status">Profile saved.</p> : null}
       {save.error ? <p role="alert">{save.error.message}</p> : null}
-      {setup ? (
-        <div className="encore-actions">
-          <a href="/?view=diary&import=1#import-history">Import concert history</a>
-          <a href="/?view=diary">Log a past show</a>
-          <a href="/?view=discover">Explore upcoming shows</a>
-        </div>
-      ) : null}
     </section>
   )
 }
@@ -514,6 +457,15 @@ export function Profile({
   const heroArt = banner || favoriteArt || recentArt || favoriteAlbum?.image_url || albums.find((album) => album.image_url)?.image_url
   const profile = preferences.data
   const name = profile?.profile_name || memberName
+  if (setup)
+    return (
+      <main className="encore-preview">
+        {preferences.isPending ? <p role="status">Loading your profile…</p> : null}
+        {preferences.error ? <p role="alert">{preferences.error.message}</p> : null}
+        {profile ? <ProfileSetup scope={scope} initial={profile} memberName={memberName}
+          seenArtists={[...new Set(attended.map((concert) => concert.artist))].slice(0, 8)} /> : null}
+      </main>
+    )
   const initials = name.trim().split(/\s+/).slice(0, 2).map((part) => Array.from(part)[0]).join('')
   const year = String(new Date().getFullYear())
 
@@ -529,15 +481,12 @@ export function Profile({
         {profile?.handle || profile?.metro ? (
           <p>{[profile.handle ? `@${profile.handle}` : null, profile.metro].filter(Boolean).join(' · ')}</p>
         ) : null}
-        {!setup ? (
-          <a className="profile-edit-link" href="#profile-settings" onClick={() => setPreferencesOpen(true)}>
-            Edit profile
-          </a>
-        ) : null}
+        <a className="profile-edit-link" href="#profile-settings" onClick={() => setPreferencesOpen(true)}>
+          Edit profile
+        </a>
       </StagePageHero>
       {preferences.isPending ? <p role="status">Loading your profile…</p> : null}
       {preferences.error ? <p role="alert">{preferences.error.message}</p> : null}
-      {setup && profile ? <PreferencesForm scope={scope} initial={profile} setup /> : null}
       <ProfileJournal attended={attended} favorites={favoriteShows} catalog={catalog} memberId={memberId}
         loadingFavorites={favorites.isPending} favoritesError={favorites.error?.message} />
       <nav className="encore-profile-menu" aria-label="Profile shortcuts">
@@ -586,7 +535,7 @@ export function Profile({
         <summary>
           Profile preferences <ArrowUpRight size={16} aria-hidden="true" />
         </summary>
-        {!setup && profile ? <PreferencesForm scope={scope} initial={profile} setup={false} /> : null}
+        {profile ? <PreferencesForm scope={scope} initial={profile} /> : null}
         {preferencesOpen && photos.data ? <ProfilePhotoSettings scope={scope} photos={photos.data} /> : null}
         {preferencesOpen && photos.error ? <p role="alert">{photos.error.message}</p> : null}
         {preferencesOpen ? <ArtistPreferenceSettings scope={scope} /> : null}

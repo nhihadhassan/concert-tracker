@@ -1,0 +1,133 @@
+.encore-preview .stub {
+  --stub-paper: #f3e6da;
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  width: min(100%, 30rem);
+  overflow: hidden;
+  border-radius: .7rem;
+  background: linear-gradient(150deg, #fff7ee, var(--stub-paper) 55%, #f4cdb4);
+  color: #1c1217;
+  text-align: left;
+  text-decoration: none;
+  box-shadow: 0 14px 30px #0008;
+  transition: transform .2s ease;
+}
+
+.encore-preview a.stub:hover { transform: translateY(-2px) rotate(-.4deg); }
+
+.encore-preview .stub-body {
+  display: grid;
+  flex: 1;
+  gap: .4rem;
+  min-width: 0;
+  padding: 1.15rem 1.35rem;
+  border-right: 2px dashed #1c121740;
+}
+
+.encore-preview .stub-body:last-child { border-right: 0; }
+
+.stub-note {
+  font-size: .72rem;
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: #a23a1c;
+}
+
+.stub strong {
+  font: 900 clamp(1.5rem, 6vw, 2rem)/.95 'Stage Condensed', 'Arial Narrow', sans-serif;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+.stub-meta { font-size: .85rem; font-weight: 500; }
+
+.stub-art { position: relative; flex: 0 0 5.5rem; min-height: 5.5rem; }
+.stub-art .encore-artwork { position: absolute; inset: 0; border-radius: 0; }
+.stub-art img { width: 100%; height: 100%; object-fit: cover; }
+
+.encore-preview .stub-action {
+  justify-self: start;
+  min-height: 44px;
+  margin-top: .4rem;
+  padding-inline: 1.1rem;
+  border: 0;
+  border-radius: .3rem;
+  background: #1c1217;
+  color: #f5eee7;
+  font-weight: 700;
+}
+
+.stub-stack { display: grid; gap: 1rem; }
+.stub-ghost {
+  display: block;
+  width: min(100%, 30rem);
+  height: 3rem;
+  border-radius: .7rem;
+  background: #f3e6da;
+  opacity: .14;
+}
+.stub-ghost + .stub-ghost { opacity: .06; }
+
+.encore-home > .encore-page-hero .stub { margin-top: 1.2rem; }
+
+/* Nearby shows read as a row of posters. */
+.encore-home [aria-labelledby='upcoming-nearby-title'] .encore-poster-grid {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-columns: none;
+  grid-auto-columns: min(62vw, 15rem);
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  padding-bottom: .5rem;
+  scrollbar-width: none;
+}
+.encore-home [aria-labelledby='upcoming-nearby-title'] .encore-nearby-show { scroll-snap-align: start; }
+
+.encore-diary > .encore-page-hero { min-height: clamp(11rem, 22vw, 18rem); overflow: visible; }
+.encore-diary .encore-page-hero-content { position: relative; }
+
+.diary-more { position: absolute; right: 0; bottom: 0; }
+.diary-more summary {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--encore-line);
+  border-radius: 2rem;
+  list-style: none;
+  cursor: pointer;
+}
+.diary-more summary::-webkit-details-marker { display: none; }
+.diary-more[open] a {
+  display: block;
+  position: relative;
+  z-index: 3;
+  min-width: 10rem;
+  padding: .7rem .9rem;
+  background: var(--encore-surface);
+  border: 1px solid var(--encore-line);
+  text-decoration: none;
+}
+
+.diary-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin-top: 1.75rem; }
+.diary-tools > input { flex: 1 1 16rem; }
+.encore-preview.encore-diary .diary-tools > input[type='search'] { min-height: 48px; padding-inline: 1.1rem; border-radius: 2rem; }
+.diary-switch { display: flex; flex: 1 1 14rem; gap: 4px; padding: 4px; border-radius: 2rem; background: var(--encore-surface); }
+.encore-preview .diary-switch button {
+  flex: 1;
+  min-height: 44px;
+  border: 0;
+  border-radius: 2rem;
+  background: none;
+  color: var(--encore-ink);
+}
+.encore-preview .diary-switch button[aria-pressed='true'] { background: #f0dfd1; color: #1c1217; font-weight: 700; }
+.diary-add { align-items: center; margin-top: 1.5rem; }
+.encore-preview .diary-add .button { flex: 1 1 100%; min-height: 52px; border: 0; border-radius: 2rem; background: #f0dfd1; color: #1c1217; box-shadow: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .encore-preview .stub { transition: none; }
+  .encore-preview a.stub:hover { transform: none; }
+}
