@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { CalendarPlus, FileJson, FileUp, History, LayoutList, LogOut, Menu, Moon, ShieldCheck, Star, Sun, Table2, Upload, X } from 'lucide-react'
 import { MotionToggle } from './cinematic/CinematicMotion'
+import { AuraBadge } from './encore/Aura'
 
 interface AppMenuProps {
   darkMode: boolean
@@ -13,6 +14,7 @@ interface AppMenuProps {
   onSignOut?: () => void
   onThemeToggle?: () => void
   onViewNavigate?: (event: MouseEvent<HTMLAnchorElement>) => void
+  previewScope?: string
 }
 
 /** Everything that is about the app, not about a show: one button, one side panel. */
@@ -61,6 +63,7 @@ export function AppMenu(props: AppMenuProps) {
               <strong>{props.memberName || 'Menu'}</strong>
               <button type="button" aria-label="Close menu" onClick={close}><X size={22} aria-hidden="true" /></button>
             </header>
+            {props.previewScope ? <AuraBadge scope={props.previewScope} onClick={(event) => { close(); props.onViewNavigate?.(event) }} /> : null}
             <section aria-label="Appearance">
               <h2>Appearance</h2>
               {row(props.darkMode ? <Sun size={19} aria-hidden="true" /> : <Moon size={19} aria-hidden="true" />, props.darkMode ? 'Light theme' : 'Dark theme', () => props.onThemeToggle?.())}

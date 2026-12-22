@@ -20,6 +20,9 @@ _MEDIA = "select id from public.encore_media where owner_id = %(m)s or library_i
 _IMPORTS = "select id from public.history_imports where member_id = %(m)s or library_id = %(l)s"
 _ROOMS = "select id from public.encore_rooms where host_id = %(m)s or concert_id = any(%(c)s)"
 STEPS = (
+    ("encore_post_likes", "member_id = %(m)s or post_author = %(m)s"),
+    ("encore_post_comments", "member_id = %(m)s or post_author = %(m)s"),
+    ("encore_post_shares", "member_id = %(m)s or post_author = %(m)s"),
     ("encore_activity_reports", f"reporter_id = %(m)s or post_id in ({_POSTS})"),
     ("friend_reports", f"reporter_id = %(m)s or post_id in ({_POSTS})"),
     ("friend_posts", f"id in ({_POSTS})"),

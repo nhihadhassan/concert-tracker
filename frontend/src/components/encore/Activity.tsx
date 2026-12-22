@@ -10,6 +10,7 @@ import { UpcomingConcerts, UpcomingReleases } from './Discover'
 import { dateLabel } from './discovery'
 import { ConcertCardMeta } from './ConcertCardMeta'
 import { venueName } from './concertMetadata'
+import { PostReactions } from './PostReactions'
 import { PosterLink, StageArtwork, StagePageHero } from './StageArtwork'
 import { StageHero } from '../stage/StageHero'
 import { stageDate } from '../stage/stageDate'
@@ -39,6 +40,9 @@ interface ActivityEntry {
   display_name: string
   is_mine: boolean
   artwork_url?: string | null
+  like_count?: number
+  comment_count?: number
+  liked?: boolean
 }
 
 interface Cursor {
@@ -120,7 +124,7 @@ function ActivityRow({ entry }: { entry: ActivityEntry }) {
   )
 }
 
-function FeedEntry({ entry, now }: { entry: ActivityEntry; now: Date }) {
+function FeedEntry({ entry, now, scope }: { entry: ActivityEntry; now: Date; scope: string }) {
   const title = titleOf(entry)
   const href = entryLink(entry)
   const name = entry.is_mine ? 'You' : entry.display_name
@@ -129,7 +133,10 @@ function FeedEntry({ entry, now }: { entry: ActivityEntry; now: Date }) {
   const timestamp = <time dateTime={entry.published_at} title={feedDate.format(new Date(entry.published_at))}>
     {publishedLabel(entry.published_at, now)}
   </time>
+  const reactions = entry.audience === 'private' ? null
+    : <PostReactions post={entry} scope={scope} title={title} />
   if (entry.kind === 'going') return (
+    <>
     <article className="encore-feed-going">
       {avatar}
       <Ticket size={16} aria-hidden="true" />
@@ -138,6 +145,8 @@ function FeedEntry({ entry, now }: { entry: ActivityEntry; now: Date }) {
       </p>
       {timestamp}
     </article>
+    {reactions}
+    </>
   )
 
   const [score, scale] = scoreOf(entry)?.split('/') ?? []
@@ -168,6 +177,7 @@ function FeedEntry({ entry, now }: { entry: ActivityEntry; now: Date }) {
             Read review <ArrowRight size={14} aria-hidden="true" />
           </a>
         </> : null}
+        {reactions}
       </div>
     </article>
   )
@@ -314,6 +324,7 @@ function DirectPost({ scope, post }: { scope: string; post: string }) {
           </header>
           {scoreOf(entry) ? <strong className="encore-post-score">{scoreOf(entry)}</strong> : null}
           {entry.review_text ? <p className="encore-review-copy">{entry.review_text}</p> : null}
+          <PostReactions post={entry} scope={scope} title={titleOf(entry)} startOpen />
           <PostActions entry={entry} scope={scope} />
         </section>
       ) : null}
@@ -412,7 +423,7 @@ export function Activity({ scope, post, people }: { scope: string; post?: string
                 {startsDay ? <h2 className="encore-feed-day">
                   {day === today ? 'Today' : day === yesterday ? 'Yesterday' : feedDate.format(date)}
                 </h2> : null}
-                <FeedEntry entry={entry} now={now} />
+                <FeedEntry entry={entry} now={now} scope={scope} />
               </Fragment>
             )
           })}

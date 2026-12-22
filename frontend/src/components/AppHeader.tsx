@@ -20,6 +20,7 @@ interface AppHeaderProps {
   pendingCount?: number
   syncState?: SyncState
   onAdd?: () => void
+  previewScope?: string
   onAddAlbum?: () => void
   onExportCalendar?: () => void
   onExportCsv?: () => void
@@ -166,7 +167,7 @@ export function AppHeader(props: AppHeaderProps) {
           <span className="brand-title">ENCORE<span className="brand-period">.</span></span>
         </a>
         <div className="header-actions">
-          {props.loading ? <span className="encore-menu-trigger" aria-hidden="true" /> : <AppMenu darkMode={props.darkMode} hasPreview={props.hasPreview} memberName={props.memberName} onExportCalendar={props.onExportCalendar} onExportCsv={props.onExportCsv} onExportJson={props.onExportJson} onRestoreBackup={props.onRestoreBackup} onSignOut={props.onSignOut} onThemeToggle={props.onThemeToggle} onViewNavigate={props.onViewNavigate} />}
+          {props.loading ? <span className="encore-menu-trigger" aria-hidden="true" /> : <AppMenu darkMode={props.darkMode} hasPreview={props.hasPreview} memberName={props.memberName} onExportCalendar={props.onExportCalendar} onExportCsv={props.onExportCsv} onExportJson={props.onExportJson} onRestoreBackup={props.onRestoreBackup} onSignOut={props.onSignOut} onThemeToggle={props.onThemeToggle} onViewNavigate={props.onViewNavigate} previewScope={props.previewScope} />}
         </div>
       </div>
       {props.hideNavigation ? null : <PrimaryNavigation activeView={props.activeView} hasFriends={props.hasFriends} hasPreview={props.hasPreview} onViewNavigate={props.onViewNavigate} />}

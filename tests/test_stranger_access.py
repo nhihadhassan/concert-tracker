@@ -133,12 +133,14 @@ def test_a_stranger_cannot_read_or_change_anything(commercial_lab, monkeypatch):
             "subject_id": album if "/favorites/" in path else media,
             "handle": "owner",
             "link_id": uuid4(),
+            "comment_id": uuid4(),
             "listened_on": date.today().isoformat(),
             "kind": "album" if "/favorites/" in path else "photo",
             "action": "remove",
             "decision": "approve",
         }
-        body = bodies.get(path, {"body": "x"} if path.endswith("/messages") else {"reason": "x"})
+        text_only = path.endswith(("/messages", "/comments"))
+        body = bodies.get(path, {"body": "x"} if text_only else {"reason": "x"})
         result = lab.client.request(
             method,
             path.format(**values),
