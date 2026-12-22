@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Uplo
 from fastapi.responses import Response
 from fastapi.routing import APIRoute
 from PIL import Image, ImageOps, UnidentifiedImageError
+from pillow_heif import register_heif_opener
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -29,7 +30,9 @@ from backend.friends_routes import account
 from backend.identity import PublicUser, current_user
 
 router = APIRouter(prefix="/v1/encore/media", tags=["encore-media"])
-PHOTO_LIMIT = 3
+PHOTO_LIMIT = 12
+# iPhones save HDR and edited JPEGs with a second image inside, which Pillow reports as MPO.
+PHOTO_FORMATS = {"JPEG", "MPO", "PNG", "WEBP", "HEIF"}
 PHOTO_BYTES_LIMIT = 12_000_000
 HOSTED_PHOTO_BYTES_LIMIT = 4_000_000
 CLIP_BYTES_LIMIT = 50_000_000
@@ -40,6 +43,7 @@ DEPLOYMENT_STORAGE_LIMIT_BYTES = 5_000_000_000
 DEPLOYMENT_DAILY_DOWNLOAD_LIMIT_BYTES = 2_000_000_000
 LEGACY_CONCERT = UUID(int=0)
 PHOTO_PROFILES = {"compact": (1600, 78), "high": (2400, 88)}
+register_heif_opener()
 MEDIA_ROOT = Path(os.getenv("ENCORE_MEDIA_DIR", "data/encore-media")).resolve()
 
 
@@ -159,6 +163,7 @@ def media_capabilities(
             "local": "local-private-filesystem",
         }.get(photo_backend, "unavailable"),
         "photo_upload_bytes": _photo_upload_limit(),
+        "recap_photos": PHOTO_LIMIT,
         "clip_upload_bytes": CONCERT_QUOTA_BYTES,
         "clip_original_bytes": CLIP_BYTES_LIMIT,
         "concert_bytes": CONCERT_QUOTA_BYTES,
@@ -301,8 +306,8 @@ def _prepare_photo(upload: UploadFile, profile: str) -> bytes:
         raise HTTPException(413, f"Photos must be {limit // 1_000_000} MB or smaller")
     try:
         with Image.open(io.BytesIO(payload)) as source:
-            if source.format not in {"JPEG", "PNG", "WEBP"}:
-                raise HTTPException(415, "Use a JPEG, PNG, or WebP photo")
+            if source.format not in PHOTO_FORMATS:
+                raise HTTPException(415, "Use a JPEG, HEIC, PNG, or WebP photo")
             if source.width * source.height > 40_000_000:
                 raise HTTPException(413, "Photo dimensions must be 40 megapixels or smaller")
             image = ImageOps.exif_transpose(source).convert("RGB")
@@ -571,7 +576,7 @@ def upload_recap_photo(
             (user.user_id, concert_id),
         ).fetchone()["count"]
         if count >= PHOTO_LIMIT:
-            raise HTTPException(409, "A recap can contain up to three photos")
+            raise HTTPException(409, f"A recap can contain up to {PHOTO_LIMIT} photos")
         _save(
             connection,
             media_id=media_id,
