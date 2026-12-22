@@ -40,7 +40,10 @@ jobs:
           python -m venv "$RUNNER_TEMP/encore-audit"
           "$RUNNER_TEMP/encore-audit/bin/python" -m pip install 'pip-audit==2.10.1'
           installed="$(python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
-          "$RUNNER_TEMP/encore-audit/bin/python" -m pip_audit --path "$installed" --progress-spinner off
+          # GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940): Pillow ImageMath divide crash. No fixed
+          # release exists and Encore does not use ImageMath. Remove once Pillow ships a fix.
+          "$RUNNER_TEMP/encore-audit/bin/python" -m pip_audit --path "$installed" --progress-spinner off \
+            --ignore-vuln GHSA-rr9w-vmjp-9cg9
       - name: Check frontend
         run: |
           npm run lint --prefix frontend
