@@ -1627,6 +1627,8 @@
   to { transform: translate3d(18%, 14px, 0) rotate(4deg); }
 }
 
+/* The doubled selector outranks `.app > *`, which would otherwise drop the message to the end of the page. */
+.app > .toast,
 .toast {
   position: fixed;
   right: 20px;
@@ -1649,6 +1651,21 @@
   flex: 0 0 auto;
   color: #34d399;
 }
+
+.toast-action {
+  min-height: 44px;
+  margin: -12px -9px -12px 0;
+  padding: 0 10px;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.toast-action:hover { text-decoration: underline; text-underline-offset: 3px; }
+.toast-action:focus-visible { outline: 2px solid var(--focus); outline-offset: -4px; }
 
 .toast-celebration {
   border-color: color-mix(in srgb, var(--border-strong) 55%, #a78bfa);

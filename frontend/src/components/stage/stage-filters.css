@@ -126,7 +126,7 @@
 .stage-list-art { display: grid; place-items: center; width: 56px; height: 56px; overflow: hidden; color: #f4d8ec; background: linear-gradient(145deg, #654963, #24172c); }
 .stage-list-art img { width: 100%; height: 100%; object-fit: cover; }
 .stage-page .stage-list strong { color: #f5eee7; font: 900 1.75rem/1 var(--stage-type); text-transform: uppercase; overflow-wrap: anywhere; }
-.stage-page .stage-list :is(.stage-poster-rating, .stage-poster-status) { position: static; justify-self: end; max-width: none; padding: 0; background: none; text-shadow: none; text-align: right; }
+.stage-page .stage-list :is(.stage-poster-rating, .stage-poster-status) { position: static; justify-self: end; max-width: none; padding: 0; background: none; text-align: right; }
 .stage-page .stage-list .stage-poster-rating { font-size: 2rem; }
 .stage-page .stage-list .stage-poster-rating::after { display: none; }
 

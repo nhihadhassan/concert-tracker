@@ -22,7 +22,8 @@ import {
 import type { Concert, QueuedMutation } from '../../types'
 import { queuedReviewConcertId } from '../../lib/api'
 import { artworkSrcSet, featuredArtworkSrcSet, resizeArtwork } from '../../lib/artwork'
-import { ConcertRatingBadge } from '../ConcertRatingBadge'
+import { concertRatingTier } from '../../lib/concertRating'
+import '../ConcertRatingBadge.css'
 import { selectFeaturedConcert } from '../../lib/cinematic'
 import { parseGuests } from '../../lib/guests'
 import { MotionToggle } from '../cinematic/CinematicMotion'
@@ -432,16 +433,16 @@ export function StageConcerts({
     concert.status === 'Want to Go' && concert.date < localDate
     && concert.attendees.some((attendee) => attendee.user_id === memberId && attendee.attendance_status === 'Planned'),
   ).sort((a, b) => b.date.localeCompare(a.date))
-  const mark = (concert: Concert) => (
-    concert.personal_rating != null ? (
-      <span className="stage-poster-rating" aria-label={`Rating: ${rating.scale === 100 ? rating.full(concert.personal_rating) : rating.accessible(concert.personal_rating)}`}>
-        {rating.format(concert.personal_rating)}{rating.scale !== 100 && <small className="stage-rating-unit">{rating.suffix}</small>}
-        {rating.showGuide && <ConcertRatingBadge score={concert.personal_rating} />}
+  const mark = ({ personal_rating: score, status }: Concert) => {
+    if (score == null) return <span className="stage-poster-status">{status}</span>
+    const tier = rating.showGuide ? concertRatingTier(score) : undefined
+    const spoken = rating.scale === 100 ? rating.full(score) : rating.accessible(score)
+    return (
+      <span className="stage-poster-rating" data-tier={tier?.id} title={tier?.label} aria-label={`Rating: ${spoken}${tier ? `, ${tier.label}` : ''}`}>
+        {rating.format(score)}{rating.scale !== 100 && <small className="stage-rating-unit">{rating.suffix}</small>}
       </span>
-    ) : (
-      <span className="stage-poster-status">{concert.status}</span>
     )
-  )
+  }
   const featured = selectFeaturedConcert(personalConcerts, localDate)
   const palette =
     selectedYear === 'all' ? 0 : Number(selectedYear) % palettes.length
