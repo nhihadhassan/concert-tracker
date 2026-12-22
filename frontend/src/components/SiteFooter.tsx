@@ -26,7 +26,7 @@ interface MemberFooter {
   onThemeToggle: () => void
 }
 
-type SiteFooterProps = { member: MemberFooter } | { member?: undefined; adminLogin?: boolean }
+type SiteFooterProps = { member: MemberFooter } | { member?: undefined }
 
 export function SiteFooter(props: SiteFooterProps) {
   const { member } = props
@@ -78,6 +78,7 @@ export function SiteFooter(props: SiteFooterProps) {
           <small>© {new Date().getFullYear()} Encore</small>
           <nav aria-label="Site footer">
             <a href="/privacy.html">Privacy &amp; support</a>
+            <a href="/terms.html">Terms</a>
             {member ? (
               <>
                 <a href="/?view=classic" aria-current={member.classic ? 'page' : undefined} onClick={member.onNavigate}>Classic view</a>
@@ -86,12 +87,7 @@ export function SiteFooter(props: SiteFooterProps) {
                   {member.darkMode ? 'Daylight' : 'Dark mode'}
                 </button>
               </>
-            ) : (
-              <>
-                <a href="/" aria-current={props.adminLogin ? undefined : 'page'}>Client login</a>
-                <a href="/?view=profile&admin=1" aria-current={props.adminLogin ? 'page' : undefined}>Admin login</a>
-              </>
-            )}
+            ) : null}
           </nav>
         </div>
       </div>
