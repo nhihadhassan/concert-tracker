@@ -282,10 +282,19 @@ function ConcertDashboard({ member }: DashboardProps) {
   const { disabled: stageMotionDisabled } = useCinematicMotion()
   const [showBackToTop, setShowBackToTop] = useState(false)
   useEffect(() => {
-    const updateVisibility = () => setShowBackToTop(window.scrollY > 480)
+    const updateVisibility = () => {
+      // On phones the button would sit on the Stage filter line, so it waits until that line is off screen.
+      const filters = window.innerWidth <= 760 ? document.querySelector('.stage-filters')?.getBoundingClientRect() : undefined
+      const coversFilters = filters ? filters.bottom > 0 && filters.top < window.innerHeight : false
+      setShowBackToTop(window.scrollY > 480 && !coversFilters)
+    }
     updateVisibility()
     window.addEventListener('scroll', updateVisibility, { passive: true })
-    return () => window.removeEventListener('scroll', updateVisibility)
+    window.addEventListener('resize', updateVisibility)
+    return () => {
+      window.removeEventListener('scroll', updateVisibility)
+      window.removeEventListener('resize', updateVisibility)
+    }
   }, [])
   const activeView = isPreviewRoute(route) ? route.kind : route.kind === 'settings' ? 'settings' : route.kind === 'friends' ? 'friends' : route.kind === 'stats'
     ? 'stats'
