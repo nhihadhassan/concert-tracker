@@ -1,17 +1,22 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { localDate } from '../../lib/localDate'
-import { ArrowRight, ChevronRight, SlidersHorizontal, Ticket } from 'lucide-react'
+import { ArrowRight, ChevronRight, Disc3, Music2, SlidersHorizontal, Ticket } from 'lucide-react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCinematicMotion } from '../../hooks/useCinematicMotion'
 import type { Concert } from '../../types'
-import { formatConcertRating100 } from '../../lib/concertRating'
+import { concertRatingTier, formatConcertRating100 } from '../../lib/concertRating'
 import { encoreKey, jsonWrite, previewRequest } from './api'
 import { UpcomingConcerts, UpcomingReleases } from './Discover'
 import { dateLabel } from './discovery'
 import { ConcertCardMeta } from './ConcertCardMeta'
 import { venueName } from './concertMetadata'
 import { PosterLink, StageArtwork, StagePageHero } from './StageArtwork'
-import { Stub } from './Stub'
+import { StageHero } from '../stage/StageHero'
+import { Tilt } from '../stage/Tilt'
+import { MotionToggle } from '../cinematic/CinematicMotion'
+import { useConcertRating } from '../../hooks/useConcertRating'
+import { selectFeaturedConcert } from '../../lib/cinematic'
+import { artworkSrcSet, resizeArtwork } from '../../lib/artwork'
 import { Dropdown } from '../Dropdown'
 
 interface ActivityEntry {
@@ -431,6 +436,58 @@ interface PopularShow {
   members: number
 }
 
+/** An archive poster, as on Concerts, with who posted it underneath. */
+function ActivityPoster({ href, image, kind = 'concert', title, score, byline, venue, date }: {
+  href: string
+  image?: string | null
+  kind?: 'concert' | 'album'
+  title: string
+  score?: number | null
+  byline?: ReactNode
+  venue: string
+  date: string | null
+}) {
+  const rating = useConcertRating()
+  const [failed, setFailed] = useState(false)
+  const art = failed ? null : image
+  const Fallback = kind === 'album' ? Disc3 : Music2
+  const tier = kind === 'concert' && score != null && rating.showGuide ? concertRatingTier(score) : undefined
+  const unit = kind === 'album' ? '/10' : rating.scale === 100 ? '' : rating.suffix
+  return (
+    <article className="stage-poster">
+      {art ? <img className="stage-poster-glow" alt="" src={resizeArtwork(art, 300)} loading="lazy" /> : null}
+      <Tilt className="stage-poster-tilt">
+        <a className="stage-poster-open" href={href}>
+          <span className="stage-poster-image">
+            {art ? (
+              <img src={resizeArtwork(art, 640)} srcSet={artworkSrcSet(art, [300, 640, 960])}
+                sizes="(max-width: 760px) 45vw, 22vw" alt="" loading="lazy" decoding="async"
+                draggable={false} onError={() => setFailed(true)} />
+            ) : <span className="stage-art-fallback"><Fallback size={64} aria-hidden="true" /></span>}
+            <span className="stage-poster-shade" />
+            {score != null ? (
+              <span className="stage-poster-rating" data-tier={tier?.id} title={tier?.label}>
+                <span className="sr-only">Rating </span>
+                {kind === 'album' ? score : rating.format(score)}
+                {unit ? <small className="stage-rating-unit">{unit}</small> : null}
+              </span>
+            ) : null}
+            <strong className="stage-poster-title">{title}</strong>
+          </span>
+          <span className="stage-poster-meta">
+            {byline ? <span className="encore-poster-byline">{byline}</span> : null}
+            <span>{kind === 'album' ? venue : venueName(venue)}</span>
+            {date ? <span>{dateLabel(date, null, null)}</span> : null}
+          </span>
+        </a>
+      </Tilt>
+    </article>
+  )
+}
+
+const deedOf = (entry: ActivityEntry) => entry.kind === 'going'
+  ? entry.is_mine ? 'are going' : 'is going' : 'reviewed'
+
 export function FriendsHighlights({ scope, personalConcerts }: { scope: string; personalConcerts?: Concert[] }) {
   const { disabled } = useCinematicMotion()
   const isHome = personalConcerts !== undefined
@@ -442,7 +499,16 @@ export function FriendsHighlights({ scope, personalConcerts }: { scope: string; 
   const diary = useMemo(() => (personalConcerts ?? [])
     .filter((concert) => concert.status === 'Attended')
     .sort((left, right) => right.date.localeCompare(left.date))
-    .slice(0, 2), [personalConcerts])
+    .slice(0, 4), [personalConcerts])
+  // Private Diary entries arrive without a score, so read it from the library.
+  const scoreFor = (entry: ActivityEntry) => entry.score
+    ?? (entry.is_mine && entry.category === 'concert'
+      ? personalConcerts?.find((concert) => concert.id === entry.journal_id)?.personal_rating : null)
+  const posters = (children: ReactNode) => (
+    <div className="stage-page encore-stage-posters" data-motion={disabled ? 'off' : 'on'}>
+      <div className="stage-posters">{children}</div>
+    </div>
+  )
 
   return (
     <section className="encore-activity-highlights" data-motion-disabled={disabled}>
@@ -456,7 +522,12 @@ export function FriendsHighlights({ scope, personalConcerts }: { scope: string; 
         <p role="alert">{results.error.message}</p>
       ) : results.isPending ? (
         <p role="status">Loading Activity…</p>
-      ) : results.data?.entries.length ? (
+      ) : isHome && results.data?.entries.length ? posters(results.data.entries.map((entry) => (
+        <ActivityPoster key={entry.id} href={entryLink(entry)} image={entry.artwork_url} kind={entry.category}
+          title={titleOf(entry)} score={scoreFor(entry)}
+          byline={<><b>{entry.is_mine ? 'You' : entry.display_name}</b> {deedOf(entry)}</>}
+          venue={entry.category === 'album' ? entry.artist : entry.title} date={entry.local_date} />
+      ))) : results.data?.entries.length ? (
         <div className="encore-activity-stream">
           {results.data.entries.slice(0, 2).map((entry) => (
             <ActivityRow key={entry.id} entry={entry} />
@@ -465,12 +536,10 @@ export function FriendsHighlights({ scope, personalConcerts }: { scope: string; 
       ) : diary.length ? (
         <>
           <h3>From your diary</h3>
-          <div className="encore-poster-grid encore-diary-highlights">
-            {diary.map((concert) => (
-              <PosterLink key={concert.id} title={concert.artist} image={concert.image} href={`/?concert=${concert.id}`}
-                subtitle={<ConcertCardMeta venue={concert.venue} date={concert.date} />} />
-            ))}
-          </div>
+          {posters(diary.map((concert) => (
+            <ActivityPoster key={concert.id} href={`/?concert=${concert.id}`} image={concert.image}
+              title={concert.artist} score={concert.personal_rating} venue={concert.venue} date={concert.date} />
+          )))}
         </>
       ) : isHome ? (
         <div className="encore-empty">
@@ -489,11 +558,13 @@ const countdown = (date: string, today: string) => {
   return days === 0 ? 'Tonight' : days === 1 ? 'Tomorrow' : `In ${days} days`
 }
 
-export function Home({ scope, personalConcerts, onAddConcert }: {
+export function Home({ scope, personalConcerts, onAddConcert, onOpenConcert }: {
   scope: string
   personalConcerts: Concert[]
   onAddConcert: () => void
+  onOpenConcert: (concert: Concert) => void
 }) {
+  const { disabled } = useCinematicMotion()
   const [days, setDays] = useState(30)
   const plans = useFriendsGoing(scope)
   const popular = useQuery({
@@ -505,36 +576,26 @@ export function Home({ scope, personalConcerts, onAddConcert }: {
     queryFn: () => previewRequest<{ onboarding_completed: boolean }>(scope, '/preferences'),
   })
   const today = localDate(new Date())
-  const next = personalConcerts
-    .filter((concert) => concert.status === 'Want to Go' && concert.date >= today)
-    .sort((left, right) => left.date.localeCompare(right.date))[0]
+  const featured = selectFeaturedConcert(personalConcerts, today)
   const cutoff = new Date()
   cutoff.setDate(cutoff.getDate() + days)
   const endDate = localDate(cutoff)
   const upcomingPlans =
     plans.data?.filter((entry) => !entry.local_date || entry.local_date <= endDate) ?? []
   return (
-    <main className="encore-preview encore-home">
-      <StagePageHero label="Home" title="Your next show" image={next?.image}>
-        {next ? (
-          <Stub
-            href={`/?concert=${next.id}`}
-            note={countdown(next.date, today)}
-            title={next.artist}
-            meta={`${next.venue} · ${dateLabel(next.date, null, null)}`}
-          />
-        ) : (
-          <Stub title="Nothing booked yet" meta="A countdown appears here once you have a plan.">
-            <button type="button" className="stub-action" onClick={onAddConcert}>Add a show</button>
-          </Stub>
-        )}
-        <div className="encore-actions">
-          <a href="/?view=discover">Discover shows</a>
-          {profile.data && !profile.data.onboarding_completed ? (
-            <a href="/?view=profile&setup=1">Set up your profile</a>
-          ) : null}
-        </div>
-      </StagePageHero>
+    <main>
+      <div className="stage-page encore-home-stage" data-motion={disabled ? 'off' : 'on'}>
+        <StageHero concert={featured} onOpen={onOpenConcert} onAdd={onAddConcert}
+          lead={featured?.status === 'Want to Go' ? countdown(featured.date, today) : undefined} />
+      </div>
+      <div className="encore-preview encore-home">
+      <div className="encore-actions encore-home-actions">
+        <a href="/?view=discover">Discover shows</a>
+        {profile.data && !profile.data.onboarding_completed ? (
+          <a href="/?view=profile&setup=1">Set up your profile</a>
+        ) : null}
+        <MotionToggle />
+      </div>
       <UpcomingConcerts scope={scope} days={days} onDaysChange={setDays} />
       {popular.error ? <p role="alert">{popular.error.message}</p> : null}
       {popular.data?.length ? (
@@ -575,6 +636,7 @@ export function Home({ scope, personalConcerts, onAddConcert }: {
       ) : null}
       <FriendsHighlights scope={scope} personalConcerts={personalConcerts} />
       <UpcomingReleases scope={scope} />
+      </div>
     </main>
   )
 }

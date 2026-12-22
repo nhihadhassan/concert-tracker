@@ -434,7 +434,7 @@ export function UpcomingConcerts({
                 subtitle={<ConcertCardMeta venue={show.venue} date={show.date} />}
               />
               {show.reason ? <p className="discover-source">{show.reason}</p> : null}
-              <ArtistFeedback entry={show} actions={artistActions} />
+              <ArtistFeedback entry={show} actions={artistActions} icons />
             </article>
           ))}
         </div>
