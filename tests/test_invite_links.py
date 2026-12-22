@@ -1,0 +1,162 @@
+"""One-time invite links, from making one to joining, and the ways someone could misuse one."""
+
+from concurrent.futures import ThreadPoolExecutor
+
+import httpx
+import pytest
+
+from backend import encore_invite_links
+from tests.test_accounts_friends_postgres import (  # noqa: F401 (fixtures)
+    PREVIEW,
+    commercial_lab,
+    signed_lab,
+)
+
+LINKS = f"{PREVIEW}/invite-links"
+CLAIM = "/v1/invite-links/claim"
+
+
+@pytest.fixture
+def lab(commercial_lab, monkeypatch):  # noqa: F811
+    lab = commercial_lab
+    monkeypatch.setenv("ENCORE_MODERATOR_IDS", str(lab.subjects["owner"]))
+    lab.sent, lab.cancelled, lab.clerk_status = [], [], 200
+
+    def clerk(url, *, json, **_kwargs):
+        if url.endswith("/revoke"):
+            lab.cancelled.append(url.split("/")[-2])
+            return httpx.Response(200, request=httpx.Request("POST", url), json={})
+        if lab.clerk_status == 200:
+            lab.sent.append(json)
+        body = {"id": f"inv_{len(lab.sent)}"}
+        return httpx.Response(lab.clerk_status, request=httpx.Request("POST", url), json=body)
+
+    monkeypatch.setattr(encore_invite_links.httpx, "post", clerk)
+
+    def make(name="Ryan"):
+        result = lab.client.post(LINKS, headers=lab.headers["owner"], json={"display_name": name})
+        assert result.status_code == 200, result.text
+        return result.json()["url"].split("#invite=")[1]
+
+    def claim(token, email):
+        return lab.client.post(CLAIM, json={"token": token, "email": email})
+
+    def join(name, email, invitation, status="verified"):
+        lab.profiles[f"user_{name}"] = {
+            "id": f"user_{name}",
+            "public_metadata": invitation["public_metadata"],
+            "primary_email_address_id": "primary",
+            "email_addresses": [
+                {"id": "primary", "email_address": email, "verification": {"status": status}}
+            ],
+        }
+        return lab.client.get("/v1/library", headers=lab.signed(name))
+
+    def listed():
+        rows = lab.client.get(LINKS, headers=lab.headers["owner"]).json()
+        return [(row["display_name"], row["email"], row["status"]) for row in rows]
+
+    lab.make, lab.claim, lab.join, lab.listed = make, claim, join, listed
+    return lab
+
+
+def count(lab, table):
+    return lab.db.execute(f"select count(*) from public.{table}").fetchone()[0]
+
+
+def test_a_link_brings_one_person_into_an_empty_library(lab):
+    token = lab.make()
+    assert lab.listed() == [("Ryan", None, "waiting")]
+    stored = lab.db.execute("select l::text from public.encore_invite_links l").fetchone()[0]
+    assert token not in stored
+    answer = lab.claim(token, " Ryan@Example.invalid ")
+    # The answer never contains the sign-up link; only the inbox does.
+    assert (answer.status_code, answer.json()) == (200, {"ok": True})
+    assert lab.sent[0]["email_address"] == "ryan@example.invalid" and lab.sent[0]["notify"] is True
+    assert lab.listed() == [("Ryan", "ryan@example.invalid", "emailed")]
+
+    assert lab.join("ryan", "ryan@example.invalid", lab.sent[0], "unverified").status_code == 403
+    assert lab.join("thief", "thief@example.invalid", lab.sent[0]).status_code == 403
+    library = lab.join("ryan", "ryan@example.invalid", lab.sent[0])
+    assert library.status_code == 200 and library.json()["concerts"] == []
+    assert lab.listed() == [("Ryan", "ryan@example.invalid", "joined")]
+
+    # Used up: nobody else can claim it, and it cannot be cancelled into deleting the account.
+    assert lab.claim(token, "second@example.invalid").status_code == 404
+    link = lab.client.get(LINKS, headers=lab.headers["owner"]).json()[0]["id"]
+    assert lab.client.delete(f"{LINKS}/{link}", headers=lab.headers["owner"]).status_code == 409
+    assert lab.client.get("/v1/library", headers=lab.signed("ryan")).status_code == 200
+    assert len(lab.sent) == 1
+
+
+def test_a_mistyped_email_can_be_corrected_and_the_first_one_stops_working(lab):
+    token, members = lab.make(), count(lab, "app_members")
+    assert lab.claim(token, "typo@example.invalid").status_code == 200
+    assert lab.claim(token, "ryan@example.invalid").status_code == 200
+    assert lab.cancelled == ["inv_1"]
+    assert count(lab, "app_members") == members + 1
+    assert lab.join("typo", "typo@example.invalid", lab.sent[0]).status_code == 403
+    assert lab.join("ryan", "ryan@example.invalid", lab.sent[1]).status_code == 200
+
+
+def test_bad_expired_cancelled_and_overused_links_do_nothing(lab):
+    before = count(lab, "app_members"), count(lab, "libraries")
+    assert lab.claim("x" * 43, "a@example.invalid").status_code == 404
+    token = lab.make()
+    assert lab.claim(token, "not an email").status_code == 422
+    # An existing account is never touched, and guessing addresses runs out of tries.
+    owner_email = lab.db.execute(
+        "select email::text from public.app_members where user_id = %s", (lab.subjects["owner"],)
+    ).fetchone()[0]
+    for _ in range(encore_invite_links.MAX_ATTEMPTS):
+        assert lab.claim(token, owner_email).status_code == 409
+    assert lab.claim(token, "a@example.invalid").status_code == 429
+
+    cancelled = lab.make("Sam")
+    assert lab.claim(cancelled, "sam@example.invalid").status_code == 200
+    for link in lab.client.get(LINKS, headers=lab.headers["owner"]).json():
+        path = f"{LINKS}/{link['id']}"
+        assert lab.client.delete(path, headers=lab.headers["partner"]).status_code == 404
+        assert lab.client.delete(path, headers=lab.headers["owner"]).status_code == 200
+    assert lab.claim(cancelled, "sam@example.invalid").status_code == 404
+    assert lab.join("sam", "sam@example.invalid", lab.sent[0]).status_code == 403
+    assert (count(lab, "app_members"), count(lab, "libraries")) == before
+
+    expired = lab.make("Alex")
+    assert lab.claim(expired, "alex@example.invalid").status_code == 200
+    lab.db.execute("update public.encore_invite_links set expires_at = now()")
+    assert lab.claim(expired, "alex@example.invalid").status_code == 404
+    # The same person can still use a fresh link.
+    assert lab.claim(lab.make("Alex"), "alex@example.invalid").status_code == 200
+    assert lab.cancelled[-1] == "inv_2"
+    assert lab.join("alex", "alex@example.invalid", lab.sent[-1]).status_code == 200
+
+
+def test_a_failed_email_leaves_nothing_behind_and_only_the_owner_can_invite(lab):
+    before = count(lab, "app_members"), count(lab, "libraries"), count(lab, "auth_enrollments")
+    token = lab.make()
+    for status, expected in ((500, 503), (422, 409)):
+        lab.clerk_status = status
+        assert lab.claim(token, "ryan@example.invalid").status_code == expected
+    after = count(lab, "app_members"), count(lab, "libraries"), count(lab, "auth_enrollments")
+    assert after == before
+    lab.clerk_status = 200
+    assert lab.claim(token, "ryan@example.invalid").status_code == 200
+
+    other = lab.headers["partner"]
+    assert lab.client.get(LINKS, headers=other).status_code == 404
+    assert lab.client.post(LINKS, headers=other, json={"display_name": "X"}).status_code == 404
+    assert lab.client.post(LINKS, json={"display_name": "X"}).status_code == 401
+
+
+def test_two_people_opening_one_link_at_once_leave_one_account(lab):
+    token, members = lab.make(), count(lab, "app_members")
+    emails = ["first@example.invalid", "second@example.invalid"]
+    with ThreadPoolExecutor(2) as pool:
+        answers = list(pool.map(lambda email: lab.claim(token, email).status_code, emails))
+    assert answers == [200, 200]
+    assert count(lab, "app_members") == members + 1
+    # Only the newest invitation works, whichever order they landed in.
+    old, new = lab.sent
+    assert lab.join("old", old["email_address"], old).status_code == 403
+    assert lab.join("new", new["email_address"], new).status_code == 200

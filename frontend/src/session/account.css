@@ -77,3 +77,40 @@
 }
 
 .encore-account-note a { color: #ff966f; }
+
+.encore-claim {
+  display: grid;
+  gap: 1rem;
+  width: min(25rem, calc(100vw - 2rem));
+  padding: 2rem;
+  border-radius: 12px;
+  color: #21141a;
+  background: #fff;
+}
+.encore-claim :is(h1, p) { margin: 0; color: inherit; }
+.encore-claim h1 { font: 900 2.2rem / 1 'Stage Condensed', 'Arial Narrow', sans-serif; }
+.encore-claim p { line-height: 1.45; overflow-wrap: anywhere; }
+.encore-claim [role='alert'] { color: #b3261e; }
+.encore-claim label { display: grid; gap: .4rem; font-weight: 600; }
+.encore-claim input {
+  min-height: 48px;
+  padding: 0 .85rem;
+  border: 1px solid #8d7f86;
+  border-radius: 8px;
+  color: #21141a;
+  background: #fff;
+  font: inherit;
+  font-size: 1rem;
+}
+.encore-claim button {
+  min-height: 48px;
+  border: 0;
+  border-radius: 8px;
+  color: #fff;
+  background: #21141a;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.encore-claim button:disabled { opacity: .6; cursor: default; }
+.encore-claim :is(input, button):focus-visible { outline: 3px solid #e8532b; outline-offset: 2px; }

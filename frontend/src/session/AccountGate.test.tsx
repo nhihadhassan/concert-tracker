@@ -88,3 +88,14 @@ it('replaces the endless spinner when sign-in never loads for a new visitor', as
   expect(screen.getByRole('heading', { name: 'Sign-in unavailable' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
 })
+
+it('asks for an email instead of a password when a one-time link is opened', async () => {
+  online(true)
+  clerk.auth.isLoaded = true
+  clerk.status = 'ready'
+  window.location.hash = '#invite=secret'
+  renderGate()
+  expect(await screen.findByRole('heading', { name: 'Join Encore' })).toBeInTheDocument()
+  expect(screen.queryByText('Sign-in form')).not.toBeInTheDocument()
+  window.location.hash = ''
+})

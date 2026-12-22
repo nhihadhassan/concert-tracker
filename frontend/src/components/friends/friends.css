@@ -127,3 +127,7 @@
 .friends-page.encore-preview { color: #f5eee7; }
 .friends-page.encore-preview :is(.friends-panel, .friends-panel h2, .friends-feed h2) { color: inherit; }
 .friends-page.encore-preview .friends-panel { padding: 1rem; }
+.invite-link-ready { display: grid; gap: .5rem; justify-items: start; margin-block: 1rem; }
+.invite-links li { align-items: center; }
+.invite-links small { display: block; }
+.invite-links button { flex: none; }
