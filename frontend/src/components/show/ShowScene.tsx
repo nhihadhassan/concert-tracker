@@ -40,6 +40,8 @@ export function Ticket({ line, name }: { line: string; name: string }) {
   return (
     <div className="show-object" aria-hidden="true">
       <div className="ticket">
+        {/* The back comes first so the front shows if a browser flattens the 3D. */}
+        <div className="ticket-face ticket-back"><span className="ticket-brand">ENCORE<em>.</em></span></div>
         <div className="ticket-face">
           <div className="ticket-main">
             <span className="ticket-brand">ENCORE<em>.</em></span>
@@ -48,7 +50,6 @@ export function Ticket({ line, name }: { line: string; name: string }) {
           </div>
           <div className="ticket-stub"><span>Admit one</span><b /></div>
         </div>
-        <div className="ticket-face ticket-back"><span className="ticket-brand">ENCORE<em>.</em></span></div>
       </div>
     </div>
   )
