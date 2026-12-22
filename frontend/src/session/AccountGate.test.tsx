@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { AccountGate } from './AccountGate'
 
@@ -15,7 +15,10 @@ vi.mock('@clerk/react', () => ({
   useAuth: () => clerk.auth,
   useClerk: () => ({ signOut: vi.fn(), status: clerk.status }),
 }))
-vi.mock('../hooks/useCinematicMotion', () => ({ useCinematicMotion: () => ({ disabled: true }) }))
+vi.mock('../hooks/useCinematicMotion', () => ({
+  useCinematicMotion: () => ({ disabled: true }),
+  useCinematicScene: () => ({ ref: { current: null }, playing: false }),
+}))
 vi.mock('../components/SiteFooter', () => ({ SiteFooter: () => null }))
 
 const saved = () => localStorage.getItem('encore-offline-profile')
@@ -36,6 +39,7 @@ afterEach(() => {
   cleanup()
   localStorage.clear()
   vi.restoreAllMocks()
+  vi.useRealTimers()
 })
 
 it('opens the saved library when sign-in cannot load without signal', async () => {
@@ -68,4 +72,14 @@ it('shows nothing from a previous member when there is no saved profile', () => 
   localStorage.clear()
   renderGate()
   expect(screen.queryByText('Saved library')).not.toBeInTheDocument()
+})
+
+it('replaces the endless spinner when sign-in never loads for a new visitor', async () => {
+  online(true)
+  localStorage.clear()
+  vi.useFakeTimers()
+  renderGate()
+  await act(() => vi.advanceTimersByTimeAsync(8_000))
+  expect(screen.getByRole('heading', { name: 'Sign-in unavailable' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
 })

@@ -1,7 +1,7 @@
 import { ClerkProvider, SignIn, SignUp, useAuth, useClerk } from '@clerk/react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type ReactNode } from 'react'
-import { EncoreLoading } from './SessionScreens'
+import { EncoreLoading, SignInUnavailable } from './SessionScreens'
 import { bindApiSession } from '../lib/api'
 import { SignOutContext } from './AccountActions'
 import { useCinematicMotion } from '../hooks/useCinematicMotion'
@@ -65,7 +65,7 @@ function AccountSession({ children }: { children: ReactNode }) {
   }, [getToken, isSignedIn, queryClient, sessionId])
 
   if (offline && boundSession === 'offline') return <div key="offline">{children}</div>
-  if (!isLoaded) return <EncoreLoading />
+  if (!isLoaded) return waited && !offline ? <SignInUnavailable /> : <EncoreLoading />
   if (!isSignedIn) {
     const params = new URLSearchParams(window.location.search)
     const acceptingInvite = params.has('__clerk_ticket')

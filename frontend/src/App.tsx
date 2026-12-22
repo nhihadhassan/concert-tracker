@@ -6,6 +6,7 @@ import { useSession } from './session/useSession'
 import type { SessionMember } from './session/useSession'
 import { AppHeader } from './components/AppHeader'
 import { EncoreStatus } from './components/EncoreStatus'
+import { FirstRunSetup } from './components/encore/FirstRunSetup'
 import { HelpChat } from './components/HelpChat'
 import { SiteFooter } from './components/SiteFooter'
 import { useEncoreSignOut } from './session/AccountActions'
@@ -417,6 +418,7 @@ function ConcertDashboard({ member }: DashboardProps) {
     navigateFromLink(event, readDashboardRoute(new URL(event.currentTarget.href)))
 
   const library = cloud.library
+  const openSetup = useCallback(() => navigate({ kind: 'profile', setup: true }, true), [navigate])
   const selectedConcert = route.kind === 'detail' ? library?.concerts.find((concert) => concert.id === route.concertId) ?? null : null
   const selectedAlbum = route.kind === 'album-detail' ? albumCloud.albums.find((album) => album.id === route.albumId) ?? null : null
   const pageMetadata = useMemo(() => buildPageMetadata({
@@ -923,6 +925,7 @@ function ConcertDashboard({ member }: DashboardProps) {
         message="This link may be out of date.">
         <a className="encore-hero-cta" href="/" onClick={(event) => navigateFromLink(event, { kind: 'stage' }, true)}>Back to concerts</a>
       </EncoreStatus> : null}
+      {previewScope && library?.concerts.length === 0 ? <FirstRunSetup scope={previewScope} onNeeded={openSetup} /> : null}
       {stageView ? concertOverlay : <AnimatePresence onExitComplete={restoreConcertFocus}>{concertOverlay}</AnimatePresence>}
       </div>
       <SiteFooter member={{
