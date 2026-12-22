@@ -33,7 +33,6 @@ interface ConcertDialogProps {
   open: boolean
   saving: boolean
   recovery?: { draft: ReviewWrite; onSave?: (review: ReviewWrite) => Promise<void>; onDiscard: () => Promise<void> }
-  confirmAttendance?: boolean
   onSaveReview?: (review: ReviewWrite) => Promise<void>
   onClose: () => void
   onSave: (submission: ConcertFormSubmission) => Promise<void>
@@ -76,7 +75,6 @@ export function AddConcertDialog({
   open,
   saving,
   recovery,
-  confirmAttendance = false,
   onSaveReview,
   onClose,
   onSave,
@@ -181,7 +179,7 @@ export function AddConcertDialog({
       return () => window.cancelAnimationFrame(frame)
     }
     if (open) {
-      statusTouched.current = confirmAttendance
+      statusTouched.current = false
       setImageUrl(concert?.image ?? '')
       const initialQuery = concert
         ? [cleanArtistName(concert.artist), concert.tour].filter(Boolean).join(' ')
@@ -198,14 +196,10 @@ export function AddConcertDialog({
       setGuests(parseGuests(concert?.companions))
       setGuestDraft('')
       if (initialQuery) void loadArtwork(initialQuery)
-      if (!concert || confirmAttendance) {
+      if (!concert) {
         focusFrame = window.requestAnimationFrame(() => {
-          if (confirmAttendance) {
-            dialog.querySelector<HTMLElement>('#concert-editor-title')?.focus()
-          } else {
-            const artist = formRef.current?.elements.namedItem('artist')
-            if (artist instanceof HTMLInputElement) artist.focus()
-          }
+          const artist = formRef.current?.elements.namedItem('artist')
+          if (artist instanceof HTMLInputElement) artist.focus()
         })
       }
     }
@@ -214,7 +208,7 @@ export function AddConcertDialog({
       artworkRequest.current?.abort()
       suggestionRequest.current?.abort()
     }
-  }, [concert, confirmAttendance, loadArtwork, open, ratingConcert, readOnlyDraft, reviewOnly])
+  }, [concert, loadArtwork, open, ratingConcert, readOnlyDraft, reviewOnly])
 
   const loadSuggestions = useCallback(async (artistName: string, mode: ConcertSuggestionMode) => {
     const trimmed = artistName.trim()
@@ -350,7 +344,7 @@ export function AddConcertDialog({
         companions: serializeGuests(addGuests(guests, guestDraft)),
       },
       attendee_user_ids: members
-        .filter((member) => (confirmAttendance && member.user_id === currentUserId) || form.get(`attendee-${member.user_id}`) === 'on')
+        .filter((member) => form.get(`attendee-${member.user_id}`) === 'on')
         .map((member) => member.user_id),
       review: changedReview ? review : null,
     })
@@ -370,7 +364,7 @@ export function AddConcertDialog({
         <div className="stage-editor-fields">
         <div className="dialog-head">
           <div>
-            <h2 id="concert-editor-title" tabIndex={confirmAttendance ? -1 : undefined}>{recovery?.onSave ? `Fix review for ${concert?.artist}` : readOnlyDraft ? 'Queued review draft' : ratingConcert ? `Review ${concert?.artist}` : confirmAttendance ? `Confirm attendance for ${concert?.artist}` : concert ? 'Edit concert' : 'Add concert'}</h2>
+            <h2 id="concert-editor-title">{recovery?.onSave ? `Fix review for ${concert?.artist}` : readOnlyDraft ? 'Queued review draft' : ratingConcert ? `Review ${concert?.artist}` : concert ? 'Edit concert' : 'Add concert'}</h2>
           </div>
           <button className="icon-button" type="button" onClick={closeDialog} title="Close" aria-label="Close concert form">
             <X size={20} />
@@ -477,7 +471,7 @@ export function AddConcertDialog({
                 field.dispatchEvent(new Event('input', { bubbles: true }))
               }
             }} /></label>
-            <label className="field"><span>Status</span><Dropdown name="status" label="Status" defaultValue={confirmAttendance ? 'Attended' : concert?.status ?? 'Want to Go'} options={STATUS_OPTIONS} onChange={() => { statusTouched.current = true }} /></label>
+            <label className="field"><span>Status</span><Dropdown name="status" label="Status" defaultValue={concert?.status ?? 'Want to Go'} options={STATUS_OPTIONS} onChange={() => { statusTouched.current = true }} /></label>
             <label className="field field-wide"><span>Venue</span><Combobox name="venue" maxLength={300} suggestions={archiveSuggestions.venues} required defaultValue={concert?.venue} /></label>
           </div>
         </fieldset>
@@ -503,7 +497,7 @@ export function AddConcertDialog({
               const checked = member.user_id === currentUserId || concert?.attendees.some(
                 (attendee) => attendee.user_id === member.user_id && attendee.attendance_status !== 'Did Not Attend',
               )
-              return <label className="check-field" key={member.user_id}><input name={`attendee-${member.user_id}`} type="checkbox" defaultChecked={checked} disabled={confirmAttendance && member.user_id === currentUserId} /><span>{member.display_name} attended</span></label>
+              return <label className="check-field" key={member.user_id}><input name={`attendee-${member.user_id}`} type="checkbox" defaultChecked={checked} /><span>{member.display_name} attended</span></label>
             })}
           </div>
           <div className="field field-wide guest-field">
@@ -624,7 +618,7 @@ export function AddConcertDialog({
           <button className="button button-secondary" type="button" onClick={closeDialog}>{readOnlyDraft ? 'Close' : 'Cancel'}</button>
           {readOnlyDraft
             ? <button className="button button-secondary" type="button" disabled={saving} onClick={() => void recovery?.onDiscard()}>Discard queued draft</button>
-            : <button className="button button-primary" type="submit" disabled={saving}>{saving ? 'Saving...' : recovery ? 'Retry review' : ratingConcert ? 'Save review' : confirmAttendance ? 'Save attendance' : concert ? 'Save changes' : 'Save concert'}</button>}
+            : <button className="button button-primary" type="submit" disabled={saving}>{saving ? 'Saving...' : recovery ? 'Retry review' : ratingConcert ? 'Save review' : concert ? 'Save changes' : 'Save concert'}</button>}
         </div>
         </div>
         <aside className="stage-editor-poster" aria-label="Concert preview">

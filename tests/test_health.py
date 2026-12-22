@@ -87,6 +87,7 @@ def test_api_exposes_only_reviewed_write_routes() -> None:
         ("PUT", "/v1/encore/discover/{provider_id}"),
         ("PUT", "/v1/encore/artist-preferences"),
         ("POST", "/v1/encore/discover/{provider_id}/journal"),
+        ("POST", "/v1/encore/past-shows/attended"),
         ("POST", "/v1/encore/account-closure"),
         ("DELETE", "/v1/encore/account-closure"),
         ("PUT", "/v1/encore/moderation/{kind}/{subject_id}"),

@@ -317,7 +317,7 @@ function ConcertDashboard({ member }: DashboardProps) {
   const [albumDialogOpen, setAlbumDialogOpen] = useState(false)
   const [albumSaving, setAlbumSaving] = useState(false)
   const [albumError, setAlbumError] = useState('')
-  const stageEditorOpener = useRef<{ button: HTMLButtonElement; mode: 'review' | 'attendance' }>(null)
+  const stageEditorOpener = useRef<HTMLButtonElement>(null)
   const [editing, setEditing] = useState<Concert | null>(null)
   const [reviewRecovery, setReviewRecovery] = useState<QueuedMutation | null>(null)
   const [fixing, setFixing] = useState<QueuedMutation | null>(null)
@@ -590,9 +590,8 @@ function ConcertDashboard({ member }: DashboardProps) {
     if (opener) {
       stageEditorOpener.current = null
       window.requestAnimationFrame(() => {
-        const target = opener.button.isConnected ? opener.button
-          : (opener.mode === 'attendance' ? document.getElementById('stage-attendance-toggle') : null)
-            ?? document.getElementById('stage-needs-review-toggle')
+        const target = opener.isConnected ? opener
+          : document.getElementById('stage-needs-review-toggle')
             ?? document.getElementById('stage-archive-title')
         target?.focus({ preventScroll: true })
       })
@@ -633,8 +632,8 @@ function ConcertDashboard({ member }: DashboardProps) {
     setDialogOpen(true)
   }
 
-  const openStageEditor = (concert: Concert, button: HTMLButtonElement, mode: 'review' | 'attendance') => {
-    stageEditorOpener.current = { button, mode }
+  const openStageEditor = (concert: Concert, button: HTMLButtonElement) => {
+    stageEditorOpener.current = button
     setEditing(concert)
     setFormError('')
     setDialogOpen(true)
@@ -716,9 +715,7 @@ function ConcertDashboard({ member }: DashboardProps) {
           makeMutation('PATCH', `/v1/concerts/${editing.id}`, update, `Edit ${editing.artist}`),
           (current) => ({ ...current, concerts: current.concerts.map((concert) => concert.id === editing.id ? { ...concert, ...submission.fields, row_version: concert.row_version + 1, attendees: member.library_id ? followStatus(concert, submission.fields.status, member.user_id) : concert.attendees, pending: true } : concert) }),
         )
-        if (member.library_id) {
-          if (stageEditorOpener.current?.mode === 'attendance') await setAttendance(editing, 'Attended')
-        } else {
+        if (!member.library_id) {
           const attendance: AttendanceWrite = {
             attendee_user_ids: submission.attendee_user_ids,
             expected_versions: Object.fromEntries(editing.attendees.map((row) => [row.user_id, row.row_version])),
@@ -754,6 +751,27 @@ function ConcertDashboard({ member }: DashboardProps) {
       }),
     }))
     await cloud.refetch()
+  }
+
+  /** One tap: the show happened and you were there. A review can come later, or never. */
+  const markAttended = async (concertId: string) => {
+    const concert = library?.concerts.find((row) => row.id === concertId)
+    if (!concert) return
+    try {
+      if (concert.status !== 'Attended') {
+        const { artist, tour, date, venue, price, genre, projected, seat, type, setlist_url, spotify_url, image, notes, companions } = concert
+        const update: ConcertUpdate = { artist, tour, date, venue, price, genre, projected, seat, status: 'Attended', type, setlist_url, spotify_url, image, notes, companions, expected_row_version: concert.row_version }
+        await cloud.executeMutation(
+          makeMutation('PATCH', `/v1/concerts/${concert.id}`, update, `Mark ${concert.artist} attended`),
+          (current) => ({ ...current, concerts: current.concerts.map((row) => row.id === concert.id ? { ...row, status: 'Attended' as const, row_version: row.row_version + 1, attendees: followStatus(row, 'Attended', member.user_id), pending: true } : row) }),
+        )
+      }
+      // A separate account keeps its own answer, which may differ from the show's status.
+      if (member.library_id) await setAttendance(concert, 'Attended')
+      flashNotice(`${concert.artist} marked as attended`, true)
+    } catch (error) {
+      flashNotice(error instanceof Error ? error.message : 'Could not mark this show.')
+    }
   }
 
   const deleteConcert = async (concert: Concert) => {
@@ -928,7 +946,7 @@ function ConcertDashboard({ member }: DashboardProps) {
       <a className="skip-link" href="#encore-main">Skip to content</a>
       <AppHeader activeView={headerView} hasFriends={Boolean(member.friends_enabled)} hasPreview={Boolean(previewScope)} previewScope={previewScope} darkMode={darkMode} memberName={member.display_name} pendingCount={cloud.pendingCount} syncState={cloud.syncState} onAdd={openNew} onAddAlbum={() => setAlbumDialogOpen(true)} onExportCalendar={exportCalendar} onExportCsv={() => void exportCsv()} onExportJson={() => void exportJson()} onHome={(event) => navigateFromLink(event, { kind: 'stage' })} onRestoreBackup={!member.library_id || member.role === 'owner' ? () => setRestoreOpen(true) : undefined} onSignOut={signOut} onThemeToggle={toggleTheme} onViewNavigate={navigateHeader} />
       <div id="encore-main" tabIndex={-1}>
-      {isPreviewRoute(route) ? <Suspense fallback={<ViewLoading />}>{renderPreview(route)}</Suspense> : stageView ? <Suspense fallback={<OpeningStage label="Loading concerts" />}><StageConcerts switcher={<LibrarySwitch current="concerts" onNavigate={navigateHeader} />} notices={syncNotices} onStartElsewhere={previewScope ? navigateHeader : undefined} chronological={sort === 'date-desc' || sort === 'date-asc'} concerts={filteredConcerts} allConcerts={archiveConcerts} personalConcerts={personalConcerts} memberId={member.user_id} queuedReviewIds={cloud.queuedReviewIds} reviewIssues={cloud.reviewIssues} onReview={(concert, opener) => openStageEditor(concert, opener, 'review')} onConfirmAttendance={(concert, opener) => openStageEditor(concert, opener, 'attendance')} onOpen={openConcert} onAdd={openNew} onClearSearch={() => setSearch('')} search={search}>
+      {isPreviewRoute(route) ? <Suspense fallback={<ViewLoading />}>{renderPreview(route)}</Suspense> : stageView ? <Suspense fallback={<OpeningStage label="Loading concerts" />}><StageConcerts switcher={<LibrarySwitch current="concerts" onNavigate={navigateHeader} />} notices={syncNotices} onStartElsewhere={previewScope ? navigateHeader : undefined} chronological={sort === 'date-desc' || sort === 'date-asc'} concerts={filteredConcerts} allConcerts={archiveConcerts} personalConcerts={personalConcerts} memberId={member.user_id} queuedReviewIds={cloud.queuedReviewIds} reviewIssues={cloud.reviewIssues} onReview={(concert, opener) => openStageEditor(concert, opener)} onConfirmAttendance={(concert) => void markAttended(concert.id)} onOpen={openConcert} onAdd={openNew} onClearSearch={() => setSearch('')} search={search}>
         {(year, count, size) => <>
           {syncNotices}
           <StageFilters year={year} count={count} size={size} genres={genres} genre={genre} search={search} sort={sort} status={status} onGenreChange={setGenre} onSearchChange={setSearch} onSortChange={setSort} onStatusChange={setStatus} />
@@ -968,7 +986,7 @@ function ConcertDashboard({ member }: DashboardProps) {
         onSearch: (query) => navigate({ kind: 'stage', query }),
         onThemeToggle: toggleTheme,
       }} />
-      {dialogOpen ? <Suspense fallback={null}><AddConcertDialog concert={editing} concerts={library.concerts} currentUserId={member.user_id} error={formError} members={member.library_id ? library.members.filter((row) => row.user_id === member.user_id) : library.members} open saving={saving} onClose={closeConcertEditor} onSave={saveConcert} confirmAttendance={stageEditorOpener.current?.mode === 'attendance'} onSaveReview={stageEditorOpener.current?.mode === 'review' ? saveStageReview : undefined} recovery={reviewRecovery ? { draft: reviewRecovery.body as ReviewWrite, onSave: editing && reviewRecovery.reviewIssue?.kind === 'invalid' ? saveRecoveredReview : undefined, onDiscard: discardRecoveredReview } : undefined} /></Suspense> : null}
+      {dialogOpen ? <Suspense fallback={null}><AddConcertDialog concert={editing} concerts={library.concerts} currentUserId={member.user_id} error={formError} members={member.library_id ? library.members.filter((row) => row.user_id === member.user_id) : library.members} open saving={saving} onClose={closeConcertEditor} onSave={saveConcert} onSaveReview={stageEditorOpener.current ? saveStageReview : undefined} recovery={reviewRecovery ? { draft: reviewRecovery.body as ReviewWrite, onSave: editing && reviewRecovery.reviewIssue?.kind === 'invalid' ? saveRecoveredReview : undefined, onDiscard: discardRecoveredReview } : undefined} /></Suspense> : null}
       {albumDialogOpen ? <Suspense fallback={null}><AlbumImportDialog open onClose={() => setAlbumDialogOpen(false)} onImported={(albumId, message) => void importedAlbum(albumId, message)} /></Suspense> : null}
       {artworkDialogOpen ? <Suspense fallback={null}><ArtworkDialog concert={artworkEditing} error={artworkError} open saving={artworkSaving} onClose={() => { setArtworkDialogOpen(false); setArtworkEditing(null) }} onSave={saveArtwork} /></Suspense> : null}
       {restoreOpen ? <Suspense fallback={null}><BackupRestoreDialog online={cloud.syncState !== 'offline'} pendingCount={cloud.pendingCount} onClose={() => setRestoreOpen(false)} onRestored={(message) => { setRestoreOpen(false); void cloud.refetch(); flashNotice(message) }} /></Suspense> : null}
