@@ -68,3 +68,12 @@
   .encore-account-intro { text-align: center; }
   .encore-account-intro p { max-width: none; }
 }
+
+.encore-account-note {
+  max-width: 25rem;
+  margin: 1rem 0 0;
+  color: #c5b8b1;
+  text-align: center;
+}
+
+.encore-account-note a { color: #ff966f; }

@@ -330,7 +330,7 @@ function AccountTools({ scope, admin = false }: { scope: string; admin?: boolean
     queryFn: () => previewRequest<{ member_id: string; requested_at: string }[]>(
       scope, '/moderation/account-closures',
     ),
-    enabled: Boolean(access.data?.allowed && open),
+    enabled: Boolean(access.data?.allowed),
   })
   const decision = useMutation({
     mutationFn: ({ report, remove }: { report: ModerationReport; remove: boolean }) =>
@@ -373,7 +373,7 @@ function AccountTools({ scope, admin = false }: { scope: string; admin?: boolean
         <p>Export your data first. Staff review closure requests. You can use your account and journal while the request is open.</p>
         {closure.data?.requested_at ? (
           <>
-            <p role="status">Closure request sent on {new Date(closure.data.requested_at).toLocaleDateString()}. Your account remains available while staff review it.</p>
+            <p role="status">Closure request sent on {new Date(closure.data.requested_at).toLocaleDateString()}. Your account remains available while staff review it. If you haven't heard back within a week, email <a href="mailto:privacy@nhihadhassan.ca">privacy@nhihadhassan.ca</a>.</p>
             <button className="button button-secondary" type="button" disabled={closureCancel.isPending} onClick={() => closureCancel.mutate()}>Cancel closure request</button>
           </>
         ) : (
@@ -389,7 +389,7 @@ function AccountTools({ scope, admin = false }: { scope: string; admin?: boolean
       {admin && access.data && !access.data.allowed ? <p role="status">This account does not have admin access.</p> : null}
       {access.data?.allowed ? (
         <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
-          <summary>Pilot and moderation</summary>
+          <summary>Pilot and moderation{closures.data?.length ? ` · ${closures.data.length} closure ${closures.data.length === 1 ? 'request' : 'requests'}` : ''}</summary>
           {pilot.data ? (
             <div className="encore-actions">
               <span>{pilot.data.invites_used} invites redeemed</span>

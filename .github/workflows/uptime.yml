@@ -1,0 +1,22 @@
+name: Encore uptime
+
+# GitHub emails the person who last edited the schedule when a run fails.
+on:
+  schedule:
+    - cron: '17 */3 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check the site and API
+        env:
+          SITE: https://encore.nhihadhassan.ca
+        run: |
+          fetch() { curl --fail --silent --show-error --retry 3 --retry-delay 10 --max-time 30 "$1"; }
+          fetch "$SITE/" | grep -q '<div id="root">'
+          fetch "$SITE/api/v1/health" | grep -q '"data_mode":"staging"'
