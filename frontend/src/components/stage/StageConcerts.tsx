@@ -121,6 +121,7 @@ export function StageConcerts({
   onClearSearch,
   notices,
   onStartElsewhere,
+  switcher,
   children,
 }: {
   chronological: boolean
@@ -136,6 +137,8 @@ export function StageConcerts({
   onAdd: () => void
   search: string
   onClearSearch: () => void
+  /** The Concerts and Albums switch. */
+  switcher?: ReactNode
   /** Sync messages, shown even when there is no archive to put them in. */
   notices?: ReactNode
   /** Follows a link to import or discovery. Left out for accounts without those pages. */
@@ -201,6 +204,7 @@ export function StageConcerts({
   if (!allConcerts.length && !personalConcerts.length) {
     return (
       <main className="stage-page" data-motion={disabled ? 'off' : 'on'}>
+        {switcher ? <div className="stage-toolbar">{switcher}</div> : null}
         <StageEmpty notices={notices} onAdd={onAdd} onNavigate={onStartElsewhere} />
       </main>
     )
@@ -212,6 +216,7 @@ export function StageConcerts({
       style={{ '--stage-accent': palettes[palette] } as CSSProperties}
     >
       <div className="stage-toolbar">
+        {switcher}
         <ArchiveJump toolbar />
         <MotionToggle />
       </div>

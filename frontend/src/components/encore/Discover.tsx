@@ -144,7 +144,7 @@ function ConcertCards({ entries, scope }: { entries: ConcertEntry[]; scope: stri
       await cache.invalidateQueries({ queryKey: ['concert-library', scope] })
       location.assign(`/?view=groups&forConcert=${encodeURIComponent(result.concert_id)}`)
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : 'Could not add this show to your Diary.')
+      setActionError(error instanceof Error ? error.message : 'Could not add this show to your concerts.')
       setSaving('')
     }
   }
@@ -182,19 +182,19 @@ function ConcertCards({ entries, scope }: { entries: ConcertEntry[]; scope: stri
                 {entry.status && !['onsale', 'offsale'].includes(entry.status) && (
                   <p role="status">{entry.status}</p>
                 )}
-                {entry.journal_needs_review ? <p>Provider and Diary schedules differ.</p> : null}
+                {entry.journal_needs_review ? <p>Provider and saved schedules differ.</p> : null}
               </div>
               <ArtistFeedback entry={entry} actions={artistActions} icons />
               <div className="discover-show-actions" role="group" aria-label={`${entry.artist} show`}>
                 {entry.journal_id && entry.journal_needs_review ? (
-                  <a href={`/?concert=${encodeURIComponent(entry.journal_id)}`}>Review Diary entry</a>
+                  <a href={`/?concert=${encodeURIComponent(entry.journal_id)}`}>Review your entry</a>
                 ) : entry.journal_id && !['cancelled', 'canceled', 'postponed'].includes(entry.status ?? '') ? (
                   <a href={`/?view=groups&forConcert=${encodeURIComponent(entry.journal_id)}`}>
                     <Users size={17} aria-hidden="true" /> Plan together
                   </a>
                 ) : entry.date && !['cancelled', 'canceled', 'postponed'].includes(entry.status ?? '') ? (
-                  <button type="button" disabled={Boolean(saving)} title="Save to Diary and plan"
-                    aria-label={`Plan ${entry.artist}, saves to Diary`} onClick={() => void plan(entry)}>
+                  <button type="button" disabled={Boolean(saving)} title="Save to your concerts and plan"
+                    aria-label={`Plan ${entry.artist}, saves to your concerts`} onClick={() => void plan(entry)}>
                     <CalendarPlus size={17} aria-hidden="true" /> {saving === entry.id ? 'Saving…' : 'Plan'}
                   </button>
                 ) : null}

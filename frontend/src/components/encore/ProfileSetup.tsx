@@ -132,7 +132,7 @@ export function ProfileSetup({ scope, initial, memberName, seenArtists }: {
           <div className="setup-next">
             <a className="setup-primary" href="/?view=home">Go to Home</a>
             <a href="/?view=diary&import=1#import-history">Import concert history</a>
-            <a href="/?view=diary">Log a past show</a>
+            <a href="/">Log a past show</a>
             <a href="/?view=discover">Explore upcoming shows</a>
           </div>
         </>

@@ -19,7 +19,7 @@ it('offers each show action as a named button and plans only shows that are goin
   render(<QueryClientProvider client={new QueryClient()}><Discover scope="member:library" /></QueryClientProvider>)
 
   const first = within(await screen.findByRole('group', { name: 'Artist a show' }))
-  expect(first.getByRole('button', { name: 'Plan Artist a, saves to Diary' })).toBeEnabled()
+  expect(first.getByRole('button', { name: 'Plan Artist a, saves to your concerts' })).toBeEnabled()
   expect(first.getByRole('link', { name: 'Event details' })).toHaveAttribute('href', 'https://tickets.test/show')
   expect(screen.getByRole('button', { name: 'Interested in Artist a' })).toBeInTheDocument()
   fireEvent.click(first.getByRole('button', { name: 'Save show' }))

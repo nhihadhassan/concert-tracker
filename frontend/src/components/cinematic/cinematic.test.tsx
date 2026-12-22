@@ -136,7 +136,7 @@ describe('Cinematic library interactions', () => {
     expect(screen.getByRole('button', { name: 'Next album' })).toBeDisabled()
   })
 
-  it('preserves the grid option and album-opening contract', () => {
+  it('preserves the posters option and album-opening contract', () => {
     const onOpen = vi.fn()
     const albums = [album('A'), album('B')]
     render(
@@ -149,7 +149,7 @@ describe('Cinematic library interactions', () => {
         onOpen={onOpen}
       />,
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Grid' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Posters' }))
     expect(
       screen.queryByRole('region', { name: 'Record room' }),
     ).not.toBeInTheDocument()
@@ -157,7 +157,7 @@ describe('Cinematic library interactions', () => {
       screen.getByRole('button', { name: 'Open Album B by Test artist' }),
     )
     expect(onOpen).toHaveBeenCalledWith(albums[1])
-    expect(sessionStorage.getItem('encore-album-view')).toBe('grid')
+    expect(sessionStorage.getItem('encore-album-view')).toBe('posters')
   })
 
   it('persists the motion pause preference across surfaces', () => {
