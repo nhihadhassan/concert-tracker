@@ -48,7 +48,6 @@ export function Ticket({ line, name }: { line: string; name: string }) {
           </div>
           <div className="ticket-stub"><span>Admit one</span><b /></div>
         </div>
-        <div className="ticket-face ticket-back"><span className="ticket-brand">ENCORE<em>.</em></span></div>
       </div>
     </div>
   )

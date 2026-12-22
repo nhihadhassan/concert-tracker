@@ -35,9 +35,10 @@ from functools import lru_cache
 from typing import Any, NamedTuple, Optional
 
 import httpx
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
 
+from backend.encore_request_limits import limit_lookups
 from backend.local_time import local_today
 from backend.settings import Settings, SettingsError, get_settings
 
@@ -790,7 +791,7 @@ def _gemini_suggestion(event: dict[str, Any]) -> Optional[ConcertSuggestion]:
     )
 
 
-@router.get("/concerts", response_model=SuggestionResponse)
+@router.get("/concerts", response_model=SuggestionResponse, dependencies=[Depends(limit_lookups)])
 def suggest_concerts(
     artist: str = Query(min_length=1, max_length=120),
     mode: str = Query(default="upcoming", pattern="^(upcoming|past)$"),

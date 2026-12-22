@@ -170,14 +170,18 @@ def connections(user: PublicUser = Depends(current_user), rest: AccountData = De
                 select other_member, 'blocked' from public.friend_controls
                 where member_id = %(member)s and blocked
             )
-            select s.handle, m.display_name, r.relationship, coalesce(c.muted, false) as muted
+            select s.handle,
+                   -- A name stays private until both sides have agreed to connect.
+                   case when r.relationship in ('accepted', 'received') then m.display_name
+                        else s.handle end as display_name,
+                   r.relationship, coalesce(c.muted, false) as muted
             from related r
             join public.social_profiles s on s.member_id = r.other
             join public.app_members m on m.user_id = r.other
                 and m.is_active and m.deleted_at is null
             left join public.friend_controls c on c.member_id = %(member)s
                 and c.other_member = r.other
-            order by m.display_name, s.handle
+            order by display_name, s.handle
             """,
             {"member": user.user_id},
         ).fetchall()

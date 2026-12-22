@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { AccountGate } from './AccountGate'
 
@@ -15,6 +15,8 @@ vi.mock('@clerk/react', () => ({
   useAuth: () => clerk.auth,
   useClerk: () => ({ signOut: vi.fn(), status: clerk.status }),
 }))
+const clearSnapshots = vi.hoisted(() => vi.fn(async () => undefined))
+vi.mock('../lib/offline', () => ({ clearSnapshots }))
 vi.mock('../hooks/useCinematicMotion', () => ({
   useCinematicMotion: () => ({ disabled: true }),
   useCinematicScene: () => ({ ref: { current: null }, playing: false }),
@@ -34,6 +36,7 @@ beforeEach(() => {
   clerk.auth.isLoaded = false
   clerk.auth.isSignedIn = false
   clerk.status = 'loading'
+  clearSnapshots.mockClear()
 })
 afterEach(() => {
   cleanup()
@@ -55,6 +58,7 @@ it('keeps the saved library when an unreachable service reports signed out', asy
   renderGate()
   expect(await screen.findByText('Saved library')).toBeInTheDocument()
   expect(saved()).not.toBeNull()
+  expect(clearSnapshots).not.toHaveBeenCalled()
 })
 
 it('asks for sign-in and forgets the saved profile after a real sign-out', async () => {
@@ -65,6 +69,7 @@ it('asks for sign-in and forgets the saved profile after a real sign-out', async
   expect(await screen.findByText('Sign-in form')).toBeInTheDocument()
   expect(screen.queryByText('Saved library')).not.toBeInTheDocument()
   expect(saved()).toBeNull()
+  await waitFor(() => expect(clearSnapshots).toHaveBeenCalled())
 })
 
 it('shows nothing from a previous member when there is no saved profile', () => {

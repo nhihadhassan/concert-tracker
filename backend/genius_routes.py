@@ -13,9 +13,10 @@ import re
 from typing import Any, Optional
 
 import httpx
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
 
+from backend.encore_request_limits import limit_lookups
 from backend.settings import SettingsError, get_settings
 
 router = APIRouter(prefix="/v1/lyrics", tags=["lyrics"])
@@ -80,7 +81,7 @@ def _best_annotation(referents: list[dict[str, Any]]) -> Optional[tuple[str, str
     return best[1], best[2], best[3]
 
 
-@router.get("/breakdown", response_model=BreakdownResponse)
+@router.get("/breakdown", response_model=BreakdownResponse, dependencies=[Depends(limit_lookups)])
 def lyric_breakdown(
     artist: str = Query(min_length=1, max_length=160),
     track: Optional[str] = Query(default=None, max_length=160),

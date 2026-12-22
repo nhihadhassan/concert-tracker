@@ -21,4 +21,7 @@ export const saveOfflineProfile = (member: SessionMember) => {
   }
 }
 
-export const clearOfflineProfile = () => localStorage.removeItem(KEY)
+export const clearOfflineProfile = () => {
+  localStorage.removeItem(KEY)
+  void import('../lib/offline').then(({ clearSnapshots }) => clearSnapshots()).catch(() => undefined)
+}

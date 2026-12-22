@@ -16,6 +16,11 @@ export async function writeSnapshot(library: LibraryResponse, scope?: string): P
   await (await dbPromise).put('snapshots', library, scope || 'library')
 }
 
+/** Changes still waiting to sync stay, so signing out never loses them. */
+export async function clearSnapshots(): Promise<void> {
+  await (await dbPromise).clear('snapshots')
+}
+
 export async function listOutbox(scope?: string): Promise<QueuedMutation[]> {
   const rows = await (await dbPromise).getAll('outbox')
   return rows.filter((row) => row.scope === scope).sort((left, right) => left.createdAt.localeCompare(right.createdAt))
