@@ -6,6 +6,7 @@ import logging
 import os
 from typing import Literal
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
@@ -16,7 +17,8 @@ from backend.supabase_rest import get_rest_client
 router = APIRouter(prefix="/v1/help", tags=["help"])
 logger = logging.getLogger(__name__)
 
-MODEL = "claude-opus-5-6"
+MODEL = "gemini-3.5-flash-lite"
+ENDPOINT = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent"
 QUESTIONS_PER_DAY = 30
 FEEDBACK_PER_DAY = 10
 
@@ -64,7 +66,7 @@ def account(rest=Depends(get_rest_client, scope="function")) -> AccountData:
 
 
 def api_key() -> str:
-    return os.getenv("ANTHROPIC_API_KEY", "").strip()
+    return os.getenv("GEMINI_API_KEY", "").strip()
 
 
 @router.get("")
@@ -91,21 +93,34 @@ def reserve_question(rest: AccountData) -> None:
 
 
 def answer(messages: list[dict]) -> str:
-    import anthropic
-
-    client = anthropic.Anthropic(api_key=api_key(), timeout=40.0, max_retries=1)
-    response = client.beta.messages.create(
-        model=MODEL,
-        max_tokens=4000,
-        system=SYSTEM,
-        messages=messages,
-        output_config={"effort": "low"},
-        betas=["server-side-fallback-2026-07-01"],
-        fallbacks="default",
+    response = httpx.post(
+        ENDPOINT,
+        headers={"x-goog-api-key": api_key()},
+        json={
+            "systemInstruction": {"parts": [{"text": SYSTEM}]},
+            "contents": [
+                {
+                    "role": "model" if turn["role"] == "assistant" else "user",
+                    "parts": [{"text": turn["content"]}],
+                }
+                for turn in messages
+            ],
+            # The limit includes the model's thinking, so it is well above a short answer.
+            "generationConfig": {
+                "maxOutputTokens": 2000,
+                "thinkingConfig": {"thinkingLevel": "low"},
+            },
+        },
+        timeout=40.0,
     )
-    if response.stop_reason == "refusal":
+    response.raise_for_status()
+    body = response.json()
+    candidate = (body.get("candidates") or [{}])[0]
+    blocked = body.get("promptFeedback", {}).get("blockReason")
+    if blocked or candidate.get("finishReason") in {"SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST"}:
         return "I can't help with that one."
-    text = "".join(block.text for block in response.content if block.type == "text").strip()
+    parts = candidate.get("content", {}).get("parts", [])
+    text = "".join(part.get("text", "") for part in parts if not part.get("thought")).strip()
     return text or "I don't have an answer for that."
 
 
@@ -122,8 +137,11 @@ def ask(payload: Question, rest: AccountData = Depends(account)):
     try:
         return {"answer": answer(turns)}
     except Exception as exc:
+        busy = isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 429
         # The provider's message can quote the request, so only its type is logged.
         logger.warning("help assistant failed: %s", type(exc).__name__)
+        if busy:
+            raise HTTPException(429, "The assistant is busy. Try again later.") from None
         raise HTTPException(502, "The assistant could not answer. Try again shortly.") from None
 
 

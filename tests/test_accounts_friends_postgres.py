@@ -1910,14 +1910,14 @@ def test_help_chat_limits_questions_and_keeps_feedback_private(signed_lab, monke
     lab = signed_lab
     lab.db.execute(HELP_DESK.read_text())
     owner, visitor = lab.signed("owner"), lab.signed("visitor")
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.setenv("ENCORE_MODERATOR_IDS", str(lab.subjects["owner"]))
     question = {"messages": [{"role": "user", "content": "How are ratings weighted?"}]}
 
     assert lab.client.get("/v1/help", headers=visitor).json() == {"ai": False, "inbox": False}
     assert lab.client.post("/v1/help/ask", headers=visitor, json=question).status_code == 503
 
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
     monkeypatch.setattr(help_routes, "answer", lambda messages: "Enjoyment counts most.")
     monkeypatch.setattr(help_routes, "QUESTIONS_PER_DAY", 1)
     first = lab.client.post("/v1/help/ask", headers=visitor, json=question)
