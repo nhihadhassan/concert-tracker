@@ -1,0 +1,248 @@
+.help-chat {
+  --help-bg: #19141c;
+  --help-raised: #251e29;
+  --help-text: #f5eee7;
+  --help-muted: #c5b8b1;
+  --help-line: #4b3e43;
+  --help-accent: #ff966f;
+  --help-on-accent: #1a0f0c;
+  --help-offset: max(20px, env(safe-area-inset-bottom, 0px));
+  position: fixed;
+  z-index: 36;
+  right: max(20px, env(safe-area-inset-right));
+  bottom: var(--help-offset);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  color: var(--help-text);
+  font-size: 0.9rem;
+}
+
+.theme-light .help-chat {
+  --help-bg: #fdf8f3;
+  --help-raised: #f1e7df;
+  --help-text: #241a19;
+  --help-muted: #5e4b45;
+  --help-line: #c7b5aa;
+  --help-accent: #983d26;
+  --help-on-accent: #fff8f4;
+}
+
+.help-chat button,
+.help-chat input,
+.help-chat select,
+.help-chat textarea {
+  font: inherit;
+  color: var(--help-text);
+}
+
+.help-chat button {
+  cursor: pointer;
+}
+
+.help-chat button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.help-chat :focus-visible {
+  outline: 2px solid var(--help-accent);
+  outline-offset: 2px;
+}
+
+.help-chat-launcher {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border: 1px solid var(--help-line);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--help-bg) 88%, transparent);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+}
+
+.help-chat button.help-chat-launcher {
+  color: var(--help-accent);
+}
+
+.help-chat-launcher:hover {
+  border-color: var(--help-accent);
+}
+
+.help-chat-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(340px, calc(100vw - 32px));
+  max-height: min(480px, calc(100dvh - var(--help-offset) - 80px));
+  padding: 12px;
+  border: 1px solid var(--help-line);
+  border-radius: 14px;
+  background: var(--help-bg);
+  box-shadow: 0 20px 56px rgb(0 0 0 / 0.35);
+}
+
+.help-chat-panel header,
+.help-chat-panel header div,
+.help-chat-ask {
+  display: flex;
+  gap: 6px;
+}
+
+.help-chat-panel header {
+  justify-content: space-between;
+}
+
+.help-chat-panel header button {
+  min-width: 44px;
+  min-height: 36px;
+  padding-inline: 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--help-muted);
+}
+
+.help-chat-panel header button[aria-pressed='true'] {
+  background: var(--help-raised);
+  color: var(--help-text);
+}
+
+.help-chat-thread {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 140px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.help-chat p {
+  margin: 0;
+}
+
+.help-chat-user,
+.help-chat-assistant {
+  max-width: 88%;
+  padding: 8px 11px;
+  border-radius: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.help-chat-user {
+  align-self: flex-end;
+  background: var(--help-accent);
+  color: var(--help-on-accent);
+}
+
+.help-chat-assistant {
+  align-self: flex-start;
+  background: var(--help-raised);
+}
+
+.help-chat-topics {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.help-chat-topics button {
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--help-line);
+  border-radius: 999px;
+  background: transparent;
+  text-align: left;
+}
+
+.help-chat input,
+.help-chat select,
+.help-chat textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--help-line);
+  border-radius: 8px;
+  background: var(--help-raised);
+  /* 16px stops iOS zooming the page on focus. */
+  font-size: 16px;
+}
+
+.help-chat textarea {
+  resize: vertical;
+}
+
+.help-chat-ask button,
+.help-chat-feedback button {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--help-accent);
+}
+
+.help-chat .help-chat-ask button,
+.help-chat .help-chat-feedback button {
+  color: var(--help-on-accent);
+}
+
+.help-chat-feedback {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+}
+
+.help-chat-feedback label {
+  display: grid;
+  gap: 4px;
+  color: var(--help-muted);
+}
+
+.help-chat small,
+.help-chat small a,
+.help-chat time,
+.help-chat-status {
+  color: var(--help-muted);
+}
+
+.help-chat article {
+  padding-block-end: 8px;
+  border-bottom: 1px solid var(--help-line);
+  overflow-wrap: anywhere;
+}
+
+/* Keep the other bottom-right controls clear of the launcher. */
+.app:has(.help-chat) .site-back-to-top,
+.app:has(.help-chat) .toast {
+  bottom: calc(max(20px, env(safe-area-inset-bottom, 0px)) + 58px);
+}
+
+@media (max-width: 760px) {
+  .help-chat {
+    --help-offset: calc(80px + env(safe-area-inset-bottom, 0px));
+    right: 14px;
+  }
+
+  .app:has(.encore-preview-header) .help-chat {
+    --help-offset: calc(126px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .app:has(.help-chat) .site-back-to-top,
+  .app:has(.help-chat) .toast {
+    bottom: calc(138px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .app:has(.encore-preview-header):has(.help-chat) .site-back-to-top,
+  .app:has(.encore-preview-header):has(.help-chat) .toast {
+    bottom: calc(184px + env(safe-area-inset-bottom, 0px));
+  }
+}

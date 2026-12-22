@@ -450,6 +450,7 @@ def test_shared_going_reviews_and_withdrawal(signed_lab):
 
 
 PREVIEW = "/v1/encore"
+HELP_DESK = ROOT / "db/neon/migrations/20261221140000_encore_help_desk.sql"
 
 
 @pytest.fixture
@@ -461,6 +462,7 @@ def commercial_lab(signed_lab, monkeypatch, tmp_path):
         lab.db.execute(path.read_text())
     for path in sorted((ROOT / "db/neon/migrations").glob("20261220*.sql")):
         lab.db.execute(path.read_text())
+    lab.db.execute(HELP_DESK.read_text())
     assert lab.client.get(f"{PREVIEW}/preferences", headers=lab.signed("owner")).status_code == 404
     monkeypatch.setenv("ENCORE_COMMERCIAL_ENABLED", "true")
     monkeypatch.setattr(encore_media, "MEDIA_ROOT", tmp_path / "private-media")
@@ -1900,6 +1902,35 @@ def test_backup_restores_a_deleted_concert(signed_lab):
         "select count(*) from public.library_concerts where concert_id = %s", (lab.past,)
     ).fetchone()
     assert links == (1,)
+
+
+def test_help_chat_limits_questions_and_keeps_feedback_private(signed_lab, monkeypatch):
+    from backend import help_routes
+
+    lab = signed_lab
+    lab.db.execute(HELP_DESK.read_text())
+    owner, visitor = lab.signed("owner"), lab.signed("visitor")
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setenv("ENCORE_MODERATOR_IDS", str(lab.subjects["owner"]))
+    question = {"messages": [{"role": "user", "content": "How are ratings weighted?"}]}
+
+    assert lab.client.get("/v1/help", headers=visitor).json() == {"ai": False, "inbox": False}
+    assert lab.client.post("/v1/help/ask", headers=visitor, json=question).status_code == 503
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    monkeypatch.setattr(help_routes, "answer", lambda messages: "Enjoyment counts most.")
+    monkeypatch.setattr(help_routes, "QUESTIONS_PER_DAY", 1)
+    first = lab.client.post("/v1/help/ask", headers=visitor, json=question)
+    assert first.json() == {"answer": "Enjoyment counts most."}
+    assert lab.client.post("/v1/help/ask", headers=visitor, json=question).status_code == 429
+
+    note = {"kind": "idea", "message": "Add setlist search", "page": "/?view=stats"}
+    assert lab.client.post("/v1/help/feedback", headers=visitor, json=note).status_code == 200
+    assert lab.client.get("/v1/help/feedback", headers=visitor).status_code == 403
+    received = lab.client.get("/v1/help/feedback", headers=owner).json()
+    assert [(row["message"], row["display_name"]) for row in received] == [
+        ("Add setlist search", "Visitor")
+    ]
 
 
 def test_connections_are_reused_and_dead_ones_replaced(signed_lab):
