@@ -81,6 +81,7 @@
   overflow-x: auto;
   scroll-snap-type: x mandatory;
   padding-bottom: .5rem;
+  scrollbar-width: none;
 }
 .encore-home [aria-labelledby='upcoming-nearby-title'] .encore-nearby-show { scroll-snap-align: start; }
 
@@ -112,7 +113,7 @@
 
 .diary-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin-top: 1.75rem; }
 .diary-tools > input { flex: 1 1 16rem; }
-.encore-preview .diary-tools > input { min-height: 48px; padding-inline: 1.1rem; border-radius: 2rem; }
+.encore-preview.encore-diary .diary-tools > input[type='search'] { min-height: 48px; padding-inline: 1.1rem; border-radius: 2rem; }
 .diary-switch { display: flex; flex: 1 1 14rem; gap: 4px; padding: 4px; border-radius: 2rem; background: var(--encore-surface); }
 .encore-preview .diary-switch button {
   flex: 1;
