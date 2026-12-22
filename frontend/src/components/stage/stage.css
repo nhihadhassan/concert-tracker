@@ -559,57 +559,6 @@
   color: #d4c8bd;
   cursor: default;
 }
-.stage-year-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-  margin: 0;
-}
-.stage-page .filters-footer {
-  grid-column: 1 / -1;
-  min-width: 0;
-  margin-top: 4px;
-}
-.stage-page .filters-quick-sorts {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 10px;
-}
-.stage-page .filters-quick-sort {
-  min-height: 44px;
-  padding: 8px 13px;
-  border: 1px solid #ffffff28;
-  border-radius: 4px;
-  background: #20202b;
-  color: #eee3ed;
-  font: 12px var(--font-data);
-}
-.stage-page .filters-quick-sort[aria-pressed='true'] {
-  border-color: var(--stage-accent);
-  background: color-mix(in srgb, var(--stage-accent) 18%, #20202b);
-}
-.stage-year-tabs button {
-  background: transparent;
-  border: 1px solid #ffffff20;
-  border-radius: 4px;
-  padding: 9px 14px;
-  font: 11px var(--font-data);
-  color: #d0bfce;
-}
-.stage-year-tabs button[aria-pressed='true'] {
-  background: var(--stage-accent);
-  color: #20121d;
-  border-color: transparent;
-}
-.stage-page .filters {
-  position: relative;
-  z-index: 2;
-  background: #15151d;
-  border-color: #ffffff25;
-  box-shadow: none;
-}
 .stage-page .field > span {
   color: #cbbdcb;
 }
@@ -677,13 +626,14 @@
 }
 .stage-posters {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 35px 30px;
+  grid-template-columns: repeat(var(--tiles, 3), minmax(0, 1fr));
+  gap: 35px clamp(14px, calc(90px / var(--tiles, 3)), 30px);
 }
 .stage-poster {
   position: relative;
   isolation: isolate;
   min-width: 0;
+  container-type: inline-size;
 }
 .stage-poster-glow {
   position: absolute;
@@ -763,9 +713,9 @@
   bottom: 24px;
   left: 23px;
   right: 20px;
-  font: 900 clamp(32px, 4vw, 65px) / 0.92 var(--stage-type);
+  font: 900 clamp(15px, 14.3cqw, 84px) / 0.92 var(--stage-type);
   text-transform: uppercase;
-  letter-spacing: -1px;
+  letter-spacing: -0.018em;
   overflow-wrap: anywhere;
   color: #f5eee7;
 }
@@ -1281,19 +1231,10 @@
     padding: 11px 13px;
     min-height: 44px;
   }
-  .stage-year-tabs {
-    gap: 6px;
-  }
-  .stage-year-tabs button {
-    font-size: 10px;
-    padding: 9px 10px;
-  }
   .stage-posters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 27px 16px;
+    gap: 27px clamp(10px, calc(32px / var(--tiles, 2)), 16px);
   }
   .stage-poster-title {
-    font-size: clamp(24px, 6vw, 40px);
     left: 12px;
     bottom: 15px;
     right: 10px;
@@ -1389,6 +1330,18 @@
   .stage-replay-controls > button:last-child span {
     font-size: 9px;
   }
+}
+/* Tiles the size control has made small, whatever the screen. */
+@container (max-width: 250px) {
+  .stage-page .stage-poster-title { left: 12px; right: 10px; bottom: 14px; }
+  .stage-page .stage-poster-rating { top: 10px; right: 10px; font-size: clamp(24px, 20cqw, 40px); }
+  .stage-page .stage-poster-status { top: 8px; right: 8px; }
+  .stage-page .stage-poster-meta { display: grid; gap: 2px; margin-top: 10px; }
+}
+@container (max-width: 140px) {
+  .stage-page .stage-poster-title { left: 8px; right: 6px; bottom: 9px; }
+  .stage-page .stage-poster-status { top: 6px; right: 6px; padding: 3px 5px; font-size: 0.6875rem; }
+  .stage-page .stage-poster-meta { font-size: 0.6875rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .stage-page *,
