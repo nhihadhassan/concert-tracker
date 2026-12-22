@@ -1,8 +1,9 @@
+from pathlib import Path
 from typing import Literal, Optional
 from uuid import UUID
 
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
@@ -69,11 +70,24 @@ app = FastAPI(
 )
 
 
+# vercel.json sends every unknown web path here so it gets the styled page and a 404.
+NOT_FOUND_PATH = "/v1/not-found"
+NOT_FOUND_PAGE = Path(__file__).resolve().parents[1] / "frontend" / "public" / "404.html"
+
+
+@app.api_route(NOT_FOUND_PATH, methods=["GET", "HEAD"], include_in_schema=False)
+def not_found_page() -> HTMLResponse:
+    return HTMLResponse(NOT_FOUND_PAGE.read_text(encoding="utf-8"), status_code=404)
+
+
 @app.middleware("http")
 async def verify_account_request(request: Request, call_next):
     if legacy_auth_enabled():
         return await call_next(request)
-    if request.url.path.rstrip("/").endswith("/v1/health") and request.method == "GET":
+    path = request.url.path.rstrip("/")
+    if path.endswith("/v1/health") and request.method == "GET":
+        return await call_next(request)
+    if path == NOT_FOUND_PATH:
         return await call_next(request)
     try:
         member = await run_in_threadpool(current_user, request)
