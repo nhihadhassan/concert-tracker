@@ -84,9 +84,14 @@ function AccountSession({ children }: { children: ReactNode }) {
             {acceptingInvite ? <SignUp routing="hash" /> : (
               <SignIn routing="hash" forceRedirectUrl={adminLogin ? '/?view=profile&admin=1' : undefined} />
             )}
+            {acceptingInvite ? (
+              <p className="encore-account-note">By creating an account you agree to the <a href="/terms.html">terms</a> and <a href="/privacy.html">privacy notice</a>.</p>
+            ) : (
+              <p className="encore-account-note">Encore is invite-only. <a href="/privacy.html#help">How to get an account</a></p>
+            )}
           </div>
         </main>
-        <SiteFooter adminLogin={adminLogin} />
+        <SiteFooter />
       </div>
     )
   }
