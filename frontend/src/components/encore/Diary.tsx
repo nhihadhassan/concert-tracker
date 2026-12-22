@@ -71,19 +71,16 @@ export function Diary({
             Albums
           </button>
         </div>
-        <label>
-          Filter diary
-          <input type="search" value={filter} onChange={(event) => setFilter(event.target.value)} />
-        </label>
+        <input type="search" aria-label="Filter diary" placeholder="Search artist or venue"
+          value={filter} onChange={(event) => setFilter(event.target.value)} />
       </div>
       {view === 'concerts' ? (
         <>
           <section>
             <header>
               <h2>Coming up</h2>
-              <a href="/?view=discover">Discover concerts</a>
+              <a href="/?view=discover">Find shows</a>
             </header>
-            <p className="diary-hint">Plans are private.</p>
             {upcoming.length ? (
               <div className="stub-stack">
                 {[...upcoming]
@@ -94,7 +91,7 @@ export function Diary({
                   ))}
               </div>
             ) : (
-              <p>{term ? 'No matching plans.' : 'No plans yet.'}</p>
+              <div className="encore-empty"><p>{term ? 'No matching plans.' : 'No plans yet. Your plans stay private.'}</p></div>
             )}
           </section>
           <section>
@@ -120,11 +117,11 @@ export function Diary({
                 <span className="stub-ghost" aria-hidden="true" />
               </div>
             )}
-            <div className="diary-add">
+            <div className="diary-add encore-pills">
               <button type="button" className="button button-primary" onClick={onAddConcert}>
                 Log a concert
               </button>
-              <a href="/?view=diary&import=1#import-history">Import concert history</a>
+              <a href="/?view=diary&import=1#import-history">Import history</a>
             </div>
           </section>
           {importing ? (

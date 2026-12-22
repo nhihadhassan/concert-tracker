@@ -473,7 +473,10 @@ export function FriendsHighlights({ scope, personalConcerts }: { scope: string; 
           </div>
         </>
       ) : isHome ? (
-        <p>No recent activity yet. <a href="/?view=diary">Open your diary</a></p>
+        <div className="encore-empty">
+          <p>No recent activity yet.</p>
+          <div className="encore-pills"><a href="/?view=diary">Open your diary</a></div>
+        </div>
       ) : (
         <p>No posts shared by friends yet.</p>
       )}

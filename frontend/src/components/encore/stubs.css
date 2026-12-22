@@ -19,9 +19,9 @@
 .encore-preview .stub-body {
   display: grid;
   flex: 1;
-  gap: .25rem;
+  gap: .4rem;
   min-width: 0;
-  padding: .85rem 1rem;
+  padding: 1.15rem 1.35rem;
   border-right: 2px dashed #1c121740;
 }
 
@@ -59,7 +59,7 @@
   font-weight: 700;
 }
 
-.stub-stack { display: grid; gap: .7rem; margin-top: .8rem; }
+.stub-stack { display: grid; gap: 1rem; }
 .stub-ghost {
   display: block;
   width: min(100%, 30rem);
@@ -110,21 +110,21 @@
   text-decoration: none;
 }
 
-.diary-tools { display: flex; flex-wrap: wrap; align-items: end; gap: .8rem 1rem; margin-top: 1.2rem; }
-.diary-tools > label { flex: 1 1 14rem; }
-.diary-switch { display: flex; gap: 3px; padding: 3px; border-radius: .6rem; background: var(--encore-surface); }
+.diary-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin-top: 1.75rem; }
+.diary-tools > input { flex: 1 1 16rem; }
+.encore-preview .diary-tools > input { min-height: 48px; padding-inline: 1.1rem; border-radius: 2rem; }
+.diary-switch { display: flex; flex: 1 1 14rem; gap: 4px; padding: 4px; border-radius: 2rem; background: var(--encore-surface); }
 .encore-preview .diary-switch button {
-  min-height: 40px;
-  padding-inline: 1.1rem;
+  flex: 1;
+  min-height: 44px;
   border: 0;
-  border-radius: .45rem;
+  border-radius: 2rem;
   background: none;
   color: var(--encore-ink);
 }
 .encore-preview .diary-switch button[aria-pressed='true'] { background: #f0dfd1; color: #1c1217; font-weight: 700; }
-.diary-hint { margin: .3rem 0; color: var(--encore-muted); font-size: .85rem; }
-.diary-add { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem 1rem; margin-top: 1rem; }
-.encore-preview .diary-add .button { min-height: 44px; border: 0; background: #f0dfd1; color: #1c1217; box-shadow: none; }
+.diary-add { align-items: center; margin-top: 1.5rem; }
+.encore-preview .diary-add .button { flex: 1 1 100%; min-height: 52px; border: 0; border-radius: 2rem; background: #f0dfd1; color: #1c1217; box-shadow: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .encore-preview .stub { transition: none; }
