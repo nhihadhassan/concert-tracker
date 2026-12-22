@@ -53,6 +53,7 @@ OWN_DATA = {
     ),
     "chat_messages": ("encore_chat_messages", "member_id", "id, chat_id, body, created_at"),
     "party_scores": ("encore_room_album_scores", "member_id", "room_id, score, submitted_at"),
+    "feedback": ("encore_feedback", "member_id", "kind, message, page, created_at"),
     "supporter_interest": (
         "encore_supporter_interest",
         "member_id",

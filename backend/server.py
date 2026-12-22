@@ -21,6 +21,7 @@ from backend.encore_media import router as encore_media_router
 from backend.encore_operations import router as encore_operations_router
 from backend.friends_routes import router as friends_router
 from backend.genius_routes import router as genius_router
+from backend.help_routes import router as help_router
 from backend.identity import PublicUser, current_user
 from backend.library_routes import router as library_router
 from backend.settings import SettingsError, commercial_enabled, get_settings, legacy_auth_enabled
@@ -115,6 +116,7 @@ app.include_router(artwork_router)
 app.include_router(backup_router)
 app.include_router(spotify_router)
 app.include_router(genius_router)
+app.include_router(help_router)
 app.include_router(discovery_router)
 app.include_router(friends_router)
 app.include_router(encore_activity_router)

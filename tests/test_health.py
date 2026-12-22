@@ -116,4 +116,6 @@ def test_api_exposes_only_reviewed_write_routes() -> None:
         ("PUT", "/v1/encore/media/{media_id}/audience"),
         ("POST", "/v1/encore/media/{media_id}/report"),
         ("POST", "/v1/encore/media/seat-views/{media_id}/review/{decision}"),
+            ("POST", "/v1/help/ask"),
+            ("POST", "/v1/help/feedback"),
     }
