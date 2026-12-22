@@ -2077,3 +2077,61 @@ def test_account_export_includes_the_journal(commercial_lab):
     lab.client.get("/v1/session", headers=visitor)
     other = lab.client.get("/v1/encore/account-export", headers=visitor).json()
     assert other["concerts"] == other["concert_reviews"] == other["album_reviews"] == []
+
+
+def test_past_shows_can_be_marked_attended_without_a_review(commercial_lab, monkeypatch):
+    from backend import encore_past_shows
+
+    lab = commercial_lab
+    owner, visitor = lab.headers["owner"], lab.headers["visitor"]
+    night = date.today() - timedelta(days=5)
+
+    def setlist(artist, venue, songs):
+        return {
+            "artist": {"name": artist},
+            "venue": {"name": venue},
+            "eventDate": night.strftime("%d-%m-%Y"),
+            "sets": {"set": [{"song": [{}] * songs}] if songs else []},
+        }
+
+    def fetch(url, params, **kwargs):
+        venue = params["venueName"]
+        if venue != "Scotiabank Arena":
+            return {}
+        return {"setlist": [setlist("Opener", venue, 4), setlist("Headliner", venue, 20)]}
+
+    monkeypatch.setenv("SETLISTFM_API_KEY", "fixture")
+    monkeypatch.setattr(encore_past_shows, "_fetch", fetch)
+    monkeypatch.setattr(encore_past_shows, "sleep", lambda _: None)
+    encore_past_shows.venue_setlists.cache_clear()
+    get_settings.cache_clear()
+    base = f"{PREVIEW}/past-shows"
+
+    (entry,) = lab.client.get(base, headers=owner).json()["entries"]
+    assert entry["artists"] == ["Headliner", "Opener"]
+    assert entry["headliner_known"] and not entry["attended"]
+
+    show = {"artist": "Headliner", "venue": "Scotiabank Arena", "date": night.isoformat()}
+    first = lab.client.post(f"{base}/attended", headers=owner, json=show)
+    assert first.status_code == 200, first.text
+    again = lab.client.post(f"{base}/attended", headers=owner, json=show)
+    assert again.json() == first.json()
+
+    (entry,) = lab.client.get(base, headers=owner).json()["entries"]
+    assert entry["attended"] and entry["concert_id"] == first.json()["concert_id"]
+    (other,) = lab.client.get(base, headers=visitor).json()["entries"]
+    assert other["concert_id"] is None
+
+    # A show already saved as a plan is marked, not duplicated.
+    lab.db.execute(
+        "update public.concerts set status = 'Want to Go' where id = %s",
+        (entry["concert_id"],),
+    )
+    marked = lab.client.post(f"{base}/attended", headers=owner, json=show)
+    assert marked.json() == first.json()
+
+    old = {**show, "date": (date.today() - timedelta(days=45)).isoformat()}
+    assert lab.client.post(f"{base}/attended", headers=owner, json=old).status_code == 422
+    elsewhere = {**show, "venue": "History"}
+    assert lab.client.post(f"{base}/attended", headers=owner, json=elsewhere).status_code == 422
+    encore_past_shows.venue_setlists.cache_clear()

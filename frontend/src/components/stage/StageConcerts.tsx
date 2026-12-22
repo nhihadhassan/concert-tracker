@@ -132,7 +132,7 @@ export function StageConcerts({
   queuedReviewIds: ReadonlySet<string>
   reviewIssues: QueuedMutation[]
   onReview: (concert: Concert, opener: HTMLButtonElement) => void
-  onConfirmAttendance: (concert: Concert, opener: HTMLButtonElement) => void
+  onConfirmAttendance: (concert: Concert) => void
   onOpen: (concert: Concert) => void
   onAdd: () => void
   search: string
@@ -261,10 +261,10 @@ export function StageConcerts({
                   </div>
                   <button
                     type="button"
-                    aria-label={`Confirm attendance for ${concert.artist}, ${stageDate(concert.date)}`}
-                    onClick={(event) => onConfirmAttendance(concert, event.currentTarget)}
+                    aria-label={`I was there: ${concert.artist}, ${stageDate(concert.date)}`}
+                    onClick={() => onConfirmAttendance(concert)}
                   >
-                    Confirm
+                    I was there
                   </button>
                 </li>
               ))}

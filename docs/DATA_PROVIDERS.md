@@ -181,3 +181,9 @@ apply each forward-only SQL file in `db/neon/migrations/` in filename order, usi
 `DATABASE_URL_UNPOOLED`. These migrations keep previously recorded rows intact. Supabase
 deployments use the corresponding Encore-only migrations in `supabase/migrations/`; do not use
 `supabase db push` for this shared project.
+
+## Past shows (Discover)
+
+`backend/encore_past_shows.py` lists the last 30 days at Toronto's arenas, stadiums and
+amphitheatre from setlist.fm (`SETLISTFM_API_KEY`), cached for six hours. Listings are
+crowd-sourced, so a night appears only once someone has added it.

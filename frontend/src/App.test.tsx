@@ -278,29 +278,14 @@ describe('Concert Tracker cloud shell', () => {
     const queue = summary.closest('details')!
     fireEvent.click(summary)
     expect(within(queue).getAllByRole('button')).toHaveLength(1)
-    const opener = within(queue).getByRole('button', { name: /^Confirm attendance for Past planned show/ })
-    fireEvent.click(opener)
-    let dialog = await screen.findByRole('dialog', { name: 'Confirm attendance for Past planned show' })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
-    await waitFor(() => expect(opener).toHaveFocus())
-    expect(cloudState.executeMutation).not.toHaveBeenCalled()
-
-    fireEvent.click(opener)
-    dialog = await screen.findByRole('dialog', { name: 'Confirm attendance for Past planned show' })
-    expect(within(dialog).getByRole('checkbox', { name: 'Nhihad attended' })).toBeChecked()
-    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Rachel attended' }))
-    fireEvent.submit(within(dialog).getByRole('button', { name: 'Save attendance' }).closest('form')!)
-    await waitFor(() => expect(dialog).not.toBeInTheDocument())
-    expect(cloudState.executeMutation).toHaveBeenCalledTimes(2)
-    expect(cloudState.executeMutation).toHaveBeenNthCalledWith(1, expect.objectContaining({
+    // One tap, no editor and no review.
+    fireEvent.click(within(queue).getByRole('button', { name: /^I was there: Past planned show/ }))
+    await waitFor(() => expect(cloudState.executeMutation).toHaveBeenCalledTimes(1))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(cloudState.executeMutation).toHaveBeenCalledWith(expect.objectContaining({
       method: 'PATCH',
       path: '/v1/concerts/past',
       body: expect.objectContaining({ status: 'Attended', expected_row_version: past.row_version }),
-    }), expect.any(Function))
-    expect(cloudState.executeMutation).toHaveBeenNthCalledWith(2, expect.objectContaining({
-      method: 'PUT',
-      path: '/v1/concerts/past/attendees',
-      body: expect.objectContaining({ attendee_user_ids: library.members.map((entry) => entry.user_id) }),
     }), expect.any(Function))
 
     cloudState.library = {

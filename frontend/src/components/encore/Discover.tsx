@@ -9,6 +9,7 @@ import { Dropdown } from '../Dropdown'
 import { DatePicker } from '../DatePicker'
 import { ConcertCardMeta, DateCue } from './ConcertCardMeta'
 import { PosterLink, StageArtwork, StagePageHero } from './StageArtwork'
+import { PastShows } from './PastShows'
 import { SpotifyReleaseImportControls } from './SpotifyReleaseImportControls'
 import { spotifyReleaseArtists, useSpotifyReleaseImport } from './spotifyReleaseImport'
 import {
@@ -541,6 +542,7 @@ export function Discover({
   const events = useEvents(scope, searched)
   const releases = useReleases(scope, releaseFilters.artist, releaseFilters.start, releaseFilters.end)
   const [section, setSection] = useState<'events' | 'releases'>(releasesOnly ? 'releases' : 'events')
+  const [when, setWhen] = useState<'upcoming' | 'past'>('upcoming')
   const related = useMemo(() => {
     const names = new Set(events.data?.entries.map((entry) => entry.artist.toLocaleLowerCase()) ?? [])
     return (releases.data?.entries ?? []).filter((release) => names.has(release.artist.toLocaleLowerCase()))
@@ -566,6 +568,17 @@ export function Discover({
         </button>
       </nav>
       {section === 'events' && (
+        <div className="discover-when" role="group" aria-label="Show dates">
+          <button type="button" aria-pressed={when === 'upcoming'} onClick={() => setWhen('upcoming')}>
+            Coming up
+          </button>
+          <button type="button" aria-pressed={when === 'past'} onClick={() => setWhen('past')}>
+            Past 30 days
+          </button>
+        </div>
+      )}
+      {section === 'events' && when === 'past' && <PastShows scope={scope} />}
+      {section === 'events' && when === 'upcoming' && (
         <>
           <details className="discover-filter-panel" open={Boolean(artist || initiallySaved)}>
             <summary>Find a show</summary>
