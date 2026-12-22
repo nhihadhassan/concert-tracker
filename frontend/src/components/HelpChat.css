@@ -1,3 +1,5 @@
+/* The doubled selector outranks `.app > *`, which would otherwise drop the chat into the page. */
+.app > .help-chat,
 .help-chat {
   --help-bg: #19141c;
   --help-raised: #251e29;
