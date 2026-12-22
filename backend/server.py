@@ -1,4 +1,3 @@
-from pathlib import Path
 from typing import Literal, Optional
 from uuid import UUID
 
@@ -24,6 +23,7 @@ from backend.friends_routes import router as friends_router
 from backend.genius_routes import router as genius_router
 from backend.identity import PublicUser, current_user
 from backend.library_routes import router as library_router
+from backend.not_found_page import NOT_FOUND_PAGE
 from backend.settings import SettingsError, commercial_enabled, get_settings, legacy_auth_enabled
 from backend.spotify_routes import router as spotify_router
 
@@ -71,14 +71,11 @@ app = FastAPI(
 
 
 # vercel.json sends every unknown web path to this service, path unchanged.
-NOT_FOUND_PAGE = Path(__file__).resolve().parents[1] / "frontend" / "public" / "404.html"
-
-
 @app.middleware("http")
 async def verify_account_request(request: Request, call_next):
     # The API lives under /v1, so any other page request is a wrong address.
     if request.method in ("GET", "HEAD") and "/v1/" not in request.scope["path"]:
-        return HTMLResponse(NOT_FOUND_PAGE.read_text(encoding="utf-8"), status_code=404)
+        return HTMLResponse(NOT_FOUND_PAGE, status_code=404)
     if legacy_auth_enabled():
         return await call_next(request)
     path = request.url.path.rstrip("/")

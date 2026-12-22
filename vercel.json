@@ -43,7 +43,7 @@
       "destination": { "service": "frontend", "path": "/assets/:path*" }
     },
     {
-      "source": "/:file(404\\.html|favicon\\.ico|favicon\\.svg|icon-192\\.png|icon-512\\.png|index\\.html|manifest\\.webmanifest|privacy\\.html|robots\\.txt|sitemap\\.xml|social-card\\.png|social-card\\.svg|sw\\.js|terms\\.html)",
+      "source": "/:file(favicon\\.ico|favicon\\.svg|icon-192\\.png|icon-512\\.png|index\\.html|manifest\\.webmanifest|privacy\\.html|robots\\.txt|sitemap\\.xml|social-card\\.png|social-card\\.svg|sw\\.js|terms\\.html)",
       "destination": { "service": "frontend", "path": "/:file" }
     },
     {

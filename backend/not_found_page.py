@@ -1,4 +1,7 @@
-<!doctype html>
+# ruff: noqa: E501
+"""The styled 404 page. Kept in Python because the API bundle omits frontend files."""
+
+NOT_FOUND_PAGE = """<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -27,3 +30,4 @@
     </main>
   </body>
 </html>
+"""
