@@ -128,6 +128,7 @@
 .stage-page .stage-list strong { color: #f5eee7; font: 900 1.75rem/1 var(--stage-type); text-transform: uppercase; overflow-wrap: anywhere; }
 .stage-page .stage-list :is(.stage-poster-rating, .stage-poster-status) { position: static; justify-self: end; max-width: none; padding: 0; background: none; text-align: right; }
 .stage-page .stage-list .stage-poster-rating { font-size: 2rem; }
+.stage-page .stage-list .stage-poster-rating { position: relative; inset: auto; }
 .stage-page .stage-list .stage-poster-rating::after { display: none; }
 
 @media (max-width: 700px) {

@@ -18,7 +18,7 @@ import {
 import type { Concert, QueuedMutation } from '../../types'
 import { queuedReviewConcertId } from '../../lib/api'
 import { artworkSrcSet, resizeArtwork } from '../../lib/artwork'
-import { concertRatingTier } from '../../lib/concertRating'
+import { lightUp } from '../../lib/lightUp'
 import '../ConcertRatingBadge.css'
 import { selectFeaturedConcert } from '../../lib/cinematic'
 import { MotionToggle } from '../cinematic/CinematicMotion'
@@ -187,10 +187,10 @@ export function StageConcerts({
   ).sort((a, b) => b.date.localeCompare(a.date))
   const mark = ({ personal_rating: score, status }: Concert) => {
     if (score == null) return <span className="stage-poster-status">{status}</span>
-    const tier = rating.showGuide ? concertRatingTier(score) : undefined
+    const tier = rating.tier(score)
     const spoken = rating.scale === 100 ? rating.full(score) : rating.accessible(score)
     return (
-      <span className="stage-poster-rating" data-tier={tier?.id} title={tier?.label} aria-label={`Rating: ${spoken}${tier ? `, ${tier.label}` : ''}`}>
+      <span ref={lightUp} className="stage-poster-rating tier-score" data-tier={tier?.id} title={tier?.label} aria-label={`Rating: ${spoken}${tier ? `, ${tier.label}` : ''}`}>
         {rating.format(score)}{rating.scale !== 100 && <small className="stage-rating-unit">{rating.suffix}</small>}
       </span>
     )

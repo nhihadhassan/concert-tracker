@@ -4,7 +4,7 @@ import { ArrowRight, ChevronRight, Disc3, Music2, SlidersHorizontal, Ticket } fr
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCinematicMotion } from '../../hooks/useCinematicMotion'
 import type { Concert } from '../../types'
-import { concertRatingTier, formatConcertRating100 } from '../../lib/concertRating'
+import { formatConcertRating100 } from '../../lib/concertRating'
 import { encoreKey, jsonWrite, previewRequest } from './api'
 import { UpcomingConcerts, UpcomingReleases } from './Discover'
 import { dateLabel } from './discovery'
@@ -12,11 +12,14 @@ import { ConcertCardMeta } from './ConcertCardMeta'
 import { venueName } from './concertMetadata'
 import { PosterLink, StageArtwork, StagePageHero } from './StageArtwork'
 import { StageHero } from '../stage/StageHero'
+import { stageDate } from '../stage/stageDate'
 import { Tilt } from '../stage/Tilt'
 import { MotionToggle } from '../cinematic/CinematicMotion'
 import { useConcertRating } from '../../hooks/useConcertRating'
 import { selectFeaturedConcert } from '../../lib/cinematic'
 import { artworkSrcSet, resizeArtwork } from '../../lib/artwork'
+import { lightUp } from '../../lib/lightUp'
+import '../ConcertRatingBadge.css'
 import { Dropdown } from '../Dropdown'
 
 interface ActivityEntry {
@@ -451,7 +454,7 @@ function ActivityPoster({ href, image, kind = 'concert', title, score, byline, v
   const [failed, setFailed] = useState(false)
   const art = failed ? null : image
   const Fallback = kind === 'album' ? Disc3 : Music2
-  const tier = kind === 'concert' && score != null && rating.showGuide ? concertRatingTier(score) : undefined
+  const tier = kind === 'concert' && score != null ? rating.tier(score) : undefined
   const unit = kind === 'album' ? '/10' : rating.scale === 100 ? '' : rating.suffix
   return (
     <article className="stage-poster">
@@ -466,8 +469,8 @@ function ActivityPoster({ href, image, kind = 'concert', title, score, byline, v
             ) : <span className="stage-art-fallback"><Fallback size={64} aria-hidden="true" /></span>}
             <span className="stage-poster-shade" />
             {score != null ? (
-              <span className="stage-poster-rating" data-tier={tier?.id} title={tier?.label}>
-                <span className="sr-only">Rating </span>
+              <span ref={lightUp} className="stage-poster-rating tier-score" data-tier={tier?.id} title={tier?.label}>
+                <span className="sr-only">{tier ? `${tier.label}, rating ` : 'Rating '}</span>
                 {kind === 'album' ? score : rating.format(score)}
                 {unit ? <small className="stage-rating-unit">{unit}</small> : null}
               </span>
@@ -477,7 +480,7 @@ function ActivityPoster({ href, image, kind = 'concert', title, score, byline, v
           <span className="stage-poster-meta">
             {byline ? <span className="encore-poster-byline">{byline}</span> : null}
             <span>{kind === 'album' ? venue : venueName(venue)}</span>
-            {date ? <span>{dateLabel(date, null, null)}</span> : null}
+            {date ? <span>{stageDate(date)}</span> : null}
           </span>
         </a>
       </Tilt>
@@ -586,56 +589,57 @@ export function Home({ scope, personalConcerts, onAddConcert, onOpenConcert }: {
     <main>
       <div className="stage-page encore-home-stage" data-motion={disabled ? 'off' : 'on'}>
         <StageHero concert={featured} onOpen={onOpenConcert} onAdd={onAddConcert}
-          lead={featured?.status === 'Want to Go' ? countdown(featured.date, today) : undefined} />
+          lead={featured?.status === 'Want to Go' ? countdown(featured.date, today) : undefined}>
+          <MotionToggle />
+        </StageHero>
       </div>
       <div className="encore-preview encore-home">
-      <div className="encore-actions encore-home-actions">
-        <a href="/?view=discover">Discover shows</a>
-        {profile.data && !profile.data.onboarding_completed ? (
-          <a href="/?view=profile&setup=1">Set up your profile</a>
+        <div className="encore-actions encore-home-actions">
+          <a href="/?view=discover">Discover shows</a>
+          {profile.data && !profile.data.onboarding_completed ? (
+            <a href="/?view=profile&setup=1">Set up your profile</a>
+          ) : null}
+        </div>
+        <UpcomingConcerts scope={scope} days={days} onDaysChange={setDays} />
+        {popular.error ? <p role="alert">{popular.error.message}</p> : null}
+        {popular.data?.length ? (
+          <section>
+            <header>
+              <h2>Popular this week</h2>
+              <a href="/?view=activity&people=friends">Friends’ Activity</a>
+            </header>
+            <ul className="encore-list">
+              {popular.data.map((show) => (
+                <li key={show.subject_id}>
+                  <a href={`/?show=${show.subject_id}`}>{show.artist}</a> · {show.title} · {show.local_date} ·{' '}
+                  {show.members} friends
+                </li>
+              ))}
+            </ul>
+          </section>
         ) : null}
-        <MotionToggle />
-      </div>
-      <UpcomingConcerts scope={scope} days={days} onDaysChange={setDays} />
-      {popular.error ? <p role="alert">{popular.error.message}</p> : null}
-      {popular.data?.length ? (
-        <section>
-          <header>
-            <h2>Popular this week</h2>
-            <a href="/?view=activity&people=friends">Friends’ Activity</a>
-          </header>
-          <ul className="encore-list">
-            {popular.data.map((show) => (
-              <li key={show.subject_id}>
-                <a href={`/?show=${show.subject_id}`}>{show.artist}</a> · {show.title} · {show.local_date} ·{' '}
-                {show.members} friends
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-      {plans.error ? <p role="alert">{plans.error.message}</p> : null}
-      {upcomingPlans.length ? (
-        <section>
-          <header>
-            <h2>Friends are going</h2>
-            <a href="/?view=friends">Shared shows</a>
-          </header>
-          <div className="encore-poster-grid">
-            {upcomingPlans.slice(0, 4).map((entry) => (
-              <PosterLink
-                key={entry.id}
-                title={entry.artist}
-                image={entry.artwork_url}
-                href={activityLink(entry.id)}
-                subtitle={`${entry.display_name} · ${entry.local_date ? dateLabel(entry.local_date, null, null) : entry.title}`}
-              />
-            ))}
-          </div>
-        </section>
-      ) : null}
-      <FriendsHighlights scope={scope} personalConcerts={personalConcerts} />
-      <UpcomingReleases scope={scope} />
+        {plans.error ? <p role="alert">{plans.error.message}</p> : null}
+        {upcomingPlans.length ? (
+          <section>
+            <header>
+              <h2>Friends are going</h2>
+              <a href="/?view=friends">Shared shows</a>
+            </header>
+            <div className="encore-poster-grid">
+              {upcomingPlans.slice(0, 4).map((entry) => (
+                <PosterLink
+                  key={entry.id}
+                  title={entry.artist}
+                  image={entry.artwork_url}
+                  href={activityLink(entry.id)}
+                  subtitle={`${entry.display_name} · ${entry.local_date ? dateLabel(entry.local_date, null, null) : entry.title}`}
+                />
+              ))}
+            </div>
+          </section>
+        ) : null}
+        <FriendsHighlights scope={scope} personalConcerts={personalConcerts} />
+        <UpcomingReleases scope={scope} />
       </div>
     </main>
   )
