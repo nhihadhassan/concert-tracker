@@ -1,18 +1,19 @@
 import { useQuery } from '@tanstack/react-query'
+import { Star, X } from 'lucide-react'
 import { encoreKey, previewRequest } from './api'
 import type { ConcertEntry } from './discovery'
 import { useArtistMutation, type ArtistActions, type ArtistPreference } from './useArtistPreferences'
 
-export function ArtistFeedback({ entry, actions }: { entry: ConcertEntry; actions: ArtistActions }) {
+export function ArtistFeedback({ entry, actions, icons = false }: { entry: ConcertEntry; actions: ArtistActions; icons?: boolean }) {
   if (!entry.artist_key) return null
   return (
-    <div className="encore-artist-feedback" role="group" aria-label={`Recommendations for ${entry.artist}`}>
-      <button type="button" aria-label={`Interested in ${entry.artist}`}
+    <div className={icons ? 'encore-artist-feedback encore-artist-icons' : 'encore-artist-feedback'} role="group" aria-label={`Recommendations for ${entry.artist}`}>
+      <button type="button" aria-label={`Interested in ${entry.artist}`} title={icons ? 'Interested' : undefined}
         aria-pressed={entry.artist_state === 'interested'} disabled={actions.pending}
-        onClick={() => actions.update(entry, 'interested')}>Interested</button>
-      <button type="button" aria-label={`Not interested in ${entry.artist}`}
+        onClick={() => actions.update(entry, 'interested')}>{icons ? <Star size={17} aria-hidden="true" /> : 'Interested'}</button>
+      <button type="button" aria-label={`Not interested in ${entry.artist}`} title={icons ? 'Not interested' : undefined}
         aria-pressed={entry.artist_state === 'ignored'} disabled={actions.pending}
-        onClick={() => actions.update(entry, 'ignored')}>Not interested</button>
+        onClick={() => actions.update(entry, 'ignored')}>{icons ? <X size={17} aria-hidden="true" /> : 'Not interested'}</button>
     </div>
   )
 }

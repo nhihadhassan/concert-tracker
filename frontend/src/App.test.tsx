@@ -1,3 +1,4 @@
+import { concertRatingTier } from './lib/concertRating'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Album, Analytics, LibraryResponse, QueuedMutation } from './types'
@@ -906,6 +907,18 @@ describe('Concert Tracker cloud shell', () => {
     expect(await screen.findByRole('dialog', { name: 'Kali Uchis' })).toBeInTheDocument()
     localStorage.removeItem('encore-tiles-wide')
     localStorage.removeItem('encore-shows-list')
+  })
+
+  it('lights the rating in show details by tier, without a badge', async () => {
+    const key = `encore-concert-rating:${member.user_id}`
+    localStorage.setItem(key, JSON.stringify({ scale: 100, showGuide: true }))
+    window.history.replaceState({}, '', `/?concert=${library.concerts[0].id}`)
+    render(<Dashboard member={member} />)
+    const dialog = await screen.findByRole('dialog', { name: 'Kali Uchis' })
+    const score = dialog.querySelector('.detail-rating-primary .tier-score')!
+    expect(score).toHaveAttribute('data-tier', concertRatingTier(library.concerts[0].personal_rating!).id)
+    expect(dialog.querySelector('.concert-rating-badge')).toBeNull()
+    localStorage.removeItem(key)
   })
 
   it('closes a directly linked Stage concert back to the Stage page', async () => {

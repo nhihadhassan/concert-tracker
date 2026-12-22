@@ -70,21 +70,6 @@
 }
 .stub-ghost + .stub-ghost { opacity: .06; }
 
-.encore-home > .encore-page-hero .stub { margin-top: 1.2rem; }
-
-/* Nearby shows read as a row of posters. */
-.encore-home [aria-labelledby='upcoming-nearby-title'] .encore-poster-grid {
-  display: grid;
-  grid-auto-flow: column;
-  grid-template-columns: none;
-  grid-auto-columns: min(62vw, 15rem);
-  overflow-x: auto;
-  scroll-snap-type: x mandatory;
-  padding-bottom: .5rem;
-  scrollbar-width: none;
-}
-.encore-home [aria-labelledby='upcoming-nearby-title'] .encore-nearby-show { scroll-snap-align: start; }
-
 .encore-diary > .encore-page-hero { min-height: clamp(11rem, 22vw, 18rem); overflow: visible; }
 .encore-diary .encore-page-hero-content { position: relative; }
 

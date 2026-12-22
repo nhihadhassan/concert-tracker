@@ -5,6 +5,7 @@ import { m } from 'motion/react'
 import { MotionToggle } from './cinematic/CinematicMotion'
 import { useCinematicMotion, useCinematicScene } from '../hooks/useCinematicMotion'
 import { resizeArtwork } from '../lib/artwork'
+import { lightUp } from '../lib/lightUp'
 import './stage/companion.css'
 import type { Analytics, Concert, GroupSummary, LyricBreakdown, RankingRow, SpotifyInsights, SpotifyRange, SpotifyRelease } from '../types'
 import { connectSpotify, disconnectSpotify, fetchLyricBreakdown, fetchSpotifyInsights, fetchSpotifyPulse, fetchSpotifyStatus, startSpotifyLogin } from '../lib/api'
@@ -12,7 +13,7 @@ import { buildConcertStory } from '../lib/concertInsights'
 import { archiveHealth, compareYear, comparisonObservations } from '../lib/archiveInsights'
 import { createShowShareCard } from '../lib/showShareCard'
 import { downloadBlob } from '../lib/exports'
-import { ConcertRatingBadge } from './ConcertRatingBadge'
+import './ConcertRatingBadge.css'
 
 interface StatsDashboardProps {
   analytics: Analytics
@@ -234,6 +235,7 @@ function LyricCard({ state, subject }: { state: LyricState; subject: LyricSubjec
 
 export function StatsDashboard({ analytics, concerts, memberName, rankings, scope, onEditConcert, onScopeChange }: StatsDashboardProps) {
   const rating = useConcertRating()
+  const spokenRating = (score: number) => [rating.accessible(score), rating.tier(score)?.label].filter(Boolean).join(', ')
   const { disabled: reduceMotion } = useCinematicMotion()
   const { ref: sceneRef, playing } = useCinematicScene()
   const [sharingRankingId, setSharingRankingId] = useState<string | null>(null)
@@ -398,7 +400,7 @@ export function StatsDashboard({ analytics, concerts, memberName, rankings, scop
               const concert = concertById.get(row.concert_id)
               return <a className="stats-spotlight-show" href={`/?concert=${encodeURIComponent(row.concert_id)}`} key={row.concert_id}>
                 {concert?.image ? <img src={resizeArtwork(concert.image, 160)} alt="" loading="lazy" /> : <span className="stats-art-placeholder"><Music2 aria-hidden="true" /></span>}
-                <span><strong>{row.artist}</strong><small>{formatShowDate(row.concert_date)} · {row.concert_date.slice(0, 4)}</small></span><b aria-label={`${rating.accessible(row.rating)}`}>{rating.compact(row.rating)}</b>
+                <span><strong>{row.artist}</strong><small>{formatShowDate(row.concert_date)} · {row.concert_date.slice(0, 4)}</small></span><b ref={lightUp} className="tier-score" data-tier={rating.tier(row.rating)?.id} title={rating.tier(row.rating)?.label} aria-label={spokenRating(row.rating)}>{rating.compact(row.rating)}</b>
               </a>
             })}
             {!orderedRankings.length ? <p className="stats-inline-empty">No rated concerts in this scope yet.</p> : null}
@@ -417,9 +419,9 @@ export function StatsDashboard({ analytics, concerts, memberName, rankings, scop
           {orderedRankings.length ? <ol className="stats-all-ranking-list" aria-label="All concert rankings, highest rating first">{orderedRankings.map(row => {
             const concert = concertById.get(row.concert_id)
             return <li key={row.concert_id}>
-              <a className="stats-spotlight-show" href={`/?concert=${encodeURIComponent(row.concert_id)}`} aria-label={`Rank ${row.rank}: ${row.artist}, ${formatShowDate(row.concert_date)}, rated ${rating.accessible(row.rating)}`}>
+              <a className="stats-spotlight-show" href={`/?concert=${encodeURIComponent(row.concert_id)}`} aria-label={`Rank ${row.rank}: ${row.artist}, ${formatShowDate(row.concert_date)}, rated ${spokenRating(row.rating)}`}>
                 {concert?.image ? <img src={resizeArtwork(concert.image, 160)} alt="" loading="lazy" /> : <span className="stats-art-placeholder"><Music2 aria-hidden="true" /></span>}
-                <span><strong>{row.artist}</strong><small>{formatShowDate(row.concert_date)} · {row.concert_date.slice(0, 4)}</small></span><b>{rating.compact(row.rating)}{rating.showGuide && <ConcertRatingBadge score={row.rating} />}</b>
+                <span><strong>{row.artist}</strong><small>{formatShowDate(row.concert_date)} · {row.concert_date.slice(0, 4)}</small></span><b ref={lightUp} className="tier-score" data-tier={rating.tier(row.rating)?.id} title={rating.tier(row.rating)?.label}>{rating.compact(row.rating)}</b>
               </a>
               <button className="stats-ranking-share" type="button" aria-label={sharingRankingId === row.concert_id ? `Creating image for ${row.artist}` : shareResult?.concertId === row.concert_id ? shareResult.message : `Share ${row.artist} image`} title={shareResult?.concertId === row.concert_id ? shareResult.message : 'Share or save image'} disabled={sharingRankingId !== null} onClick={() => void shareRanking(row)}>
                 {shareResult?.concertId === row.concert_id && shareResult.success ? <Check size={16} aria-hidden="true" /> : <Share2 size={16} aria-hidden="true" />}

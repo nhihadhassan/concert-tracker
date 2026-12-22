@@ -1,6 +1,5 @@
 import { useConcertRating } from '../../hooks/useConcertRating'
 import {
-  useEffect,
   useMemo,
   useRef,
   useState,
@@ -8,287 +7,40 @@ import {
   type MouseEvent,
   type ReactNode,
 } from 'react'
-import { m, useMotionValue, useSpring } from 'motion/react'
 import {
   ArrowDown,
-  ArrowUpRight,
   CalendarCheck,
   ChevronDown,
   Music2,
   PencilLine,
   Play,
-  RotateCcw,
 } from 'lucide-react'
 import type { Concert, QueuedMutation } from '../../types'
 import { queuedReviewConcertId } from '../../lib/api'
-import { artworkSrcSet, featuredArtworkSrcSet, resizeArtwork } from '../../lib/artwork'
-import { concertRatingTier } from '../../lib/concertRating'
+import { artworkSrcSet, resizeArtwork } from '../../lib/artwork'
+import { lightUp } from '../../lib/lightUp'
 import '../ConcertRatingBadge.css'
 import { selectFeaturedConcert } from '../../lib/cinematic'
-import { parseGuests } from '../../lib/guests'
 import { MotionToggle } from '../cinematic/CinematicMotion'
 import {
   useCinematicMotion,
   useCinematicScene,
 } from '../../hooks/useCinematicMotion'
+import { StageHero } from './StageHero'
 import { StageReplay } from './StageReplay'
+import { Tilt } from './Tilt'
 import { StageEmpty } from './StageEmpty'
 import type { StageYear } from './StageFilters'
 import { useTileSize, type TileSize } from './tileSize'
 import './stage.css'
 
-import { stageDate } from './stageDate'
-const venueName = (venue: string) =>
-  venue.replace(/\s*\([^)]*\)\s*$/, '').trim()
+import { stageDate, venueName } from './stageDate'
 const palettes = ['#ff7149', '#ad8ff0', '#50cbb8', '#e8a559', '#e985b0']
-
-function FeaturedArtwork({ concert, backdrop = false }: { concert: Concert; backdrop?: boolean }) {
-  const [useOriginal, setUseOriginal] = useState(false)
-  const [unavailable, setUnavailable] = useState(false)
-
-  if (!concert.image || unavailable) {
-    return backdrop ? null : <span className="stage-art-fallback" aria-hidden="true"><Music2 size={70} /></span>
-  }
-
-  const srcSet = useOriginal ? undefined : featuredArtworkSrcSet(concert.image)
-  return <img
-    className={backdrop ? 'stage-backdrop' : undefined}
-    src={concert.image}
-    srcSet={srcSet}
-    sizes={backdrop ? '112vw' : '(max-width: 700px) min(210px, 70vw), clamp(230px, 28vw, 430px)'}
-    alt=""
-    data-stage-featured-art={backdrop ? undefined : ''}
-    data-concert-id={backdrop ? undefined : concert.id}
-    decoding="async"
-    draggable={false}
-    onError={(event) => {
-      if (srcSet && event.currentTarget.currentSrc !== event.currentTarget.src) setUseOriginal(true)
-      else setUnavailable(true)
-    }}
-  />
-}
 
 function ArchiveJump({ toolbar = false }: { toolbar?: boolean }) {
   return <a className={toolbar ? 'stage-archive-jump-toolbar' : 'stage-archive-jump'} href="#stage-archive">
     The archive <ArrowDown size={13} aria-hidden="true" />
   </a>
-}
-
-function Tilt({
-  children,
-  className,
-}: {
-  children: ReactNode
-  className: string
-}) {
-  const { disabled } = useCinematicMotion()
-  const x = useMotionValue(0),
-    y = useMotionValue(0)
-  const rotateX = useSpring(x, { stiffness: 180, damping: 24 })
-  const rotateY = useSpring(y, { stiffness: 180, damping: 24 })
-  useEffect(() => {
-    if (disabled) {
-      x.set(0)
-      y.set(0)
-      rotateX.jump(0)
-      rotateY.jump(0)
-    }
-  }, [disabled, x, y, rotateX, rotateY])
-  return (
-    <m.div
-      className={className}
-      style={{ rotateX, rotateY }}
-      onPointerMove={(event) => {
-        if (disabled || event.pointerType === 'touch') return
-        const rect = event.currentTarget.getBoundingClientRect()
-        x.set((0.5 - (event.clientY - rect.top) / rect.height) * 9)
-        y.set(((event.clientX - rect.left) / rect.width - 0.5) * 13)
-      }}
-      onPointerLeave={() => {
-        x.set(0)
-        y.set(0)
-      }}
-      onPointerCancel={() => {
-        x.set(0)
-        y.set(0)
-      }}
-    >
-      {children}
-    </m.div>
-  )
-}
-
-function Ticket({
-  concert,
-  onOpen,
-}: {
-  concert: Concert
-  onOpen: (concert: Concert) => void
-}) {
-  const [flipped, setFlipped] = useState(false)
-  const guests = [
-    ...concert.attendees
-      .filter((a) => a.attendance_status !== 'Did Not Attend')
-      .map((a) => a.display_name),
-    ...parseGuests(concert.companions),
-  ]
-  return (
-    <div className="stage-ticket-space">
-      <div className="stage-ticket-float">
-        <Tilt className="stage-ticket-tilt">
-          <div className={`stage-ticket-turn${flipped ? ' is-flipped' : ''}`}>
-            <button
-              type="button"
-              className="stage-ticket-front"
-              aria-label={`Open featured concert: ${concert.artist}`}
-              onClick={() => onOpen(concert)}
-              tabIndex={flipped ? -1 : 0}
-              aria-hidden={flipped}
-              inert={flipped}
-            >
-              <FeaturedArtwork key={concert.image} concert={concert} />
-              <span className="stage-ticket-label">
-                <strong>{concert.tour || concert.artist}</strong>
-                <small>{stageDate(concert.date)}</small>
-              </span>
-              <span className="stage-ticket-stub">
-                <span>{concert.status}</span>
-                <i aria-hidden="true" />
-              </span>
-            </button>
-            <div
-              className="stage-ticket-back"
-              aria-hidden={!flipped}
-              inert={!flipped}
-            >
-              <span className="stage-eyebrow">{stageDate(concert.date)}</span>
-              <h2>{concert.artist}</h2>
-              <dl>
-                <div>
-                  <dt>Venue</dt>
-                  <dd>{venueName(concert.venue) || 'Not added'}</dd>
-                </div>
-                <div>
-                  <dt>Seat</dt>
-                  <dd>{concert.seat || 'Not added'}</dd>
-                </div>
-                <div>
-                  <dt>
-                    {concert.status === 'Want to Go'
-                      ? 'Going with'
-                      : 'Who went'}
-                  </dt>
-                  <dd>{[...new Set(guests)].join(', ') || 'Not added'}</dd>
-                </div>
-              </dl>
-              <button
-                className="stage-action"
-                type="button"
-                onClick={() => onOpen(concert)}
-              >
-                Open concert <ArrowUpRight size={16} />
-              </button>
-            </div>
-          </div>
-        </Tilt>
-      </div>
-      <button
-        className="stage-ticket-flip"
-        type="button"
-        aria-pressed={flipped}
-        onClick={() => setFlipped((v) => !v)}
-      >
-        <RotateCcw size={14} />
-        {flipped ? 'Show artwork' : 'Flip ticket'}
-      </button>
-    </div>
-  )
-}
-
-function StageHero({
-  concert,
-  onOpen,
-  onAdd,
-}: {
-  concert?: Concert
-  onOpen: (concert: Concert) => void
-  onAdd: () => void
-}) {
-  const { ref, playing } = useCinematicScene()
-  const parts = concert?.artist.split(/\s+(?:and|&)\s+/i)
-  return (
-    <section
-      className="stage-hero"
-      ref={ref}
-      data-playing={playing}
-      aria-label="Featured concert"
-    >
-      {concert?.image ? (
-        <FeaturedArtwork key={concert.image} concert={concert} backdrop />
-      ) : null}
-      <div className="stage-haze" aria-hidden="true" />
-      <div className="stage-beam" aria-hidden="true" />
-      <div className="stage-beam stage-beam-two" aria-hidden="true" />
-      <div className="stage-grain" aria-hidden="true" />
-      <div className="stage-hero-copy">
-        <span className="stage-eyebrow">
-          <i />
-          {concert
-            ? concert.status === 'Want to Go'
-              ? 'Up next'
-              : 'Last show'
-            : 'Concerts'}
-          {concert ? ` · ${stageDate(concert.date)}` : ''}
-        </span>
-        <h1
-          data-view-heading
-          tabIndex={-1}
-          className={
-            (concert?.artist.length ?? 0) > 30 ? 'stage-title-long' : ''
-          }
-        >
-          {parts?.length === 2 ? (
-            <>
-              {parts[0]}
-              <span>
-                <b>+</b>
-                {parts[1]}
-              </span>
-            </>
-          ) : (
-            concert?.artist || 'Your next show.'
-          )}
-        </h1>
-        {concert ? (
-          <>
-            <p>
-              <strong>{concert.tour}</strong>
-              {concert.tour ? <br /> : null}
-              {venueName(concert.venue)}
-            </p>
-            <button
-              className="stage-action"
-              type="button"
-              onClick={() => onOpen(concert)}
-            >
-              Open concert <ArrowUpRight size={17} />
-            </button>
-          </>
-        ) : (
-          <button className="stage-action" type="button" onClick={onAdd}>
-            Add concert
-          </button>
-        )}
-      </div>
-      {concert ? (
-        <Ticket key={concert.id} concert={concert} onOpen={onOpen} />
-      ) : null}
-      <span className="stage-hero-year" aria-hidden="true">
-        {concert?.date.slice(0, 4)}
-      </span>
-      <ArchiveJump />
-    </section>
-  )
 }
 
 function ConcertRibbon({
@@ -435,10 +187,10 @@ export function StageConcerts({
   ).sort((a, b) => b.date.localeCompare(a.date))
   const mark = ({ personal_rating: score, status }: Concert) => {
     if (score == null) return <span className="stage-poster-status">{status}</span>
-    const tier = rating.showGuide ? concertRatingTier(score) : undefined
+    const tier = rating.tier(score)
     const spoken = rating.scale === 100 ? rating.full(score) : rating.accessible(score)
     return (
-      <span className="stage-poster-rating" data-tier={tier?.id} title={tier?.label} aria-label={`Rating: ${spoken}${tier ? `, ${tier.label}` : ''}`}>
+      <span ref={lightUp} className="stage-poster-rating tier-score" data-tier={tier?.id} title={tier?.label} aria-label={`Rating: ${spoken}${tier ? `, ${tier.label}` : ''}`}>
         {rating.format(score)}{rating.scale !== 100 && <small className="stage-rating-unit">{rating.suffix}</small>}
       </span>
     )
@@ -463,7 +215,7 @@ export function StageConcerts({
         <ArchiveJump toolbar />
         <MotionToggle />
       </div>
-      <StageHero concert={featured} onOpen={onOpen} onAdd={onAdd} />
+      <StageHero concert={featured} onOpen={onOpen} onAdd={onAdd}><ArchiveJump /></StageHero>
       <ConcertRibbon concerts={allConcerts} onOpen={onOpen} />
       <section
         className="stage-archive"

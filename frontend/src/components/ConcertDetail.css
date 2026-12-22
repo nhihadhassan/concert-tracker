@@ -358,8 +358,8 @@
   text-transform: uppercase;
 }
 
+.app .concert-detail-overlay-stage .detail-rating-primary > strong:not([data-tier]) { color: #ffb394 !important; }
 .app .concert-detail-overlay-stage .detail-rating-primary > strong {
-  color: #ffb394 !important;
   font: 900 clamp(55px, 5.3vw, 76px)/0.9 'Stage Condensed', sans-serif;
 }
 

@@ -59,7 +59,7 @@ fill empty space. Artist names and actual show information provide the content.
 | Replay | Show the current member's attended shows for the selected year, chronologically. Opening is silent and does not start playback. Provide Play/Pause, previous/next, sound, and close. Keep zero ratings visible. Disable launch when there are no eligible shows. |
 | Confirm attendance | Show the current member’s past planned concerts still marked Want to Go, newest first across all years. Open the existing editor with Attended selected so the member can check who went and confirm by saving. Once the saved attendance is reflected in the library, unrated shows appear in Needs review. |
 | Needs review | Above the Stage archive filters, show the current member’s attended shows with no saved personal rating, newest first across all years. Open the existing personal score fields directly and save through the review outbox. Pending entries remain in the queue until the library confirms the rating. |
-| Rating guide | When enabled in Settings, light the archive's scores in their tier color, with no badge or label under the number, and show stage-light badges beside personal scores elsewhere. The five tiers start at 0, 50, 70, 85, and 95 out of 100 across all display scales. The review editor previews manual ratings immediately and uses the existing Python calculation endpoint for weighted scores. |
+| Rating guide | When enabled in Settings, light the number itself on the archive, show details, Stats, and Home activity, with no badge or label beside it (`.tier-score`). The ramp is ordered: dim grey, brighter grey, warm white, full white, then gold for Encore alone. Scores strike like lamps the first time they are seen (`lib/lightUp.ts`), and only Encore keeps a slow shine and a follow spot. Both stop with the motion toggle and reduced motion. Stage-light badges remain in Settings, the editor preview, and the Classic ranking. The five tiers start at 0, 50, 70, 85, and 95 out of 100 across all display scales. The review editor previews manual ratings immediately and uses the existing Python calculation endpoint for weighted scores. |
 | Concert review cards | **Share review** opens a 1080 × 1920 PNG preview using the concert artwork, venue, date, and personal score. Members can edit the review line, share the PNG through a supported device share sheet, or save it for Instagram Stories. The mobile share options scroll horizontally. Copy link and WhatsApp share the concert URL and keep its existing access rules. Publishing a review in Activity remains a separate action. |
 | Hidden cancelled shows | Members can hide individual cancelled shows from their Concerts archive. The choice is stored per member in the current browser. Hiding closes the details, returns to the archive, and confirms with an Undo. **Show hidden concerts** reveals the records so they can be restored from concert details. Direct links and the shared library still open those records. |
 | Archive year separators | In date order across multiple visible years, give each year a left-aligned outlined heading and extra space before the next year. Fade the numerals behind the first poster row. Keep a continuous grid for non-date sorts and single-year results. |
@@ -136,9 +136,9 @@ keep their established behavior when changing the shared motion provider.
 
 Home, Activity, Discover, Diary, Profile, Groups, and Photo recaps share the full-bleed Stage
 artwork treatment and a responsive content gutter. Ambient lighting pauses outside the viewport
-or when shared motion is disabled. On Home, slides rotate automatically with artwork crossfades,
-selectable dots, and a pause button revealed on hover or focus. Touch and keyboard users can reach
-the controls, and the dots still work with reduced motion. Use compact venue names and calendar
+or when shared motion is disabled. Home opens with the
+same `StageHero` scene as Concerts, with a countdown above the artist, then Discover and profile links.
+Its recent activity uses archive posters, and nearby shows carry star and dismiss icons on the artwork. Use compact venue names and calendar
 dates on Home cards. Activity loads older entries as the reader scrolls, and shows saved concert
 reviews privately to their author alongside eligible shared posts. Keep the manual pagination
 button for keyboard access and retry.

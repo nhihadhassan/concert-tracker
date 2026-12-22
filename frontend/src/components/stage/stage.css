@@ -744,14 +744,6 @@
   background: var(--stage-accent);
   box-shadow: 0 0 10px color-mix(in srgb, var(--stage-accent) 55%, transparent);
 }
-.stage-page .stage-poster-rating[data-tier] {
-  color: var(--badge-light);
-  text-shadow: 0 2px 12px #090a0d, 0 0 24px color-mix(in srgb, var(--badge-light) 45%, transparent);
-}
-.stage-page .stage-poster-rating[data-tier='miss'] { text-shadow: 0 2px 12px #090a0d; }
-.stage-page .stage-poster-rating[data-tier='encore'] {
-  text-shadow: 0 2px 12px #090a0d, 0 0 14px color-mix(in srgb, var(--badge-light) 60%, transparent), 0 0 38px color-mix(in srgb, var(--badge-light) 55%, transparent);
-}
 .stage-poster-rating[data-tier]::after { background: var(--badge-light); }
 .stage-poster:hover .stage-poster-rating,
 .stage-poster:focus-within .stage-poster-rating {

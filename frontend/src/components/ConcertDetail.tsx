@@ -4,13 +4,14 @@ import { Armchair, ArrowRight, CalendarDays, Disc3, Ellipsis, ExternalLink, Eye,
 import { m, useReducedMotion } from 'motion/react'
 import { useCinematicMotion } from '../hooks/useCinematicMotion'
 import { downloadConcertCalendar } from '../lib/exports'
-import { ConcertRatingBadge } from './ConcertRatingBadge'
+import './ConcertRatingBadge.css'
 import { ConcertReviewShare } from './ConcertReviewShare'
 import { spotifySearchUrl, verifiedSetlistsByConcertId } from '../lib/verifiedSetlists'
 import type { Milestone } from '../lib/archiveInsights'
 import type { SessionMember } from '../session/useSession'
 import { parseGuests } from '../lib/guests'
 import type { AttendanceStatus, Concert } from '../types'
+import { lightUp } from '../lib/lightUp'
 
 import { FavoriteButton } from './encore/AlbumTools'
 import { ConcertSharing } from './friends/ConcertSharing'
@@ -36,6 +37,7 @@ const formatMoney = (value: number) => new Intl.NumberFormat('en-CA', { style: '
 export function ConcertDetail({ cinematic = false, concert, member, milestones, onArtwork, onClose, onDelete, onEdit, onAttendance, hiddenFromArchive = false, onToggleArchiveVisibility }: ConcertDetailProps) {
   const options = useRef<HTMLDetailsElement>(null)
   const rating = useConcertRating()
+  const ratingTier = concert.personal_rating === null ? undefined : rating.tier(concert.personal_rating)
   const reduced = useReducedMotion()
   const { disabled } = useCinematicMotion()
   const reduceMotion = reduced || (cinematic && disabled)
@@ -117,8 +119,8 @@ export function ConcertDetail({ cinematic = false, concert, member, milestones, 
               <div className="detail-rating-personal">
                 <h2 id="detail-rating-title">{concert.personal_rating !== null ? 'Your rating' : 'Ratings'}</h2>
                 {concert.personal_rating !== null ? <div className="detail-rating-primary">
-                  <strong>{rating.format(concert.personal_rating)}</strong><small>{rating.suffix}</small>
-                  {rating.showGuide ? <ConcertRatingBadge score={concert.personal_rating} /> : null}
+                  <strong ref={lightUp} className="tier-score" data-tier={ratingTier?.id} title={ratingTier?.label}>{rating.format(concert.personal_rating)}</strong><small>{rating.suffix}</small>
+                  {ratingTier ? <span className="sr-only">{ratingTier.label}</span> : null}
                 </div> : null}
               </div>
               {concert.combined_rating !== null ? <div className="detail-rating-combined"><span>Combined</span><strong>{rating.full(concert.combined_rating)}</strong></div> : null}

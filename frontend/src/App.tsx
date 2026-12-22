@@ -878,8 +878,9 @@ function ConcertDashboard({ member }: DashboardProps) {
   const openConcert = (concert: Concert) => {
     returnFocusConcertId.current = concert.id
     concertOpener.current = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null
-    const show = () => navigate({ kind: 'detail', concertId: concert.id, stage: stageView }, false, { concertTracker: true, concertOverlay: true })
-    if (stageView) {
+    const stage = stageView || isPreviewRoute(route)
+    const show = () => navigate({ kind: 'detail', concertId: concert.id, stage }, false, { concertTracker: true, concertOverlay: true })
+    if (stage) {
       const opener = concertOpener.current
       const featuredArt = document.querySelector<HTMLImageElement>('[data-stage-featured-art]')
       stageSourceArt.current = opener?.querySelector<HTMLImageElement>('img') ?? (featuredArt?.dataset.concertId === concert.id ? featuredArt : document.getElementById(`stage-open-${concert.id}`)?.querySelector<HTMLImageElement>('img') ?? null)
@@ -899,7 +900,7 @@ function ConcertDashboard({ member }: DashboardProps) {
       <a className="encore-hero-cta" href="/" onClick={(event) => navigateFromLink(event, { kind: 'stage' })}>Back to concerts</a>
     </EncoreStatus>
     switch (preview.kind) {
-      case 'home': return <Home scope={previewScope} personalConcerts={personalConcerts} onAddConcert={openNew} />
+      case 'home': return <Home scope={previewScope} personalConcerts={personalConcerts} onAddConcert={openNew} onOpenConcert={openConcert} />
       case 'activity': return <Activity key={preview.post ?? preview.people ?? 'feed'} scope={previewScope} post={preview.post} people={preview.people} />
       case 'diary': return <Diary scope={previewScope} memberId={member.user_id} albums={albumCloud.albums}
         concerts={personalConcerts} importing={preview.importing} onAddConcert={openNew}
