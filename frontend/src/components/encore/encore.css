@@ -1002,9 +1002,9 @@
 .encore-home [aria-labelledby='upcoming-nearby-title'] .encore-nearby-show { scroll-snap-align: start; }
 
 /* Follow or dismiss, resting on the artwork. */
-.encore-nearby-show { position: relative; }
+:is(.encore-nearby-show, .discover-concert) { position: relative; }
 .encore-preview .encore-artist-icons { position: absolute; top: .3rem; right: .3rem; gap: 0; margin: 0; }
-.encore-preview.encore-home .encore-artist-icons button {
+.encore-preview .encore-artist-feedback.encore-artist-icons button {
   display: grid;
   place-items: center;
   width: 44px;
@@ -1025,9 +1025,36 @@
 .encore-artist-icons button:hover svg { background: #0f0b0fd9; }
 .encore-artist-icons button[aria-pressed='true'] svg { color: #ffbf4a; background: #0f0b0fd9; }
 .encore-artist-icons button[aria-pressed='true'] svg.lucide-star { fill: currentColor; }
-.encore-nearby-show .encore-poster-caption strong {
+.encore-preview .discover-concert { display: flex; flex-direction: column; }
+.discover-concert-detail [role='status'] { text-transform: capitalize; }
+.discover-show-actions { display: flex; align-items: center; justify-content: flex-end; margin-top: auto; padding-top: .5rem; }
+.encore-preview .discover-show-actions > * {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  min-height: 44px;
+  padding: 0 1.1rem;
+  border: 0;
+  border-radius: 2rem;
+  background: #f0dfd1;
+  color: #1c1217;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background .18s ease, color .18s ease;
+}
+.encore-preview .discover-show-actions > :hover { background: #fff8f0; }
+.encore-preview .discover-show-actions > :first-child:not(.discover-icon) { margin-right: auto; }
+.encore-preview .discover-show-actions > :disabled { opacity: .6; cursor: default; }
+.encore-preview .discover-show-actions > .discover-icon { width: 44px; padding: 0; background: none; color: #c4b7af; }
+.encore-preview .discover-show-actions > .discover-icon:hover { background: #ffffff14; color: #f5eee7; }
+.encore-preview .discover-show-actions > .discover-icon[aria-pressed='true'] { color: #ffbf4a; }
+.discover-icon[aria-pressed='true'] svg { fill: currentColor; }
+:is(.encore-nearby-show, .discover-concert) .encore-poster-caption strong {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
+  padding-bottom: .16em; /* Keeps g and y whole. */
 }
