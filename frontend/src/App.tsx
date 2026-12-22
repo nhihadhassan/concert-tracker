@@ -19,7 +19,7 @@ import { MemoryLane } from './components/MemoryLane'
 import { useConcertLibrary } from './hooks/useConcertLibrary'
 import { useAlbumLibrary } from './hooks/useAlbumLibrary'
 import { ConcertRatingProvider, ConcertRatingSettings } from './components/ConcertRatingSettings'
-import { downloadCsv, queuedReviewConcertId, saveAlbumReview } from './lib/api'
+import { downloadCsv, fetchAlbums, queuedReviewConcertId, saveAlbumReview } from './lib/api'
 import { downloadJsonBackup, downloadUpcomingCalendar } from './lib/exports'
 import { buildMemoryLane, buildMilestones } from './lib/archiveInsights'
 import { useCinematicMotion } from './hooks/useCinematicMotion'
@@ -243,7 +243,8 @@ const optimisticReview = (review: ReviewWrite | null, member: SessionMember): Re
     calculated_rating: null,
     final_rating: null,
     is_overridden: review.override_rating !== null,
-    row_version: review.expected_row_version ?? 1,
+    // A saved review moves up one version each time, so a second queued edit must expect that.
+    row_version: (review.expected_row_version ?? 0) + 1,
   }]
 }
 
@@ -677,7 +678,7 @@ function ConcertDashboard({ member }: DashboardProps) {
         const update: ConcertUpdate = { ...submission.fields, expected_row_version: editing.row_version }
         await cloud.executeMutation(
           makeMutation('PATCH', `/v1/concerts/${editing.id}`, update, `Edit ${editing.artist}`),
-          (current) => ({ ...current, concerts: current.concerts.map((concert) => concert.id === editing.id ? { ...concert, ...submission.fields, attendees: member.library_id ? followStatus(concert, submission.fields.status, member.user_id) : concert.attendees, pending: true } : concert) }),
+          (current) => ({ ...current, concerts: current.concerts.map((concert) => concert.id === editing.id ? { ...concert, ...submission.fields, row_version: concert.row_version + 1, attendees: member.library_id ? followStatus(concert, submission.fields.status, member.user_id) : concert.attendees, pending: true } : concert) }),
         )
         if (member.library_id) {
           if (stageEditorOpener.current?.mode === 'attendance') await setAttendance(editing, 'Attended')
@@ -707,7 +708,15 @@ function ConcertDashboard({ member }: DashboardProps) {
     await cloud.executeMutation(makeMutation('PUT', `/v1/concerts/${concert.id}/attendees`, {
       personal_status: value,
       expected_versions: record ? { [member.user_id]: record.row_version } : {},
-    }, `Update ${concert.artist} attendance`), (current) => current)
+    }, `Update ${concert.artist} attendance`), (current) => ({
+      ...current,
+      concerts: current.concerts.map((row) => row.id !== concert.id ? row : {
+        ...row,
+        attendees: row.attendees.map((entry) => entry.user_id === member.user_id && entry.attendance_status !== value
+          ? { ...entry, attendance_status: value, row_version: entry.row_version + 1 }
+          : entry),
+      }),
+    }))
     await cloud.refetch()
   }
 
@@ -745,7 +754,7 @@ function ConcertDashboard({ member }: DashboardProps) {
       }
       await cloud.executeMutation(
         makeMutation('PATCH', `/v1/concerts/${concert.id}`, update, `Update ${concert.artist} artwork`),
-        (current) => ({ ...current, concerts: current.concerts.map((row) => row.id === concert.id ? { ...row, image, pending: true } : row) }),
+        (current) => ({ ...current, concerts: current.concerts.map((row) => row.id === concert.id ? { ...row, image, row_version: row.row_version + 1, pending: true } : row) }),
       )
       setArtworkDialogOpen(false)
       setArtworkEditing(null)
@@ -766,10 +775,16 @@ function ConcertDashboard({ member }: DashboardProps) {
     }
   }
 
-  const exportJson = () => {
+  const exportJson = async () => {
     if (!library) return
-    downloadJsonBackup(library)
-    flashNotice('Complete JSON backup downloaded')
+    try {
+      const { albums } = await fetchAlbums()
+      downloadJsonBackup(library, albums)
+      flashNotice('Backup of concerts and albums downloaded')
+    } catch {
+      downloadJsonBackup(library)
+      flashNotice('Albums couldn’t be loaded. This backup has concerts only.')
+    }
   }
 
   const exportCalendar = () => {
@@ -876,7 +891,7 @@ function ConcertDashboard({ member }: DashboardProps) {
   return (
     <div className={darkMode ? 'app stage-site theme-dark' : 'app stage-site theme-light'} data-encore-motion={!stageMotionDisabled}>
       <a className="skip-link" href="#encore-main">Skip to content</a>
-      <AppHeader activeView={headerView} hasFriends={Boolean(member.friends_enabled)} hasPreview={Boolean(previewScope)} addLabel={activeView === 'albums' ? 'Find album' : 'Add concert'} darkMode={darkMode} memberName={member.display_name} pendingCount={cloud.pendingCount} syncState={cloud.syncState} onAdd={activeView === 'albums' ? () => setAlbumDialogOpen(true) : openNew} onExportCalendar={exportCalendar} onExportCsv={() => void exportCsv()} onExportJson={exportJson} onHome={(event) => navigateFromLink(event, { kind: 'stage' })} onRestoreBackup={!member.library_id || member.role === 'owner' ? () => setRestoreOpen(true) : undefined} onSignOut={signOut} onThemeToggle={toggleTheme} onViewNavigate={navigateHeader} />
+      <AppHeader activeView={headerView} hasFriends={Boolean(member.friends_enabled)} hasPreview={Boolean(previewScope)} addLabel={activeView === 'albums' ? 'Find album' : 'Add concert'} darkMode={darkMode} memberName={member.display_name} pendingCount={cloud.pendingCount} syncState={cloud.syncState} onAdd={activeView === 'albums' ? () => setAlbumDialogOpen(true) : openNew} onExportCalendar={exportCalendar} onExportCsv={() => void exportCsv()} onExportJson={() => void exportJson()} onHome={(event) => navigateFromLink(event, { kind: 'stage' })} onRestoreBackup={!member.library_id || member.role === 'owner' ? () => setRestoreOpen(true) : undefined} onSignOut={signOut} onThemeToggle={toggleTheme} onViewNavigate={navigateHeader} />
       <div id="encore-main" tabIndex={-1}>
       {isPreviewRoute(route) ? <Suspense fallback={<ViewLoading />}>{renderPreview(route)}</Suspense> : stageView ? <Suspense fallback={<ViewLoading />}><StageConcerts chronological={sort === 'date-desc' || sort === 'date-asc'} concerts={filteredConcerts} allConcerts={archiveConcerts} personalConcerts={personalConcerts} memberId={member.user_id} queuedReviewIds={cloud.queuedReviewIds} reviewIssues={cloud.reviewIssues} onReview={(concert, opener) => openStageEditor(concert, opener, 'review')} onConfirmAttendance={(concert, opener) => openStageEditor(concert, opener, 'attendance')} onOpen={openConcert} onAdd={openNew} onClearSearch={() => setSearch('')} search={search}>
         {(yearFilter, yearActive) => <>

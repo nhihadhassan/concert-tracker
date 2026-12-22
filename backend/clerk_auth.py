@@ -10,8 +10,8 @@ import httpx
 import jwt
 import psycopg
 from fastapi import HTTPException, Request
-from psycopg.rows import dict_row
 
+from backend import db_pool
 from backend.settings import Settings
 
 _CLERK_USER_ID = re.compile(r"user_[a-zA-Z0-9]+")
@@ -175,9 +175,8 @@ def resolve_clerk_member(request: Request, settings: Settings) -> dict[str, Any]
     subject = _verified_session(request, settings)
     try:
         with (
-            psycopg.connect(
-                settings.database_url, row_factory=dict_row, connect_timeout=5
-            ) as connection,
+            db_pool.connection(settings.database_url, connect_timeout=5) as connection,
+            connection.transaction(),
             connection.cursor() as cursor,
         ):
             member = _membership(cursor, settings.clerk_issuer, subject)

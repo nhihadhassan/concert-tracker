@@ -52,6 +52,8 @@ export function useConcertLibrary(scope?: string) {
 
   const query = useQuery({
     queryKey: libraryKey,
+    // Run even without signal: the query itself falls back to the saved copy.
+    networkMode: 'always',
     queryFn: async () => {
       try {
         const library = await fetchLibrary()

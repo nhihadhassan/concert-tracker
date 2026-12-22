@@ -31,5 +31,19 @@ createRoot(document.getElementById('root')!).render(
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     void navigator.serviceWorker.register('/sw.js')
+    // The first files load before the worker is in charge, and some screens load on demand.
+    // Fetch the ones needed without signal, then hand the worker the list.
+    void navigator.serviceWorker.ready.then((registration) => window.setTimeout(async () => {
+      await Promise.allSettled([
+        import('./components/stage/StageConcerts'),
+        import('./components/AddConcertDialog'),
+        import('./components/ConcertDetail'),
+      ])
+      registration.active?.postMessage({
+        type: 'encore-cache',
+        urls: performance.getEntriesByType('resource').map((entry) => entry.name)
+          .filter((url) => url.startsWith(`${window.location.origin}/assets/`)),
+      })
+    }, 3_000))
   })
 }

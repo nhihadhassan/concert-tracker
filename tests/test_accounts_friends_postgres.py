@@ -21,7 +21,9 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 
-from backend import clerk_auth
+from backend import clerk_auth, db_pool
+from backend.account_data import AccountData
+from backend.identity import PublicUser
 from backend.server import app
 from backend.settings import get_settings
 from scripts import encore_account_close, encore_auth_invite
@@ -68,6 +70,7 @@ def signed_lab(monkeypatch):
                 yield from configure_lab(monkeypatch, db, url)
         finally:
             get_settings.cache_clear()
+            db_pool.close_all()
             pg("pg_ctl", "-m", "fast", "-w", "stop")
 
 
@@ -232,8 +235,13 @@ def test_operator_invites_a_new_member_to_an_empty_private_library(
         sys,
         "argv",
         [
-            "encore_auth_invite", "--friend-email", email,
-            "--display-name", "New Friend", "--private-link", str(link),
+            "encore_auth_invite",
+            "--friend-email",
+            email,
+            "--display-name",
+            "New Friend",
+            "--private-link",
+            str(link),
         ],
     )
 
@@ -1749,14 +1757,18 @@ def test_operator_closes_only_a_solo_library(commercial_lab, monkeypatch, capsys
 
     # A shared post, a report on it, a photo, and activity inside the owner's room.
     post = call(
-        "post", f"/v1/friends/concerts/{concert}/posts", leaving,
+        "post",
+        f"/v1/friends/concerts/{concert}/posts",
+        leaving,
         json={"kind": "review", "venue_zone": "America/Toronto", "review_text": "Great show"},
     )
     call("post", f"/v1/friends/posts/{post['id']}/report", owner, json={"reason": "Fixture"})
     picture = BytesIO()
     Image.new("RGB", (32, 18), "blue").save(picture, format="JPEG")
     call(
-        "post", f"{PREVIEW}/media/recaps", leaving,
+        "post",
+        f"{PREVIEW}/media/recaps",
+        leaving,
         data={"concert_id": str(concert), "caption": "Mine", "consent": "true"},
         files={"upload": ("photo.jpg", picture.getvalue(), "image/jpeg")},
     )
@@ -1919,3 +1931,51 @@ def test_help_chat_limits_questions_and_keeps_feedback_private(signed_lab, monke
     assert [(row["message"], row["display_name"]) for row in received] == [
         ("Add setlist search", "Visitor")
     ]
+
+
+def test_connections_are_reused_and_dead_ones_replaced(signed_lab):
+    url = get_settings().database_url
+
+    def backend_pid():
+        with db_pool.connection(url) as conn:
+            return conn.execute("select pg_backend_pid() as pid").fetchone()["pid"]
+
+    first = backend_pid()
+    assert backend_pid() == first
+
+    signed_lab.db.execute("select pg_terminate_backend(%s)", (first,))
+    assert backend_pid() != first
+
+
+def test_read_client_holds_no_transaction_between_reads(signed_lab):
+    lab = signed_lab
+    owner = lab.signed("owner")
+    session = lab.client.get("/v1/session", headers=owner).json()
+    member = PublicUser(
+        **{key: session[key] for key in ("user_id", "email", "display_name")},
+        library_id=session["library_id"],
+        role=session["role"],
+    )
+    reader = AccountData(get_settings().database_url, member, per_operation=True)
+
+    assert len(reader.select("concerts", params={"deleted_at": "is.null"})) == 2
+    open_transactions = lab.db.execute(
+        "select count(*) from pg_stat_activity where state = 'idle in transaction'"
+    ).fetchone()
+    assert open_transactions == (0,)
+
+
+def test_account_export_includes_the_journal(commercial_lab):
+    lab = commercial_lab
+    partner = lab.signed("partner")
+    lab.client.get("/v1/session", headers=partner)
+
+    export = lab.client.get("/v1/encore/account-export", headers=partner).json()
+
+    assert {row["artist"] for row in export["concerts"]} == {"Fixture past", "Fixture future"}
+    assert [row["review_notes"] for row in export["concert_reviews"]] == ["Private review"]
+    assert [row["review_markdown"] for row in export["album_reviews"]] == ["Draft lyric notes"]
+    visitor = lab.signed("visitor")
+    lab.client.get("/v1/session", headers=visitor)
+    other = lab.client.get("/v1/encore/account-export", headers=visitor).json()
+    assert other["concerts"] == other["concert_reviews"] == other["album_reviews"] == []

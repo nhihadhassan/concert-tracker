@@ -195,7 +195,7 @@ export function AppHeader(props: AppHeaderProps) {
             <summary ref={exportToggle} className="button button-secondary" role="button" aria-label="Export options" aria-expanded={exportOpen}><Download size={18} aria-hidden="true" /><span>Export</span></summary>
             <div className="export-menu-popover" role="group" aria-label="Export concert data">
               <button type="button" onClick={() => props.onExportCsv && runExport(props.onExportCsv)}><Table2 size={17} aria-hidden="true" /><span><strong>CSV spreadsheet</strong><small>Concert rows for analysis</small></span></button>
-              <button type="button" onClick={() => props.onExportJson && runExport(props.onExportJson)}><FileJson size={17} aria-hidden="true" /><span><strong>JSON backup</strong><small>Complete library snapshot</small></span></button>
+              <button type="button" onClick={() => props.onExportJson && runExport(props.onExportJson)}><FileJson size={17} aria-hidden="true" /><span><strong>JSON backup</strong><small>Concerts and albums</small></span></button>
               {props.onRestoreBackup ? <button type="button" onClick={() => runExport(props.onRestoreBackup!)}><FileUp size={17} aria-hidden="true" /><span><strong>Restore backup</strong><small>Preview changes before restoring</small></span></button> : null}
               <button type="button" onClick={() => props.onExportCalendar && runExport(props.onExportCalendar)}><CalendarPlus size={17} aria-hidden="true" /><span><strong>Upcoming calendar</strong><small>ICS file for calendar apps</small></span></button>
             </div>

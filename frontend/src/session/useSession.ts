@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { apiRequest, bindApiMember } from '../lib/api'
+import { ApiError, apiRequest, bindApiMember } from '../lib/api'
+import { readOfflineProfile, saveOfflineProfile } from './offlineProfile'
 
 export interface SessionMember {
   user_id: string
@@ -42,11 +43,20 @@ export function useSession(): SessionState {
             window.history.replaceState(window.history.state, '', current)
           }
           bindApiMember(member.user_id, member.library_id)
+          saveOfflineProfile(member)
           setState({ error: '', member, status: 'ready' })
         }
       })
       .catch((reason: unknown) => {
         if (!active) return
+        // No answer, or the server is down: open the copy saved on this device.
+        const unreachable = !(reason instanceof ApiError) || reason.status >= 500
+        const saved = unreachable ? readOfflineProfile() : null
+        if (saved) {
+          bindApiMember(saved.user_id, saved.library_id)
+          setState({ error: '', member: saved, status: 'ready' })
+          return
+        }
         setState({
           error: reason instanceof Error ? reason.message : 'Could not load this profile.',
           member: null,
