@@ -47,3 +47,31 @@ it('ticks the shows that mention the person and sends only the ticked ones', asy
   expect(request.mock.calls.find(([, options]) => options?.method === 'POST')?.[1].body)
     .toBe('{"display_name":"Ryan","concert_ids":["a","c"]}')
 })
+
+it('prints the name on the ticket, copies the link, and shortens a long list', async () => {
+  const copy = vi.fn(() => Promise.resolve())
+  vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: copy } })
+  request.mockImplementation(async (path: string, options?: RequestInit) => {
+    if (options?.method === 'POST') return { url: 'https://encore.test/#invite=secret' }
+    if (path.endsWith('/shows')) return []
+    return Array.from({ length: 7 }, (_, n) => ({ id: `${n}`, display_name: `Guest ${n}`, email: null, expires_at: '', status: 'joined' }))
+  })
+  const { container } = show()
+  const ticket = () => container.querySelector('.ticket-main strong')
+  expect(ticket()).toHaveTextContent('Your friend')
+  fireEvent.change(screen.getByLabelText('Their name'), { target: { value: 'Ryan' } })
+  expect(ticket()).toHaveTextContent('Ryan')
+
+  expect(await screen.findByText('7 joined')).toBeInTheDocument()
+  expect(screen.queryByText('Guest 6')).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Show all 7' }))
+  expect(screen.getByText('Guest 6')).toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Make a link' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Copy link' }))
+  expect(await screen.findByRole('button', { name: 'Copied' })).toHaveFocus()
+  expect(copy).toHaveBeenCalledWith('https://encore.test/#invite=secret')
+  fireEvent.click(screen.getByRole('button', { name: 'Invite someone else' }))
+  expect(await screen.findByLabelText('Their name')).toHaveValue('')
+  vi.unstubAllGlobals()
+})
