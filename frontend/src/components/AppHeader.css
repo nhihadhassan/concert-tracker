@@ -140,9 +140,11 @@
   border-radius: .25rem;
   background: transparent;
   color: #f5eee7;
+  gap: .75rem;
   font-size: .875rem;
   text-decoration: none;
 }
+.app .encore-header .encore-profile-popover a svg { flex: none; width: 18px; height: 18px; color: #ef7a55; }
 .app .encore-header .encore-profile-popover a:is(:hover, [aria-current]) {
   background: #3a2531;
   color: #ffe0c9;

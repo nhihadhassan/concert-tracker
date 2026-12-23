@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type MouseEvent } from 'react'
 import { AddButton } from './AddButton'
 import { AppMenu } from './AppMenu'
-import { BarChart3, ChevronDown, Cloud, Disc3, House, ListMusic, Radio, RefreshCw, Settings, Sparkles, TriangleAlert, UserRound, WifiOff } from 'lucide-react'
+import { BarChart3, Bookmark, ChevronDown, Cloud, Disc3, House, Images, ListMusic, MessagesSquare, Radio, RefreshCw, Settings, Sparkles, TriangleAlert, UserRound, UsersRound, WifiOff } from 'lucide-react'
 import { AnimatePresence, m } from 'motion/react'
 import type { PreviewView } from '../lib/metadata'
 import type { SyncState } from '../types'
@@ -58,15 +58,15 @@ const legacyNavigation = [
 ] as const
 
 const profileNavigation = [
-  { href: '/?view=profile', label: 'Profile', view: 'profile' },
-  { href: '/?view=friends', label: 'Friends', view: 'friends' },
-  { href: '/?view=groups', label: 'Groups', view: 'groups' },
-  { href: '/?view=discover&saved=1', label: 'Saved shows', view: 'saved-shows' },
-  { href: '/?view=albums', label: 'Album reviews', view: 'albums' },
-  { href: '/?view=media', label: 'Photo recaps', view: 'media' },
-  { href: '/?view=stats', label: 'Stats', view: 'stats' },
-  { href: '/?view=wrapped', label: 'Wrapped', view: 'wrapped' },
-  { href: '/?view=settings', label: 'Settings', view: 'settings' },
+  { href: '/?view=profile', icon: UserRound, label: 'Profile', view: 'profile' },
+  { href: '/?view=friends', icon: UsersRound, label: 'Friends', view: 'friends' },
+  { href: '/?view=groups', icon: MessagesSquare, label: 'Groups', view: 'groups' },
+  { href: '/?view=discover&saved=1', icon: Bookmark, label: 'Saved shows', view: 'saved-shows' },
+  { href: '/?view=albums', icon: Disc3, label: 'Album reviews', view: 'albums' },
+  { href: '/?view=media', icon: Images, label: 'Photo recaps', view: 'media' },
+  { href: '/?view=stats', icon: BarChart3, label: 'Stats', view: 'stats' },
+  { href: '/?view=wrapped', icon: Sparkles, label: 'Wrapped', view: 'wrapped' },
+  { href: '/?view=settings', icon: Settings, label: 'Settings', view: 'settings' },
 ] as const
 
 function ProfileNavigation({ activeView, active, onViewNavigate }: Pick<AppHeaderProps, 'activeView' | 'onViewNavigate'> & {
@@ -117,12 +117,12 @@ function ProfileNavigation({ activeView, active, onViewNavigate }: Pick<AppHeade
         <span>Profile<ChevronDown className="encore-profile-chevron" size={13} aria-hidden="true" /></span>
       </button>
       <ul ref={links} id={id} className="encore-profile-popover" aria-label="Profile shortcuts" hidden={!expanded}>
-        {profileNavigation.map(({ href, label, view }) => (
+        {profileNavigation.map(({ href, icon: Icon, label, view }) => (
           <li key={view}>
             <a href={href} aria-current={activeView === view ? 'page' : undefined} onClick={(event) => {
               setMode(null)
               onViewNavigate?.(event)
-            }}>{label}</a>
+            }}><Icon size={18} aria-hidden="true" />{label}</a>
           </li>
         ))}
       </ul>
