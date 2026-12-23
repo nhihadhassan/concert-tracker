@@ -16,10 +16,14 @@ const libraryLinks = [
   { label: 'Concert stats', href: '/?view=stats' },
   { label: 'Live Recap', href: '/?view=wrapped' },
 ]
-const projectLinks = [
+// Encore has no link: it is listed as the site you are on.
+const projects: { label: string; href?: string }[] = [
   { label: 'Reel Talk, film diary', href: 'https://reeltalk.nhihadhassan.ca' },
   { label: 'GeoMaster, geography game', href: 'https://geomaster.nhihadhassan.ca' },
   { label: 'Bhalo, language lessons', href: 'https://bhalo.nhihadhassan.ca' },
+  { label: 'Encore, concert journal' },
+  { label: 'FairShare, shared expenses', href: 'https://fairshare.nhihadhassan.ca' },
+  { label: 'BudgetBuddy, spending tracker', href: 'https://budgetbuddy.nhihadhassan.ca' },
 ]
 
 interface MemberFooter {
@@ -82,9 +86,11 @@ export function SiteFooter(props: SiteFooterProps) {
         <div className="encore-footer-made">
           <a className="encore-footer-maker" href="https://www.nhihadhassan.ca">Made by Nhihad Hassan, Toronto photographer</a>
           <div className="encore-footer-projects">
-            <p id="encore-footer-projects">More projects</p>
+            <p id="encore-footer-projects">Projects</p>
             <ul aria-labelledby="encore-footer-projects">
-              {projectLinks.map(({ href, label }) => <li key={href}><a href={href}>{label}</a></li>)}
+              {projects.map(({ href, label }) => (
+                <li key={label}>{href ? <a href={href}>{label}</a> : <span aria-current="true">{label}</span>}</li>
+              ))}
             </ul>
           </div>
         </div>
