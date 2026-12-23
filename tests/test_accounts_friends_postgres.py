@@ -457,6 +457,7 @@ AURA = ROOT / "db/neon/migrations/20261222150000_encore_aura.sql"
 INVITE_SHOWS = ROOT / "db/neon/migrations/20261222160000_encore_invite_shows.sql"
 MESSAGES = ROOT / "db/neon/migrations/20261223120000_encore_messages.sql"
 SHOW_SHARING = ROOT / "db/neon/migrations/20261223180000_encore_show_sharing.sql"
+REVIEW_SHARING = ROOT / "db/neon/migrations/20261223200000_encore_review_sharing.sql"
 HELP_DESK = ROOT / "db/neon/migrations/20261221140000_encore_help_desk.sql"
 
 
@@ -477,6 +478,7 @@ def commercial_lab(signed_lab, monkeypatch, tmp_path):
     lab.db.execute(INVITE_SHOWS.read_text())
     lab.db.execute(MESSAGES.read_text())
     lab.db.execute(SHOW_SHARING.read_text())
+    lab.db.execute(REVIEW_SHARING.read_text())
     assert lab.client.get(f"{PREVIEW}/preferences", headers=lab.signed("owner")).status_code == 404
     monkeypatch.setenv("ENCORE_COMMERCIAL_ENABLED", "true")
     monkeypatch.setattr(encore_media, "MEDIA_ROOT", tmp_path / "private-media")
@@ -584,6 +586,11 @@ def test_preview_album_and_concert_activity_audiences(commercial_lab, monkeypatc
     assert visible.json()["review_text"] is None and visible.json()["journal_id"] is None
 
     path = f"{PREVIEW}/activity"
+    # A review stays private only for someone who has turned automatic sharing off.
+    off = lab.client.put(
+        f"{PREVIEW}/social/sharing", headers=partner, json={"show_reviews": False}
+    )
+    assert off.status_code == 200, off.text
     diary_filters = {"include_journal": "true", "category": "concert", "limit": 1}
     own = lab.client.get(path, params=diary_filters, headers=partner).json()
     assert len(own["entries"]) == 1

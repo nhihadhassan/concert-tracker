@@ -1,7 +1,8 @@
 """What a friend sees on another member's profile.
 
 Only an accepted friend gets anything. Shows carry public facts only: never price, seat, notes,
-private ratings or companions. Reviews are limited to the ones the author shared with friends.
+or companions. Ratings and written reviews are sent unless the member switched that off, apart
+from ones they posted to friends themselves.
 """
 
 # FastAPI evaluates these annotations on Python 3.9.
@@ -9,7 +10,7 @@ private ratings or companions. Reviews are limited to the ones the author shared
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -18,6 +19,11 @@ from backend.account_data import AccountData
 from backend.album_models import StrictAlbumInput
 from backend.encore_activity import RELATED, commercial_account
 from backend.encore_aura import aura
+from backend.encore_review_posts import (
+    reviewed_shows,
+    share_reviews,
+    unshare_reviews,
+)
 from backend.encore_shared_shows import ATTENDED
 
 router = APIRouter(prefix="/v1/encore/social", tags=["friends"])
@@ -26,7 +32,8 @@ _FRIEND = """
     select s.member_id, s.handle,
            coalesce(e.profile_name, m.display_name) as display_name,
            case when e.show_profile then e.metro end as metro,
-           coalesce(e.show_concerts, true) as show_concerts
+           coalesce(e.show_concerts, true) as show_concerts,
+           coalesce(e.show_reviews, true) as show_reviews
     from public.social_profiles s
     join public.app_members m on m.user_id = s.member_id and m.is_active and m.deleted_at is null
     join public.friendships f on f.first_member = least(s.member_id, %(member)s::uuid)
@@ -113,6 +120,21 @@ def _reviews(connection: Any, member: UUID, friend: UUID) -> list[dict[str, Any]
     ]
 
 
+def _all_reviews(connection: Any, friend: UUID) -> list[dict[str, Any]]:
+    return [
+        {
+            "id": str(item["review_id"]),
+            "artist": item["show"]["artist"],
+            "venue": item["show"]["venue"],
+            "date": str(item["show"]["concert_date"]),
+            "score": None if item["score"] is None else float(item["score"]),
+            "text": item["text"],
+            "image": _image(item["show"]["image_url"]),
+        }
+        for item in reviewed_shows(connection, friend)
+    ]
+
+
 @router.get("/friends/{handle}")
 def friend_profile(handle: str, rest: AccountData = Depends(commercial_account)):
     member = rest.member.user_id
@@ -130,30 +152,49 @@ def friend_profile(handle: str, rest: AccountData = Depends(commercial_account))
             "metro": friend["metro"],
             "aura": aura(connection, other)["total"],
             "shows": shows,
-            "reviews": _reviews(connection, member, other),
+            "reviews": _all_reviews(connection, other)
+            if friend["show_reviews"]
+            else _reviews(connection, member, other),
         }
 
 
 class Sharing(StrictAlbumInput):
-    show_concerts: bool
+    # A switch that is left out keeps its saved value.
+    show_concerts: Optional[bool] = None
+    show_reviews: Optional[bool] = None
+
+
+def _sharing(connection: Any, member: UUID) -> dict[str, bool]:
+    row = connection.execute(
+        "select show_concerts, show_reviews from public.encore_preferences where member_id = %s",
+        (member,),
+    ).fetchone()
+    return dict(row) if row else {"show_concerts": True, "show_reviews": True}
 
 
 @router.get("/sharing")
 def sharing(rest: AccountData = Depends(commercial_account)):
     with rest._connection() as connection:
-        row = connection.execute(
-            "select show_concerts from public.encore_preferences where member_id = %s",
-            (rest.member.user_id,),
-        ).fetchone()
-    return {"show_concerts": row["show_concerts"] if row else True}
+        return _sharing(connection, rest.member.user_id)
 
 
 @router.put("/sharing")
 def store_sharing(payload: Sharing, rest: AccountData = Depends(commercial_account)):
     with rest._connection() as connection:
         connection.execute(
-            "insert into public.encore_preferences (member_id, show_concerts) values (%s, %s) "
-            "on conflict (member_id) do update set show_concerts = excluded.show_concerts",
-            (rest.member.user_id, payload.show_concerts),
+            "insert into public.encore_preferences (member_id, show_concerts, show_reviews) "
+            "values (%(member)s, coalesce(%(concerts)s, true), coalesce(%(reviews)s, true)) "
+            "on conflict (member_id) do update set "
+            "show_concerts = coalesce(%(concerts)s, encore_preferences.show_concerts), "
+            "show_reviews = coalesce(%(reviews)s, encore_preferences.show_reviews)",
+            {
+                "member": rest.member.user_id,
+                "concerts": payload.show_concerts,
+                "reviews": payload.show_reviews,
+            },
         )
-    return {"show_concerts": payload.show_concerts}
+        if payload.show_reviews is False:
+            unshare_reviews(connection, rest.member.user_id)
+        elif payload.show_reviews:
+            share_reviews(connection, rest.member.user_id)
+        return _sharing(connection, rest.member.user_id)

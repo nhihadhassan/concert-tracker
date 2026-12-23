@@ -167,6 +167,10 @@ def activity(
     """
     )
     with rest._connection() as connection:
+        # Imported here: that module depends on this one.
+        from backend.encore_review_posts import share_network_reviews
+
+        share_network_reviews(connection, rest.member.user_id)
         rows = connection.execute(
             query,
             {

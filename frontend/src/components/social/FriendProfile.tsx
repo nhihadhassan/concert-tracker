@@ -31,6 +31,7 @@ export function FriendProfile({ scope, handle, fallback }: { scope: string; hand
   const rating = useConcertRating()
   const people = usePeople(scope)
   const [allShows, setAllShows] = useState(false)
+  const [allReviews, setAllReviews] = useState(false)
   const [error, setError] = useState('')
   const profile = useQuery({
     queryKey: [...friendsKey(scope), 'profile', handle],
@@ -63,7 +64,7 @@ export function FriendProfile({ scope, handle, fallback }: { scope: string; hand
           <div><dt>Shows attended</dt><dd>{shows.length}</dd></div>
           <div><dt>With you</dt><dd>{together}</dd></div>
         </> : null}
-        <div><dt>Shared reviews</dt><dd>{reviews.length}</dd></div>
+        <div><dt>Reviews</dt><dd>{reviews.length}</dd></div>
       </dl>}>
       <p>{[`@${profile.data.handle}`, metro].filter(Boolean).join(' · ')}</p>
       {people.data?.chat ? <button type="button" className="profile-edit-link friend-message" onClick={() => void message()}>
@@ -85,7 +86,7 @@ export function FriendProfile({ scope, handle, fallback }: { scope: string; hand
       <section className="profile-journal-section" aria-labelledby="friend-reviews">
         <header><h2 id="friend-reviews">Recent reviews</h2></header>
         {reviews.length ? <ul className="profile-journal-list">
-          {reviews.slice(0, 4).map((review) => <li key={review.id}>
+          {(allReviews ? reviews : reviews.slice(0, 4)).map((review) => <li key={review.id}>
             <div className="friend-row profile-review-row">
               <StageArtwork image={review.image} />
               <span className="profile-journal-copy">
@@ -100,6 +101,8 @@ export function FriendProfile({ scope, handle, fallback }: { scope: string; hand
             </div>
           </li>)}
         </ul> : <p className="profile-empty">No reviews shared yet.</p>}
+        {reviews.length > 4 ? <button type="button" className="profile-text-action" aria-expanded={allReviews}
+          onClick={() => setAllReviews((value) => !value)}>{allReviews ? 'Show fewer' : `See all ${reviews.length} reviews`}</button> : null}
       </section>
 
       <section className="profile-journal-section" aria-labelledby="friend-diary">
