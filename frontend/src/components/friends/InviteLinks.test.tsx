@@ -8,17 +8,8 @@ vi.mock('../../lib/api', () => ({ apiRequest: request }))
 beforeEach(() => { request.mockReset() })
 const show = () => render(<QueryClientProvider client={new QueryClient()}><InviteLinks scope="one" /></QueryClientProvider>)
 
-it('stays hidden from everyone except the owner', async () => {
-  request.mockResolvedValue({ allowed: false })
-  const { container } = show()
-  await waitFor(() => expect(request).toHaveBeenCalled())
-  expect(container).toBeEmptyDOMElement()
-  expect(request).toHaveBeenCalledTimes(1)
-})
-
 it('makes a link, and cancels only links nobody has used', async () => {
   request.mockImplementation(async (path: string, options?: RequestInit) => {
-    if (path.endsWith('/access')) return { allowed: true }
     if (options?.method === 'POST') return { url: 'https://encore.test/#invite=secret' }
     if (options?.method === 'DELETE') return { ok: true }
     if (path.endsWith('/shows')) return []
@@ -41,7 +32,6 @@ it('makes a link, and cancels only links nobody has used', async () => {
 it('ticks the shows that mention the person and sends only the ticked ones', async () => {
   const row = (id: string, artist: string, guests: string[]) => ({ id, artist, date: '2026-06-12', venue: 'Rogers Centre', with: guests })
   request.mockImplementation(async (path: string, options?: RequestInit) => {
-    if (path.endsWith('/access')) return { allowed: true }
     if (options?.method === 'POST') return { url: 'https://encore.test/#invite=secret' }
     if (path.endsWith('/shows')) return [row('a', 'First Act', ['Ryan Lee']), row('b', 'Second Act', ['Ryan']), row('c', 'Third Act', [])]
     return []

@@ -142,7 +142,7 @@ def test_bad_expired_cancelled_and_overused_links_do_nothing(lab):
     assert lab.join("alex", "alex@example.invalid", lab.sent[-1]).status_code == 200
 
 
-def test_a_failed_email_leaves_nothing_behind_and_only_the_owner_can_invite(lab):
+def test_a_failed_email_leaves_nothing_behind_and_signed_out_people_cannot_invite(lab):
     before = count(lab, "app_members"), count(lab, "libraries"), count(lab, "auth_enrollments")
     token = lab.make()
     for status, expected in ((500, 503), (422, 409)):
@@ -153,9 +153,6 @@ def test_a_failed_email_leaves_nothing_behind_and_only_the_owner_can_invite(lab)
     lab.clerk_status = 200
     assert lab.claim(token, "ryan@example.invalid").status_code == 200
 
-    other = lab.headers["partner"]
-    assert lab.client.get(LINKS, headers=other).status_code == 404
-    assert lab.client.post(LINKS, headers=other, json={"display_name": "X"}).status_code == 404
     assert lab.client.post(LINKS, json={"display_name": "X"}).status_code == 401
 
 
@@ -185,7 +182,6 @@ def test_only_the_picked_shows_are_offered_to_the_new_member(lab):
     )
     listed = lab.client.get(f"{LINKS}/shows", headers=owner).json()
     assert {"Ryan Lee", "Mia"} <= set(next(r for r in listed if r["id"] == str(lab.past))["with"])
-    assert lab.client.get(f"{LINKS}/shows", headers=lab.headers["partner"]).status_code == 404
 
     body = {"display_name": "Ryan", "concert_ids": [str(lab.past), str(uuid4())]}
     token = lab.client.post(LINKS, headers=owner, json=body).json()["url"].split("#invite=")[1]
@@ -207,3 +203,60 @@ def test_only_the_picked_shows_are_offered_to_the_new_member(lab):
     assert mine["status"] == "Attended" and mine["id"] != str(lab.past)
     assert mine["companions"] and mine["image"] == "https://example.invalid/art.jpg"
     assert (mine["notes"], mine["seat"], mine["price"]) == (None, None, None)
+
+
+def test_every_member_can_invite_and_sees_only_their_own_links(lab):
+    owner, visitor = lab.headers["owner"], lab.headers["visitor"]
+    lab.make("Sam")
+    made = lab.client.post(LINKS, headers=visitor, json={"display_name": "Kit"})
+    assert made.status_code == 200, made.text
+
+    def names(headers):
+        rows = lab.client.get(LINKS, headers=headers).json()
+        return {row["display_name"]: row for row in rows}
+
+    assert set(names(visitor)) == {"Kit"} and names(visitor)["Kit"]["invited_by"] is None
+    # The person who runs Encore sees everyone's, with who made each.
+    assert set(names(owner)) == {"Sam", "Kit"} and names(owner)["Kit"]["invited_by"]
+    sam = f"{LINKS}/{names(owner)['Sam']['id']}"
+    assert lab.client.delete(sam, headers=visitor).status_code == 404
+
+    for number in range(encore_invite_links.MAX_OPEN_LINKS - 1):
+        body = {"display_name": f"Friend {number}"}
+        assert lab.client.post(LINKS, headers=visitor, json=body).status_code == 200
+    over = lab.client.post(LINKS, headers=visitor, json={"display_name": "One more"})
+    assert over.status_code == 409
+    # One member's limit never stops another.
+    assert lab.client.post(LINKS, headers=owner, json={"display_name": "Lee"}).status_code == 200
+
+    token = made.json()["url"].split("#invite=")[1]
+    assert lab.claim(token, "kit@example.invalid").status_code == 200
+    assert lab.join("kit", "kit@example.invalid", lab.sent[0]).status_code == 200
+    kit = f"{LINKS}/{names(owner)['Kit']['id']}"
+    assert lab.client.delete(kit, headers=owner).status_code == 409
+
+
+def test_a_member_links_their_own_shows_and_nobody_elses(lab):
+    visitor = lab.headers["visitor"]
+    show = {
+        "id": str(uuid4()),
+        "artist": "Fixture Act",
+        "venue": "Fixture Hall",
+        "date": "2026-05-01",
+        "status": "Attended",
+        "companions": "Kit",
+    }
+    saved = lab.client.post(
+        "/v1/concerts", headers={**visitor, "Idempotency-Key": str(uuid4())}, json=show
+    )
+    assert saved.status_code < 300, saved.text
+    listed = lab.client.get(f"{LINKS}/shows", headers=visitor).json()
+    assert [(row["id"], row["with"]) for row in listed] == [(show["id"], ["Kit"])]
+
+    # The owner's show is slipped in; it is not the visitor's to share.
+    body = {"display_name": "Kit", "concert_ids": [show["id"], str(lab.past)]}
+    token = lab.client.post(LINKS, headers=visitor, json=body).json()["url"].split("#invite=")[1]
+    assert lab.claim(token, "kit@example.invalid").status_code == 200
+    assert lab.join("kit", "kit@example.invalid", lab.sent[0]).status_code == 200
+    offer = lab.client.get(f"{PREVIEW}/shared-shows", headers=lab.signed("kit")).json()
+    assert [row["id"] for row in offer["shows"]] == [show["id"]]
