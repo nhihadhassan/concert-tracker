@@ -13,6 +13,8 @@ import { Dropdown } from '../Dropdown'
 import { names, savePreferences, type Preferences } from './preferences'
 import { ProfileSetup } from './ProfileSetup'
 import { AuraCard, Points } from './Aura'
+import { FriendProfile } from '../social/FriendProfile'
+import { ShowSharing } from '../social/ShowSharing'
 import './ProfileJournal.css'
 
 interface ProfileSummary {
@@ -444,12 +446,14 @@ export function Profile({
   const [accountOpen, setAccountOpen] = useState(admin)
   if (handle)
     return (
-      <main className="encore-preview encore-profile">
-        <StagePageHero label="Profile" title={`@${handle}`}>
-          <a href="/?view=profile">Your profile</a>
-        </StagePageHero>
-        <ProfileLookup key={handle} scope={scope} initialHandle={handle} />
-      </main>
+      <FriendProfile key={handle} scope={scope} handle={handle} fallback={
+        <main className="encore-preview encore-profile">
+          <StagePageHero label="Profile" title={`@${handle}`}>
+            <a href="/?view=profile">Your profile</a>
+          </StagePageHero>
+          <ProfileLookup key={handle} scope={scope} initialHandle={handle} />
+        </main>
+      } />
     )
   const attended = concerts.filter((concert) => concert.status === 'Attended')
     .sort((left, right) => right.date.localeCompare(left.date))
@@ -544,6 +548,7 @@ export function Profile({
         {preferencesOpen && photos.data ? <ProfilePhotoSettings scope={scope} photos={photos.data} /> : null}
         {preferencesOpen && photos.error ? <p role="alert">{photos.error.message}</p> : null}
         {preferencesOpen ? <ArtistPreferenceSettings scope={scope} /> : null}
+        {preferencesOpen ? <ShowSharing scope={scope} /> : null}
         <ProfileLookup scope={scope} />
       </details>
       <details className="encore-profile-disclosure" open={accountOpen} onToggle={(event) => setAccountOpen(event.currentTarget.open)}>

@@ -94,3 +94,33 @@ def test_joining_from_a_link_makes_friends(lab):  # noqa: F811
 
     lab.db.execute(MESSAGES.read_text())
     assert people(lab, "owner")["friends"] == []
+
+
+def test_only_friends_see_a_profile_and_shows_can_be_hidden(commercial_lab):  # noqa: F811
+    lab = commercial_lab
+    accepted_friendship(lab, "owner", "partner")
+    handle = people(lab, "partner")["friends"][0]["handle"]
+
+    def profile(name, target=handle):
+        return lab.client.get(f"{SOCIAL}/friends/{target}", headers=lab.headers[name])
+
+    seen = profile("partner")
+    assert seen.status_code == 200, seen.text
+    body = seen.json()
+    assert body["shows"]
+    assert set(body["shows"][0]) == {"id", "artist", "date", "venue", "image", "favorite", "yours"}
+    assert body["reviews"] == []  # nothing was shared
+    assert profile("extra").status_code == 404
+    assert profile("owner").status_code == 404  # not your own friend
+
+    saved = lab.client.put(
+        f"{SOCIAL}/sharing", headers=lab.headers["owner"], json={"show_concerts": False}
+    )
+    assert saved.status_code == 200, saved.text
+    assert profile("partner").json()["shows"] is None
+    assert lab.client.get(f"{SOCIAL}/sharing", headers=lab.headers["owner"]).json() == {
+        "show_concerts": False
+    }
+
+    lab.client.post("/v1/friends/connections/partner/block", headers=lab.headers["owner"])
+    assert profile("partner").status_code == 404

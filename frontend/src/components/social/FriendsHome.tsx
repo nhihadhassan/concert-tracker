@@ -72,8 +72,10 @@ export function FriendsHome({ scope, children }: { scope: string; children?: Rea
     {data ? <>
       <h2>Your friends</h2>
       {data.friends.length ? <ul>{data.friends.map((person) => <li className="social-row" key={person.handle}>
-        <Avatar name={person.display_name} />
-        <span className="social-who"><strong>{person.display_name}</strong><small>{showCount(person.together) || `@${person.handle}`}</small></span>
+        <a className="social-person" href={`/?view=profile&handle=${encodeURIComponent(person.handle)}`}>
+          <Avatar name={person.display_name} />
+          <span className="social-who"><strong>{person.display_name}</strong><small>{showCount(person.together) || `@${person.handle}`}</small></span>
+        </a>
         {data.chat ? <button type="button" className="social-button" disabled={busy} onClick={() => message(person)}>
           <MessageCircle size={17} aria-hidden="true" />Message<span className="sr-only"> {person.display_name}</span></button> : null}
         <details className="social-more">

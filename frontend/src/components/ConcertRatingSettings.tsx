@@ -33,7 +33,7 @@ export function ConcertRatingProvider({ memberId, children }: { memberId: string
   </ConcertRatingContext.Provider>
 }
 
-export function ConcertRatingSettings() {
+export function ConcertRatingSettings({ children }: { children?: ReactNode }) {
   const context = useContext(ConcertRatingContext)
   if (!context) throw new Error('Settings requires concert rating preferences.')
   const { preferences, changePreferences } = context
@@ -69,5 +69,6 @@ export function ConcertRatingSettings() {
       </dl>}
     </div>
     <p className="encore-settings-note">Saved in this browser.</p>
+    {children}
   </main>
 }

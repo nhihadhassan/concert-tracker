@@ -98,18 +98,19 @@ export function PosterLink({
   kind?: ArtworkKind
   title: string
   subtitle?: ReactNode
-  href: string
+  href?: string
   score?: string
 }) {
   const { disabled } = useCinematicMotion()
+  const Tag = href ? 'a' : 'div'
   return (
-    <a className="encore-poster-link" data-motion-disabled={disabled} href={href}>
+    <Tag className="encore-poster-link" data-motion-disabled={disabled} href={href}>
       <StageArtwork image={image} kind={kind} />
       <span className="encore-poster-caption">
         <strong>{title}</strong>
         {typeof subtitle === 'string' ? <small>{subtitle}</small> : subtitle}
         {score ? <b className="encore-poster-score">{score}</b> : null}
       </span>
-    </a>
+    </Tag>
   )
 }
