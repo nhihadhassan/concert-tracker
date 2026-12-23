@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type MouseEvent } from 'react'
 import { AddButton } from './AddButton'
 import { AppMenu } from './AppMenu'
-import { BarChart3, Bookmark, ChevronDown, Cloud, Disc3, House, Images, ListMusic, MessagesSquare, Radio, RefreshCw, Settings, Sparkles, TriangleAlert, UserRound, UsersRound, WifiOff } from 'lucide-react'
+import { BarChart3, Bookmark, CalendarDays, ChevronDown, Cloud, Disc3, House, Images, ListMusic, MessagesSquare, Radio, RefreshCw, Settings, Sparkles, TriangleAlert, UserRound, UsersRound, WifiOff } from 'lucide-react'
 import { AnimatePresence, m } from 'motion/react'
 import type { PreviewView } from '../lib/metadata'
 import type { SyncState } from '../types'
@@ -11,6 +11,7 @@ type HeaderView = PreviewView | 'concerts' | 'albums' | 'stats' | 'wrapped' | 's
 interface AppHeaderProps {
   activeView: HeaderView
   hasFriends?: boolean
+  badges?: { requests: number; unread: number }
   hasPreview?: boolean
   /** While it is not yet known which tabs this member has. */
   hideNavigation?: boolean
@@ -60,7 +61,8 @@ const legacyNavigation = [
 const profileNavigation = [
   { href: '/?view=profile', icon: UserRound, label: 'Profile', view: 'profile' },
   { href: '/?view=friends', icon: UsersRound, label: 'Friends', view: 'friends' },
-  { href: '/?view=groups', icon: MessagesSquare, label: 'Groups', view: 'groups' },
+  { href: '/?view=messages', icon: MessagesSquare, label: 'Messages', view: 'messages' },
+  { href: '/?view=groups', icon: CalendarDays, label: 'Groups', view: 'groups' },
   { href: '/?view=discover&saved=1', icon: Bookmark, label: 'Saved shows', view: 'saved-shows' },
   { href: '/?view=albums', icon: Disc3, label: 'Album reviews', view: 'albums' },
   { href: '/?view=media', icon: Images, label: 'Photo recaps', view: 'media' },
@@ -69,7 +71,7 @@ const profileNavigation = [
   { href: '/?view=settings', icon: Settings, label: 'Settings', view: 'settings' },
 ] as const
 
-function ProfileNavigation({ activeView, active, onViewNavigate }: Pick<AppHeaderProps, 'activeView' | 'onViewNavigate'> & {
+function ProfileNavigation({ activeView, active, onViewNavigate, badges }: Pick<AppHeaderProps, 'activeView' | 'onViewNavigate' | 'badges'> & {
   active: boolean
 }) {
   const [mode, setMode] = useState<'hover' | 'pressed' | null>(null)
@@ -78,6 +80,8 @@ function ProfileNavigation({ activeView, active, onViewNavigate }: Pick<AppHeade
   const links = useRef<HTMLUListElement>(null)
   const id = useId()
   const expanded = mode !== null
+  const waiting: Record<string, number | undefined> = { friends: badges?.requests, messages: badges?.unread }
+  const total = (badges?.requests ?? 0) + (badges?.unread ?? 0)
 
   useEffect(() => {
     if (!expanded) return
@@ -114,6 +118,7 @@ function ProfileNavigation({ activeView, active, onViewNavigate }: Pick<AppHeade
         aria-controls={id} aria-expanded={expanded}
         onClick={() => setMode((current) => current === 'pressed' ? null : 'pressed')}>
         <UserRound size={17} aria-hidden="true" />
+        {total ? <i className="encore-nav-dot"><span className="sr-only">{total} new</span></i> : null}
         <span>Profile<ChevronDown className="encore-profile-chevron" size={13} aria-hidden="true" /></span>
       </button>
       <ul ref={links} id={id} className="encore-profile-popover" aria-label="Profile shortcuts" hidden={!expanded}>
@@ -122,7 +127,7 @@ function ProfileNavigation({ activeView, active, onViewNavigate }: Pick<AppHeade
             <a href={href} aria-current={activeView === view ? 'page' : undefined} onClick={(event) => {
               setMode(null)
               onViewNavigate?.(event)
-            }}><Icon size={18} aria-hidden="true" />{label}</a>
+            }}><Icon size={18} aria-hidden="true" />{label}{waiting[view] ? <i className="encore-nav-count">{waiting[view]}<span className="sr-only"> new</span></i> : null}</a>
           </li>
         ))}
       </ul>
@@ -130,7 +135,7 @@ function ProfileNavigation({ activeView, active, onViewNavigate }: Pick<AppHeade
   )
 }
 
-function PrimaryNavigation({ activeView, onViewNavigate, hasFriends, hasPreview }: Pick<AppHeaderProps, 'activeView' | 'onViewNavigate' | 'hasFriends' | 'hasPreview'>) {
+function PrimaryNavigation({ activeView, onViewNavigate, hasFriends, hasPreview, badges }: Pick<AppHeaderProps, 'activeView' | 'onViewNavigate' | 'hasFriends' | 'hasPreview' | 'badges'>) {
   const items = hasPreview ? previewNavigation : legacyNavigation.filter((item) => hasFriends || item.view !== 'friends')
   const section = hasPreview
     ? activeView === 'discover' ? 'home' : activeView === 'albums' ? 'concerts' : activeView === 'home' || activeView === 'concerts' || activeView === 'activity' ? activeView : 'profile'
@@ -144,7 +149,7 @@ function PrimaryNavigation({ activeView, onViewNavigate, hasFriends, hasPreview 
           <Icon size={17} aria-hidden="true" />{label}
         </a>
       ))}
-      {hasPreview ? <ProfileNavigation key={section} activeView={activeView} active={section === 'profile'}
+      {hasPreview ? <ProfileNavigation key={section} badges={badges} activeView={activeView} active={section === 'profile'}
         onViewNavigate={onViewNavigate} /> : null}
     </nav>
   )
@@ -170,7 +175,7 @@ export function AppHeader(props: AppHeaderProps) {
           {props.loading ? <span className="encore-menu-trigger" aria-hidden="true" /> : <AppMenu darkMode={props.darkMode} hasPreview={props.hasPreview} memberName={props.memberName} onExportCalendar={props.onExportCalendar} onExportCsv={props.onExportCsv} onExportJson={props.onExportJson} onRestoreBackup={props.onRestoreBackup} onSignOut={props.onSignOut} onThemeToggle={props.onThemeToggle} onViewNavigate={props.onViewNavigate} previewScope={props.previewScope} />}
         </div>
       </div>
-      {props.hideNavigation ? null : <PrimaryNavigation activeView={props.activeView} hasFriends={props.hasFriends} hasPreview={props.hasPreview} onViewNavigate={props.onViewNavigate} />}
+      {props.hideNavigation ? null : <PrimaryNavigation activeView={props.activeView} hasFriends={props.hasFriends} hasPreview={props.hasPreview} badges={props.badges} onViewNavigate={props.onViewNavigate} />}
     </header>
     {!props.loading && props.onAdd && props.onAddAlbum ? <AddButton onAddConcert={props.onAdd} onAddAlbum={props.onAddAlbum} /> : null}
   </>

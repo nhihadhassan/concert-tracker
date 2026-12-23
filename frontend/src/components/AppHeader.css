@@ -370,3 +370,7 @@ button.encore-menu-trigger:hover { background: #ffffff12; }
 }
 .stage-albums .album-recap, .stage-albums .stage-posters + * { margin-top: 32px; }
 .encore-menu-sheet a.encore-aura-badge { display: inline-flex; justify-self: start; align-self: flex-start; min-height: 0; margin: 0 0 .5rem; padding: .4rem .8rem; border-radius: 999px; background: #ef7a5526; color: #ffd9c7; font-weight: 800; text-decoration: none; }
+
+.encore-profile-trigger { position: relative; }
+.encore-nav-dot { position: absolute; top: 6px; right: 8px; width: 9px; height: 9px; border-radius: 50%; background: #ef7a55; box-shadow: 0 0 10px #ef7a55; }
+.encore-nav-count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-left: auto; border-radius: 99px; color: #1a0e0a; background: #ef7a55; font-size: 12px; font-style: normal; font-weight: 800; }

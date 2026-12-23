@@ -12,7 +12,7 @@ import psycopg
 from fastapi import HTTPException, Request
 
 from backend import db_pool
-from backend.settings import Settings
+from backend.settings import Settings, commercial_enabled
 
 _CLERK_USER_ID = re.compile(r"user_[a-zA-Z0-9]+")
 _CLERK_SESSION_ID = re.compile(r"sess_[a-zA-Z0-9]+")
@@ -149,6 +149,11 @@ def _enroll(
     cursor.execute(
         "update public.auth_enrollments set used_at = now() where id = %s", (enrollment_id,)
     )
+    if commercial_enabled():
+        # Imported here: the social module sits above sign-in in the import order.
+        from backend.encore_social import connect_inviter
+
+        connect_inviter(cursor, enrollment["member_id"])
 
 
 def _membership(cursor: psycopg.Cursor, issuer: str, subject: str) -> dict[str, Any] | None:

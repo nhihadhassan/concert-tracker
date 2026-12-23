@@ -455,6 +455,7 @@ FOLLOW_APPROVAL = ROOT / "db/neon/migrations/20261222130000_encore_follow_approv
 INVITE_LINKS = ROOT / "db/neon/migrations/20261222140000_encore_invite_links.sql"
 AURA = ROOT / "db/neon/migrations/20261222150000_encore_aura.sql"
 INVITE_SHOWS = ROOT / "db/neon/migrations/20261222160000_encore_invite_shows.sql"
+MESSAGES = ROOT / "db/neon/migrations/20261223120000_encore_messages.sql"
 HELP_DESK = ROOT / "db/neon/migrations/20261221140000_encore_help_desk.sql"
 
 
@@ -473,6 +474,7 @@ def commercial_lab(signed_lab, monkeypatch, tmp_path):
     lab.db.execute(INVITE_LINKS.read_text())
     lab.db.execute(AURA.read_text())
     lab.db.execute(INVITE_SHOWS.read_text())
+    lab.db.execute(MESSAGES.read_text())
     assert lab.client.get(f"{PREVIEW}/preferences", headers=lab.signed("owner")).status_code == 404
     monkeypatch.setenv("ENCORE_COMMERCIAL_ENABLED", "true")
     monkeypatch.setattr(encore_media, "MEDIA_ROOT", tmp_path / "private-media")

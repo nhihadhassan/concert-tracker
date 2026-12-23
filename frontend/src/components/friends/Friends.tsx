@@ -11,6 +11,7 @@ import { encoreKey } from '../encore/api'
 import { friendsKey } from './queryKey'
 import { Followers } from './Followers'
 import { InviteLinks } from './InviteLinks'
+import { FriendsHome } from '../social/FriendsHome'
 
 export interface FriendPost {
   id: string
@@ -88,6 +89,9 @@ export function Friends({ scope, eventId, stage = false }: { scope: string; even
   const [busy, setBusy] = useState(false)
   const [reporting, setReporting] = useState<FriendPost | null>(null)
   const [reason, setReason] = useState('')
+  // Stage shows people first; making an invite has its own screen.
+  const inviting = stage && !eventId && new URLSearchParams(window.location.search).has('invite')
+  const social = stage && !eventId && !inviting
   const [cursor, setCursor] = useState<string | null>(null)
   const key = friendsKey(scope)
   const profile = useQuery({
@@ -96,10 +100,10 @@ export function Friends({ scope, eventId, stage = false }: { scope: string; even
   const connections = useQuery({
     queryKey: [...key, 'connections'],
     queryFn: () => apiRequest<Connection[]>(`${base}/connections`),
-    enabled: Boolean(profile.data?.handle && !eventId),
+    enabled: Boolean(profile.data?.handle && !eventId && !stage),
   })
   const feed = useQuery({
-    queryKey: [...key, 'feed', cursor], enabled: !eventId,
+    queryKey: [...key, 'feed', cursor], enabled: !eventId && !inviting,
     queryFn: () => apiRequest<Feed>(`${base}/feed${cursor ? `?after=${cursor}` : ''}`),
     refetchInterval: 30_000, staleTime: 0,
   })
@@ -173,8 +177,32 @@ export function Friends({ scope, eventId, stage = false }: { scope: string; even
       <button className="button button-secondary" type="button" onClick={() => setReporting(null)}>Cancel</button>
     </div>
   </form> : null
+  const activity = <>
+    {resultPlace === 'activity' ? result : null}
+    {reportForm}
+    {feed.isFetching && !feed.data ? <p role="status">Loading activity…</p> : null}
+    {feed.error ? <p role="alert">{feed.error.message}</p> : null}
+    {feed.data && !feed.error ? <div className="friends-feed">
+      <section aria-labelledby="friend-upcoming">
+        <h2 id="friend-upcoming">Upcoming</h2>
+        {feed.data.upcoming.length ? <ActivityList posts={feed.data.upcoming} onReport={beginReport} /> : <p>No shared plans yet.</p>}
+      </section>
+      <section aria-labelledby="friend-reviews">
+        <h2 id="friend-reviews">Recent reviews</h2>
+        {feed.data.reviews.length ? <ActivityList posts={feed.data.reviews} onReport={beginReport} /> : <p>No shared reviews yet.</p>}
+        {cursor ? <button className="button button-secondary" type="button" onClick={() => setCursor(null)}>Most recent reviews</button> : null}
+        {feed.data.next_review ? <button className="button button-secondary" type="button" onClick={() => setCursor(feed.data?.next_review ?? null)}>Older reviews</button> : null}
+      </section>
+    </div> : null}
+  </>
+  if (social) return <main className="friends-page encore-preview stage-surface friends-social">
+    <FriendsHome scope={scope}>
+      <div className="friends-people"><Followers scope={scope} /></div>
+      {activity}
+    </FriendsHome>
+  </main>
   return <main className={`friends-page${stage ? ' encore-preview stage-surface' : ''}`}>
-    {stage && !eventId ? <InviteLinks scope={scope} handle={profile.data?.handle} /> : stage ? <StagePageHero label="Friends" title={title}>
+    {inviting ? <><a className="button button-quiet" href="/?view=friends">Back to Friends</a><InviteLinks scope={scope} handle={profile.data?.handle} /></> : stage ? <StagePageHero label="Friends" title={title}>
       <a href="/?view=friends">Back to Friends</a>
     </StagePageHero> : <>
       {eventId ? <a href="/?view=friends">Back to Friends</a> : null}
@@ -191,7 +219,7 @@ export function Friends({ scope, eventId, stage = false }: { scope: string; even
     </section> : <>
       <div className="friends-people">
       <section className="friends-panel" aria-labelledby="friend-connections-title">
-        <h2 id="friend-connections-title">{stage ? 'Friends' : 'Connections'}</h2>
+        <h2 id="friend-connections-title">Connections</h2>
         {profile.error ? <p role="alert">{profile.error.message}</p> : null}
         {connections.error ? <p role="alert">{connections.error.message}</p> : null}
         {profile.data && !profile.data.handle ? <form onSubmit={createHandle}>
@@ -213,7 +241,7 @@ export function Friends({ scope, eventId, stage = false }: { scope: string; even
               <span>{friend.display_name} <small>@{friend.handle}{friend.relationship === 'requested' ? ' · Pending' : ''}</small></span>
               <div className="friends-actions">
                 {[...connectionActions[friend.relationship], ...(friend.relationship === 'accepted' ? [friend.muted ? 'unmute' : 'mute'] as const : [])].map((action) => (
-                  <button className={`button ${action === 'accept' ? 'button-primary' : stage ? 'button-quiet' : 'button-secondary'}`} type="button" key={action} disabled={busy}
+                  <button className={`button ${action === 'accept' ? 'button-primary' : 'button-secondary'}`} type="button" key={action} disabled={busy}
                     onClick={() => void run(async () => {
                       await apiRequest(`${base}/connections/${friend.handle}/${action}`, { method: 'POST' })
                     })}>{actionLabel[action]}<span className="sr-only"> {friend.display_name}</span></button>
@@ -223,24 +251,8 @@ export function Friends({ scope, eventId, stage = false }: { scope: string; even
           </ul> : null}
         </> : resultPlace === 'people' ? result : null}
       </section>
-      {stage && profile.data?.handle ? <Followers scope={scope} /> : null}
       </div>
-      {resultPlace === 'activity' ? result : null}
-      {reportForm}
-      {feed.isFetching && !feed.data ? <p role="status">Loading activity…</p> : null}
-      {feed.error ? <p role="alert">{feed.error.message}</p> : null}
-      {feed.data && !feed.error ? <div className="friends-feed">
-        <section aria-labelledby="friend-upcoming">
-          <h2 id="friend-upcoming">Upcoming</h2>
-          {feed.data.upcoming.length ? <ActivityList posts={feed.data.upcoming} onReport={beginReport} /> : <p>No shared plans yet.</p>}
-        </section>
-        <section aria-labelledby="friend-reviews">
-          <h2 id="friend-reviews">Recent reviews</h2>
-          {feed.data.reviews.length ? <ActivityList posts={feed.data.reviews} onReport={beginReport} /> : <p>No shared reviews yet.</p>}
-          {cursor ? <button className="button button-secondary" type="button" onClick={() => setCursor(null)}>Most recent reviews</button> : null}
-          {feed.data.next_review ? <button className="button button-secondary" type="button" onClick={() => setCursor(feed.data?.next_review ?? null)}>Older reviews</button> : null}
-        </section>
-      </div> : null}
+      {activity}
     </>}
   </main>
 }

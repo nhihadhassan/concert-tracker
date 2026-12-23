@@ -1,0 +1,83 @@
+/* Friends, messages and chat. Dark in both themes, like the rest of Stage. */
+.social { box-sizing: border-box; max-width: 40rem; margin: 0 auto; padding: 1.25rem 1rem 6rem; color: #f5eee7; }
+.social h1 { margin: .25rem 0 1.1rem; font: 900 clamp(3.4rem, 15vw, 4.6rem)/.9 'Stage Condensed', 'Arial Narrow', sans-serif; text-transform: uppercase; }
+.social h1:focus { outline: none; }
+.social.social h2 { margin: 1.9rem 0 .75rem; color: #f5eee7; font: 900 1.55rem/1 'Stage Condensed', 'Arial Narrow', sans-serif; text-transform: uppercase; }
+.social ul, .social ol { margin: 0; padding: 0; list-style: none; }
+.social input:not([type='checkbox']) { box-sizing: border-box; min-width: 0; height: 46px; padding: 0 1.1rem; border: 1px solid transparent; border-radius: 99px; color: #f5eee7; background: #1f191e; font: inherit; }
+.social input:focus-visible, .social a:focus-visible, .social button:focus-visible, .social summary:focus-visible { outline: 2px solid #ffc79c; outline-offset: 2px; }
+.social-empty { color: #b9aaa5; }
+
+.social-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 99px; background: #1b1519; }
+.social-tabs a { display: flex; align-items: center; justify-content: center; gap: .5rem; min-height: 44px; border-radius: 99px; color: #b9aaa5; font-weight: 700; text-decoration: none; }
+.social-tabs a[aria-current='page'] { color: #fff3ec; background: #4a2a30; }
+.social-count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; border-radius: 99px; color: #1a0e0a; background: #ef7a55; font-size: 12px; font-style: normal; font-weight: 800; }
+
+.social-row { box-sizing: border-box; display: flex; align-items: center; gap: .85rem; width: 100%; margin-bottom: .6rem; padding: .75rem; border: 0; border-radius: 18px; color: inherit; background: #171217; font: inherit; text-align: left; text-decoration: none; }
+.social-glow { background: linear-gradient(120deg, #3a2028, #1d151a); box-shadow: 0 0 0 1px #ef7a5555, 0 12px 34px #ef7a5526; }
+.social-avatar { display: grid; flex: none; place-items: center; width: 48px; height: 48px; border-radius: 50%; color: #150d10; font: 900 1.4rem/1 'Stage Condensed', 'Arial Narrow', sans-serif; }
+.social-who { display: grid; flex: 1; gap: 3px; min-width: 0; }
+.social-who :is(strong, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.social-who strong { font-size: 1.05rem; }
+.social-who small { color: #b9aaa5; font-size: .84rem; }
+
+.social .social-button { box-sizing: border-box; display: inline-flex; flex: none; align-items: center; justify-content: center; gap: .45rem; height: 44px; padding: 0 1rem; border: 0; border-radius: 99px; color: #f5eee7; background: #2e242a; font: inherit; font-size: .9rem; font-weight: 700; text-decoration: none; cursor: pointer; }
+.social .social-button:disabled { opacity: .5; cursor: default; }
+.social .social-hot { color: #1a0e0a; background: #ef7a55; }
+.social .social-round { width: 44px; padding: 0; }
+.social .social-wide { width: 100%; height: 52px; margin-top: 1rem; }
+
+.social-more { position: relative; flex: none; }
+.social-more summary { display: grid; place-items: center; width: 36px; height: 44px; border-radius: 99px; color: #b9aaa5; cursor: pointer; list-style: none; }
+.social-more summary::-webkit-details-marker { display: none; }
+.social-more > div { position: absolute; z-index: 5; top: 100%; right: 0; display: grid; min-width: 11rem; padding: .4rem; border-radius: 14px; background: #2e242a; box-shadow: 0 18px 40px #000a; }
+.social-more > div button { min-height: 44px; padding: 0 .8rem; border: 0; border-radius: 10px; color: #f5eee7; background: none; font: inherit; text-align: left; cursor: pointer; }
+.social-more > div button:hover { background: #ffffff12; }
+
+.social-handle { margin-top: 1rem; color: #b9aaa5; }
+.social-handle summary { min-height: 44px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.social-handle strong { color: #f5eee7; }
+.social-handle form { display: flex; flex-wrap: wrap; gap: .6rem; }
+.social-handle input { flex: 1 1 10rem; }
+
+.social-compose fieldset { margin: 1rem 0 0; padding: 0; border: 0; }
+.social-compose legend { margin-bottom: .6rem; font-weight: 700; }
+.social-compose label { cursor: pointer; }
+.social-compose input[type='checkbox'] { width: 22px; height: 22px; accent-color: #ef7a55; }
+.social-compose > input { width: 100%; }
+.social-dot { width: 10px; height: 10px; flex: none; border-radius: 50%; background: #ef7a55; box-shadow: 0 0 12px #ef7a55; }
+.social-when { flex: none; color: #b9aaa5; font-size: .78rem; }
+
+/* A chat takes the whole screen: the site header and floating buttons stand aside. */
+.app:has(.chat-screen) > :is(.app-header, .help-chat) { display: none; }
+.social.chat-screen { display: flex; flex-direction: column; min-height: 100dvh; padding-bottom: 0; }
+.chat-top { position: sticky; z-index: 4; top: 0; display: flex; align-items: center; gap: .75rem; margin: -1.25rem -1rem 0; padding: max(1rem, env(safe-area-inset-top)) 1rem .75rem; background: #090a0d; }
+.social.social .chat-top h1 { margin: 0; overflow: hidden; color: #f5eee7; font-family: inherit; font-size: 1.15rem; font-weight: 700; line-height: 1.25; letter-spacing: 0; text-overflow: ellipsis; text-transform: none; white-space: nowrap; }
+.social .chat-older { align-self: center; }
+.social .chat-thread { display: flex; flex: 1; flex-direction: column; justify-content: flex-end; gap: .6rem; padding: 1rem 0; }
+.chat-thread li { display: flex; flex-direction: column; align-items: flex-start; gap: .2rem; }
+.chat-thread li.chat-mine { align-items: flex-end; }
+.chat-thread li > small { color: #b9aaa5; font-size: .76rem; }
+.chat-day { align-self: center; margin: .5rem 0; color: #8f817d; font-size: .76rem; }
+.chat-bubble { display: grid; gap: .5rem; max-width: 80%; padding: .75rem .95rem; border: 0; border-radius: 20px; color: #f5eee7; background: #221b20; font: inherit; line-height: 1.4; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; cursor: pointer; }
+.chat-mine .chat-bubble { color: #1a0e0a; background: #ef7a55; }
+.chat-bubble:has(.chat-show) { padding: .5rem; color: #f5eee7; background: linear-gradient(150deg, #4a2530, #24161c); box-shadow: 0 14px 40px #ef7a5533; }
+.chat-show { display: grid; gap: .3rem; width: 15rem; max-width: 100%; padding: .5rem; white-space: normal; }
+.chat-show img { width: 100%; max-height: 9rem; object-fit: cover; border-radius: 12px; }
+.chat-show strong { font: 900 2rem/.95 'Stage Condensed', 'Arial Narrow', sans-serif; text-transform: uppercase; }
+.chat-show span { color: #e2cfc6; font-size: .85rem; }
+.chat-actions { display: flex; align-items: center; gap: .75rem; color: #8f817d; font-size: .78rem; }
+.chat-actions button { min-height: 32px; border: 0; color: #d8ccc4; background: none; font: inherit; text-decoration: underline; cursor: pointer; }
+.chat-bar { position: sticky; bottom: 0; margin: 0 -1rem; padding: .75rem 1rem max(1rem, env(safe-area-inset-bottom)); background: #090a0d; }
+.chat-bar > p { margin: 0 0 .5rem; }
+.chat-bar > form { display: flex; gap: .6rem; }
+.chat-bar > form input { flex: 1; }
+.chat-picker { margin-bottom: .75rem; }
+.chat-picker header { display: flex; align-items: center; justify-content: space-between; }
+.chat-picker h2 { margin: 0 0 .5rem; }
+.chat-picker > input { width: 100%; }
+.chat-picker ul { max-height: 40dvh; margin-top: .6rem; overflow: auto; }
+.chat-picker .social-row { cursor: pointer; }
+
+/* Inside the Friends page, which already has its own outer padding. */
+.friends-social .social { padding-bottom: 0; }

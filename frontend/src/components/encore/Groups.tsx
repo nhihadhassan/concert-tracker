@@ -48,10 +48,7 @@ type RoomDetail = {
   messages: { id: string; member_id: string; body: string; created_at: string; link_href: string | null }[]
   older_messages: { before: string; before_id: string } | null
 }
-type Chat = { id: string; kind: 'direct' | 'group'; name: string | null; muted: boolean }
 type Connection = { handle: string; display_name: string; relationship: 'accepted' | 'requested' | 'received' | 'blocked'; muted: boolean }
-type ChatDetail = { chat: Chat; members: RoomDetail['members']; messages: RoomDetail['messages']; older_messages: RoomDetail['older_messages'] }
-
 function downloadCalendar(room: RoomSummary, details?: RoomDetail['details']) {
   const concertDate = room.local_date?.replaceAll('-', '')
   const listeningDate = details?.listening_start
@@ -126,14 +123,12 @@ export function Groups({
   concertId,
   albumId,
   roomId,
-  chatId,
   artwork,
 }: {
   scope: string
   concertId?: string
   albumId?: string
   roomId?: string
-  chatId?: string
   artwork?: string | null
 }) {
   const client = useQueryClient()
@@ -146,9 +141,6 @@ export function Groups({
   const [meetup, setMeetup] = useState<string>()
   const [message, setMessage] = useState('')
   const [score, setScore] = useState('')
-  const [chatName, setChatName] = useState('')
-  const [chatHandles, setChatHandles] = useState('')
-  const [chatMessage, setChatMessage] = useState('')
   const [linkKind, setLinkKind] = useState<'' | 'concert' | 'album'>('')
   const [linkId, setLinkId] = useState('')
   const [links, setLinks] = useState<string>()
@@ -168,17 +160,6 @@ export function Groups({
     enabled: Boolean(roomId),
     refetchInterval: roomId ? 20_000 : false,
   })
-  const chats = useQuery({
-    queryKey: [...key, 'chats'],
-    queryFn: () => scopedRequest<Chat[]>(`${base}/chats`),
-    retry: false,
-  })
-  const chatDetail = useQuery({
-    queryKey: [...key, 'chat', chatId],
-    queryFn: () => scopedRequest<ChatDetail>(`${base}/chats/${chatId}`),
-    enabled: Boolean(chatId),
-    refetchInterval: chatId ? 20_000 : false,
-  })
   const refresh = async () => {
     await client.invalidateQueries({ queryKey: key })
   }
@@ -195,9 +176,6 @@ export function Groups({
   }
   const openRoom = (id: string) => {
     window.location.assign(`/?view=groups&room=${encodeURIComponent(id)}`)
-  }
-  const openChat = (id: string) => {
-    window.location.assign(`/?view=groups&chat=${encodeURIComponent(id)}`)
   }
   const create = async () => {
     const body = concertId
@@ -231,9 +209,10 @@ export function Groups({
       setLinkId('')
     }, 'Message sent.')
   }
-  const loadOlder = async (kind: 'room' | 'chat') => {
-    const resource = kind === 'room' ? detail.data : chatDetail.data
-    const id = kind === 'room' ? roomId : chatId
+  const loadOlder = async () => {
+    const kind = 'room'
+    const resource = detail.data
+    const id = roomId
     if (!id) return
     const pageKey = `${kind}:${scope}:${id}`
     const cursor = pageKey in olderCursors ? olderCursors[pageKey] : resource?.older_messages
@@ -242,11 +221,10 @@ export function Groups({
     setOlderError(null)
     try {
       const params = new URLSearchParams({ before: cursor.before, before_id: cursor.before_id })
-      const path = kind === 'room' ? `${base}/${id}?${params}` : `${base}/chats/${id}?${params}`
-      const page = await scopedRequest<RoomDetail | ChatDetail>(path)
+      const page = await scopedRequest<RoomDetail>(`${base}/${id}?${params}`)
       setOlderPages((current) => ({ ...current, [pageKey]: mergeMessages(current[pageKey] ?? [], page.messages) }))
       setOlderCursors((current) => ({ ...current, [pageKey]: page.older_messages }))
-      await client.invalidateQueries({ queryKey: [...key, kind === 'room' ? 'room' : 'chat', id] })
+      await client.invalidateQueries({ queryKey: [...key, kind, id] })
     } catch (reason) {
       if (reason instanceof ApiError && [401, 403, 404].includes(reason.status)) {
         setOlderPages((current) => ({ ...current, [pageKey]: [] }))
@@ -261,16 +239,10 @@ export function Groups({
     }
   }
   const room = detail.error ? undefined : detail.data
-  const activeChat = chatDetail.error ? undefined : chatDetail.data
   const roomKey = `room:${scope}:${roomId}`
-  const chatKey = `chat:${scope}:${chatId}`
   const roomCursor = roomKey in olderCursors ? olderCursors[roomKey] : room?.older_messages
-  const chatCursor = chatKey in olderCursors ? olderCursors[chatKey] : activeChat?.older_messages
   const roomMessages = room && !room.room.muted
     ? mergeMessages(olderPages[roomKey] ?? [], room.messages)
-    : []
-  const chatMessages = activeChat && !activeChat.chat.muted
-    ? mergeMessages(olderPages[chatKey] ?? [], activeChat.messages)
     : []
   const pruneOlderMessage = (pageKey: string, id: string) =>
     setOlderPages((current) => ({
@@ -289,10 +261,10 @@ export function Groups({
     <main className="encore-preview encore-groups">
       <StagePageHero
         label="Groups"
-        title={room?.room.title ?? activeChat?.chat.name ?? undefined}
+        title={room?.room.title}
         image={artwork}
       >
-        {roomId || chatId ? <a href="/?view=groups">All rooms</a> : null}
+        {roomId ? <a href="/?view=groups">All rooms</a> : null}
       </StagePageHero>
       {error ? (
         <p role="alert" className="groups-feedback is-error">
@@ -307,11 +279,6 @@ export function Groups({
       {roomId && detail.isError ? (
         <p role="alert" className="groups-feedback is-error">
           Could not load this room. <button type="button" onClick={() => void detail.refetch()}>Try again</button>
-        </p>
-      ) : null}
-      {chatId && chatDetail.isError ? (
-        <p role="alert" className="groups-feedback is-error">
-          Could not load this conversation. <button type="button" onClick={() => void chatDetail.refetch()}>Try again</button>
         </p>
       ) : null}
       {roomId && room ? (
@@ -720,7 +687,7 @@ export function Groups({
           <section className="groups-panel">
             <h2>Room chat</h2>
             {!room.room.muted && roomCursor ? (
-              <button type="button" disabled={olderBusy} onClick={() => void loadOlder('room')}>
+              <button type="button" disabled={olderBusy} onClick={() => void loadOlder()}>
                 Load older messages
               </button>
             ) : null}
@@ -796,140 +763,6 @@ export function Groups({
             </form>
           </section>
         </>
-      ) : chatId && activeChat ? (
-        <section className="groups-panel">
-          <h2>
-            {activeChat.chat.name ??
-              activeChat.members.find((member) => !member.is_me)?.display_name ??
-              'Direct message'}
-          </h2>
-          <div className="groups-actions">
-            <button
-              type="button"
-              onClick={() =>
-                void act(
-                  () =>
-                    scopedRequest(
-                      `${base}/chats/${chatId}/members/${activeChat.members.find((member) => member.is_me)?.member_id}/${activeChat.chat.muted ? 'unmute' : 'mute'}`,
-                      { method: 'POST' },
-                    ),
-                  activeChat.chat.muted ? 'Chat unmuted.' : 'Chat muted.',
-                )
-              }
-            >
-              {activeChat.chat.muted ? 'Unmute' : 'Mute'}
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                void act(
-                  () =>
-                    scopedRequest(
-                      `${base}/chats/${chatId}/members/${activeChat.members.find((member) => member.is_me)?.member_id}/leave`,
-                      { method: 'POST' },
-                    ),
-                  'You left the chat.',
-                )
-              }
-            >
-              Leave chat
-            </button>
-          </div>
-          {!activeChat.chat.muted && chatCursor ? (
-            <button type="button" disabled={olderBusy} onClick={() => void loadOlder('chat')}>
-              Load older messages
-            </button>
-          ) : null}
-          {olderError?.key === chatKey ? <p role="alert">{olderError.message}</p> : null}
-          <ul className="groups-messages">
-            {chatMessages.map((item) => (
-              <li key={item.id}>
-                <small>
-                  {activeChat.members.find((member) => member.member_id === item.member_id)?.display_name ??
-                    'Member'}
-                </small>
-                <p>{item.body}</p>
-                {item.link_href ? <a href={item.link_href}>Open shared Encore entry</a> : null}
-                {activeChat.members.find((member) => member.is_me)?.member_id === item.member_id ? (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void act(
-                        async () => {
-                          await scopedRequest(`${base}/chats/${chatId}/messages/${item.id}`, {
-                            method: 'DELETE',
-                          })
-                          pruneOlderMessage(chatKey, item.id)
-                        },
-                        'Message deleted.',
-                      )
-                    }
-                  >
-                    Delete
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const reason = window.prompt('Why are you reporting this message?')
-                      if (reason?.trim())
-                        void act(
-                          () =>
-                            scopedRequest(`${base}/chats/${chatId}/messages/${item.id}/report`, {
-                              method: 'POST',
-                              headers: { 'Content-Type': 'application/json' },
-                              body: JSON.stringify({ reason }),
-                            }),
-                          'Report submitted.',
-                        )
-                    }}
-                  >
-                    Report
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-          <form
-            onSubmit={(event) => {
-              event.preventDefault()
-              void act(async () => {
-                await scopedRequest(`${base}/chats/${chatId}/messages`, {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({
-                    body: chatMessage,
-                    link_kind: linkKind || null,
-                    link_id: linkKind ? linkId : null,
-                  }),
-                })
-                setChatMessage('')
-                setLinkId('')
-              }, 'Message sent.')
-            }}
-          >
-            <label>
-              Message
-              <input
-                value={chatMessage}
-                onChange={(event) => setChatMessage(event.target.value)}
-                maxLength={2000}
-                required
-              />
-            </label>
-            <label>
-              Encore link type
-              <Dropdown label="Encore link type" value={linkKind} onChange={(value) => setLinkKind(value as typeof linkKind)} options={[{ value: '', label: 'No link' }, { value: 'concert', label: 'Shared concert' }, { value: 'album', label: 'Album' }]} />
-            </label>
-            {linkKind ? (
-              <label>
-                Encore entry ID
-                <input value={linkId} onChange={(event) => setLinkId(event.target.value)} required />
-              </label>
-            ) : null}
-            <button type="submit">Send</button>
-          </form>
-        </section>
       ) : (
         <>
           <section className="groups-panel groups-create">
@@ -958,69 +791,6 @@ export function Groups({
             {rooms.isError ? <p role="alert">Could not load rooms. <button type="button" onClick={() => void rooms.refetch()}>Try again</button></p> : null}
             {rooms.data?.length === 0 ? <p>Your rooms will appear here.</p> : null}
           </section>
-          {!chats.error ? (
-            <section className="groups-panel">
-              <h2>Friends chat</h2>
-              <label>
-                Accepted friend handles
-                <input
-                  value={chatHandles}
-                  onChange={(event) => setChatHandles(event.target.value)}
-                  placeholder="alex, sam"
-                />
-              </label>
-              <div className="groups-actions">
-                <button
-                  type="button"
-                  onClick={() =>
-                    void act(async () => {
-                      const first = chatHandles.split(',')[0]?.trim()
-                      if (!first) throw new Error('Enter an accepted friend handle.')
-                      const result = await scopedRequest<{ id: string }>(
-                        `${base}/chats/direct/${encodeURIComponent(first)}`,
-                        { method: 'POST' },
-                      )
-                      openChat(result.id)
-                    }, 'Opening direct message.')
-                  }
-                >
-                  Message first friend
-                </button>
-                <input
-                  aria-label="Group chat name"
-                  value={chatName}
-                  onChange={(event) => setChatName(event.target.value)}
-                  placeholder="Group chat name"
-                />
-                <button
-                  type="button"
-                  onClick={() =>
-                    void act(async () => {
-                      const result = await scopedRequest<{ id: string }>(`${base}/chats`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                          name: chatName,
-                          handles: chatHandles
-                            .split(',')
-                            .map((value) => value.trim())
-                            .filter(Boolean),
-                        }),
-                      })
-                      openChat(result.id)
-                    }, 'Chat created.')
-                  }
-                >
-                  Create group chat
-                </button>
-              </div>
-              {chats.data?.map((chat) => (
-                <a className="groups-chat-link" href={`/?view=groups&chat=${chat.id}`} key={chat.id}>
-                  {chat.name ?? 'Direct message'}
-                </a>
-              ))}
-            </section>
-          ) : null}
         </>
       )}
     </main>

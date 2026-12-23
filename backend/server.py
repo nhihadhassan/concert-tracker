@@ -25,6 +25,7 @@ from backend.encore_media import router as encore_media_router
 from backend.encore_operations import router as encore_operations_router
 from backend.encore_past_shows import router as encore_past_shows_router
 from backend.encore_shared_shows import router as encore_shared_shows_router
+from backend.encore_social import router as encore_social_router
 from backend.friends_routes import router as friends_router
 from backend.genius_routes import router as genius_router
 from backend.help_routes import router as help_router
@@ -138,6 +139,7 @@ app.include_router(encore_curation_router)
 app.include_router(encore_discover_router)
 app.include_router(encore_past_shows_router)
 app.include_router(encore_shared_shows_router)
+app.include_router(encore_social_router)
 app.include_router(encore_operations_router)
 for preview_router in (
     encore_groups_router,
