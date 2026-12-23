@@ -1,36 +1,26 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { apiRequest } from '../../lib/api'
 import { Dropdown } from '../Dropdown'
+import { MissingDetails, VenueNames } from './ImportFixes'
+import type { Preview, RowChange } from './importTypes'
 import './historyImport.css'
 
-type Field = 'artist' | 'date' | 'venue' | 'tour' | 'type' | 'source_id'
-type PreviewRow = {
-  source_row: number
-  artist?: string
-  date?: string
-  venue?: string
-  match: string
-  detail?: string
-  target?: { artist: string; venue: string; date: string }
-  errors: string[]
-}
-type Preview = {
-  import_id: string
-  columns: string[]
-  rows: PreviewRow[]
-  counts: Record<string, number>
-  expires_at: string
-}
+type Field = 'artist' | 'date' | 'venue' | 'city' | 'tour' | 'type' | 'source_id'
 type ImportResult = { import_id: string; imported: number; skipped: number; replayed?: boolean }
 const fields: { key: Field; label: string; required: boolean }[] = [
   { key: 'artist', label: 'Artist', required: true },
-  { key: 'date', label: 'Date', required: true },
-  { key: 'venue', label: 'Venue', required: true },
+  { key: 'date', label: 'Date', required: false },
+  { key: 'venue', label: 'Venue', required: false },
+  { key: 'city', label: 'City', required: false },
   { key: 'tour', label: 'Tour', required: false },
   { key: 'type', label: 'Show type', required: false },
   { key: 'source_id', label: 'Source performance ID', required: false },
 ]
+
+const countLabels: Record<string, string> = {
+  unmatched: 'new', needs: 'need a detail', likely: 'possible matches', exact: 'already in Encore', duplicate: 'repeated',
+}
 
 function parseHeader(text: string) {
   const cells: string[] = []
@@ -75,15 +65,12 @@ export function HistoryImport({ scope }: { scope: string }) {
   const [csvText, setCsvText] = useState('')
   const [columns, setColumns] = useState<string[]>([])
   const [mappings, setMappings] = useState<Partial<Record<Field, string>>>({})
-  const [timezone, setTimezone] = useState('')
   const [preview, setPreview] = useState<Preview | null>(null)
   const [result, setResult] = useState<ImportResult | null>(null)
   const [undoResult, setUndoResult] = useState<{ undone: number; kept: number } | null>(null)
   const [likelyChoices, setLikelyChoices] = useState<Record<number, 'link' | 'separate'>>({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const rowsWithErrors = useMemo(() => preview?.rows.filter((row) => row.errors?.length) ?? [], [preview])
-
   const chooseFile = async (file?: File) => {
     if (!file) return
     setError('')
@@ -102,7 +89,8 @@ export function HistoryImport({ scope }: { scope: string }) {
       setMappings({
         artist: guess(['artist', 'performer', 'headliner']),
         date: guess(['date', 'event date']),
-        venue: guess(['venue', 'location']),
+        venue: guess(['venue', 'location', 'where', 'place']),
+        city: guess(['city', 'town']),
         tour: guess(['tour']),
         type: guess(['type']),
         source_id: guess(['event id', 'performance id', 'source id']),
@@ -123,14 +111,15 @@ export function HistoryImport({ scope }: { scope: string }) {
       scope,
     )
 
-  const makePreview = async () => {
+  const makePreview = async (dateOrder?: 'mdy' | 'dmy') => {
     setBusy(true)
     setError('')
     try {
       const next = await request<Preview>('/v1/encore/import/preview', {
         csv_text: csvText,
         source_name: fileName,
-        source_timezone: timezone || null,
+        source_timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || null,
+        date_order: dateOrder ?? null,
         mappings: Object.fromEntries(Object.entries(mappings).filter(([, value]) => value)),
       })
       setPreview(next)
@@ -139,6 +128,24 @@ export function HistoryImport({ scope }: { scope: string }) {
       setUndoResult(null)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not prepare this import.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const saveRows = async (changes: RowChange[]) => {
+    if (!preview) return false
+    setBusy(true)
+    setError('')
+    try {
+      const next = await request<Preview>('/v1/encore/import/rows', { import_id: preview.import_id, changes })
+      const likely = new Set(next.rows.filter((row) => row.match === 'likely').map((row) => row.source_row))
+      setPreview(next)
+      setLikelyChoices((now) => Object.fromEntries(Object.entries(now).filter(([row]) => likely.has(Number(row)))))
+      return true
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'That change could not be saved.')
+      return false
     } finally {
       setBusy(false)
     }
@@ -196,8 +203,12 @@ export function HistoryImport({ scope }: { scope: string }) {
     }
   }
 
-  const readyRows =
-    (preview?.counts.unmatched ?? 0) + (preview?.counts.exact ?? 0) + Object.keys(likelyChoices).length
+  const chosen = Object.keys(likelyChoices).length
+  const undecided = (preview?.counts.likely ?? 0) - chosen
+  const readyRows = (preview?.counts.unmatched ?? 0) + (preview?.counts.exact ?? 0) + chosen
+  const missing = preview?.counts.needs ?? 0
+  const [first, second] = preview?.unclear_date?.split(/[/.-]/).map(Number) ?? []
+  const monthName = (month: number) => new Date(2000, month - 1, 1).toLocaleDateString('en', { month: 'long' })
 
   return (
     <section className="history-import stage-surface" aria-labelledby="history-import-title">
@@ -211,7 +222,7 @@ export function HistoryImport({ scope }: { scope: string }) {
         </button>
       </header>
       <p className="history-import-copy">
-        Choose a CSV, map its columns, and review matches before adding anything to your concerts.
+        Choose a CSV and check what each column means. Missing venues or dates are fine: you can fill them in next.
       </p>
       <label className="history-import-file">
         Concert history CSV
@@ -231,20 +242,11 @@ export function HistoryImport({ scope }: { scope: string }) {
                 <Dropdown label={`Map ${label}`} value={mappings[key] ?? ''} onChange={(value) => setMappings((previous) => ({ ...previous, [key]: value }))} options={[{ value: '', label: 'Skip' }, ...columns.map((column) => ({ value: column, label: column }))]} />
               </label>
             ))}
-            <label>
-              Dates use this timezone
-              <input
-                value={timezone}
-                onChange={(event) => setTimezone(event.target.value)}
-                placeholder="e.g. America/Toronto"
-                maxLength={80}
-              />
-            </label>
           </div>
           <button
             className="button button-primary"
             type="button"
-            disabled={busy || !csvText || !mappings.artist || !mappings.date || !mappings.venue}
+            disabled={busy || !csvText || !mappings.artist}
             onClick={() => void makePreview()}
           >
             {busy ? 'Preparing…' : 'Preview import'}
@@ -256,21 +258,28 @@ export function HistoryImport({ scope }: { scope: string }) {
           {error}
         </p>
       )}
-      {preview && (
+      {preview?.unclear_date && (
+        <div className="history-import-preview" role="group" aria-labelledby="import-date-order">
+          <h3 id="import-date-order">Which date is {preview.unclear_date}?</h3>
+          <p>Your file writes some dates this way. The answer applies to all of them.</p>
+          <div className="history-import-actions">
+            <button className="button button-secondary" type="button" disabled={busy} onClick={() => void makePreview('mdy')}>{monthName(first)} {second}</button>
+            <button className="button button-secondary" type="button" disabled={busy} onClick={() => void makePreview('dmy')}>{monthName(second)} {first}</button>
+          </div>
+        </div>
+      )}
+      {preview && !preview.unclear_date && !result && (
         <div className="history-import-preview">
           <h3>Review {preview.rows.length} rows</h3>
           <ul className="history-import-counts">
-            {Object.entries(preview.counts).map(([name, count]) => (
+            {Object.entries(countLabels).filter(([name]) => preview.counts[name]).map(([name, label]) => (
               <li key={name}>
-                <strong>{count}</strong> {name}
+                <strong>{preview.counts[name]}</strong> {label}
               </li>
             ))}
           </ul>
-          {rowsWithErrors.length > 0 && (
-            <p className="history-import-error">
-              Fix or remove rows with errors in your CSV, then preview it again.
-            </p>
-          )}
+          <MissingDetails key={preview.import_id} preview={preview} scope={scope} busy={busy} onSave={saveRows} />
+          <VenueNames key={`venues-${preview.import_id}`} preview={preview} busy={busy} onSave={saveRows} />
           <div className="history-import-table-wrap">
             <table>
               <thead>
@@ -281,17 +290,14 @@ export function HistoryImport({ scope }: { scope: string }) {
                 </tr>
               </thead>
               <tbody>
-                {preview.rows.map((row) => (
+                {preview.rows.filter((row) => row.match !== 'needs').map((row) => (
                   <tr key={row.source_row}>
                     <td>{row.source_row}</td>
                     <td>
                       {[row.artist, row.venue, row.date].filter(Boolean).join(' · ') || 'Incomplete row'}
-                      {row.errors?.map((item) => (
-                        <small key={item}>{item}</small>
-                      ))}
                     </td>
                     <td>
-                      {row.detail ?? row.match}
+                      {row.detail ?? (row.match === 'duplicate' ? 'Repeated in this file' : row.match)}
                       {row.match === 'likely' && row.target && (
                         <fieldset className="history-import-match-choice">
                           <legend>Choose for this row</legend>
@@ -328,10 +334,8 @@ export function HistoryImport({ scope }: { scope: string }) {
               </tbody>
             </table>
           </div>
-          <p>
-            {preview.counts.likely - Object.keys(likelyChoices).length} likely matches will be skipped until
-            you choose an option.
-          </p>
+          {undecided > 0 ? <p>{undecided} possible {undecided === 1 ? 'match' : 'matches'} will be skipped until you choose an option.</p> : null}
+          {missing > 0 && readyRows > 0 ? <p>{missing} {missing === 1 ? 'show that still needs a detail' : 'shows that still need a detail'} won’t be added. You can import the same file again later; shows already in Encore aren’t added twice.</p> : null}
           <button
             className="button button-primary"
             type="button"

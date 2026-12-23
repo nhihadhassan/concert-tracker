@@ -18,7 +18,17 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from backend.account_data import AccountData
+from backend.encore_import_matching import (
+    date_hint,
+    find_shows,
+    parse_date,
+    read_date_order,
+    venue_suggestions,
+)
+from backend.encore_request_limits import limit_lookups
 from backend.identity import PublicUser, current_user
+from backend.local_time import local_today
+from backend.settings import get_settings
 from backend.supabase_rest import SupabaseRestClient, get_rest_client
 
 router = APIRouter(prefix="/v1/encore/import", tags=["encore-import"])
@@ -26,7 +36,7 @@ MAX_CSV_BYTES = 1_000_000
 MAX_ROWS = 2_000
 MAX_PREVIEW_BYTES = 3_000_000
 IMPORT_TTL = timedelta(hours=24)
-FIELDS = {"artist", "date", "venue", "tour", "type", "source_id"}
+FIELDS = {"artist", "date", "venue", "city", "tour", "type", "source_id"}
 
 
 class PreviewRequest(BaseModel):
@@ -35,6 +45,7 @@ class PreviewRequest(BaseModel):
     source_name: str = Field(default="concert-history.csv", max_length=200)
     source_timezone: Optional[str] = Field(default=None, max_length=80)
     mappings: dict[str, str] = Field(default_factory=dict)
+    date_order: Optional[Literal["mdy", "dmy"]] = None
 
 
 class PreviewResponse(BaseModel):
@@ -43,6 +54,32 @@ class PreviewResponse(BaseModel):
     rows: list[dict[str, Any]]
     counts: dict[str, int]
     expires_at: str
+    # Set when 03/04 could be March or April and nothing else in the file settles it.
+    unclear_date: Optional[str] = None
+    lookup_available: bool = False
+    known_venues: list[str] = Field(default_factory=list)
+    venue_suggestions: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class RowChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    source_row: int
+    artist: Optional[str] = Field(default=None, max_length=200)
+    date: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    venue: Optional[str] = Field(default=None, max_length=300)
+    tour: Optional[str] = Field(default=None, max_length=300)
+
+
+class RowsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    import_id: UUID
+    changes: list[RowChange] = Field(min_length=1, max_length=MAX_ROWS)
+
+
+class LookupRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    import_id: UUID
+    source_row: int
 
 
 class CommitRequest(BaseModel):
@@ -61,26 +98,6 @@ def _normal(value: str) -> str:
     return re.sub(r"\s+", " ", value.strip()).casefold()
 
 
-def _parse_date(raw: str) -> date | None:
-    value = raw.strip()
-    if not value:
-        return None
-    try:
-        return date.fromisoformat(value[:10])
-    except ValueError:
-        pass
-    if re.fullmatch(r"\d{1,2}/\d{1,2}/\d{4}", value):
-        left, right, _ = map(int, value.split("/"))
-        if left <= 12 and right <= 12 and left != right:
-            return None
-    for pattern in ("%m/%d/%Y", "%d/%m/%Y", "%Y/%m/%d", "%b %d, %Y", "%B %d, %Y"):
-        try:
-            return datetime.strptime(value, pattern).date()
-        except ValueError:
-            continue
-    return None
-
-
 def _read_csv(text: str, mappings: dict[str, str]) -> tuple[list[str], list[dict[str, Any]]]:
     if len(text.encode("utf-8")) > MAX_CSV_BYTES:
         raise HTTPException(413, "CSV files must be 1 MB or smaller")
@@ -95,9 +112,8 @@ def _read_csv(text: str, mappings: dict[str, str]) -> tuple[list[str], list[dict
         for field, column in mappings.items():
             if field not in FIELDS or column not in columns:
                 raise HTTPException(422, "Choose a listed column for each mapped field")
-        required = {"artist", "date", "venue"}
-        if not required.issubset(mappings):
-            raise HTTPException(422, "Map artist, date, and venue to continue")
+        if "artist" not in mappings:
+            raise HTTPException(422, "Choose the artist column to continue")
         # Encore's own export marks text that looks like a formula with a leading apostrophe.
         rows = [
             {
@@ -114,79 +130,70 @@ def _read_csv(text: str, mappings: dict[str, str]) -> tuple[list[str], list[dict
 
 
 def _prepare_row(
-    index: int, source: dict[str, str | None], mappings: dict[str, str], seen: set[tuple[str, ...]]
+    index: int, source: dict[str, str | None], mappings: dict[str, str], order: str | None
 ) -> dict[str, Any]:
-    raw = {key: str(source.get(column) or "")[:2000] for key, column in mappings.items()}
-    artist = (source.get(mappings["artist"]) or "").strip()[:200]
-    venue = (source.get(mappings["venue"]) or "").strip()[:300]
-    concert_date = _parse_date(source.get(mappings["date"]) or "")
-    errors = []
-    if not artist:
-        errors.append("Artist is missing")
-    if not venue:
-        errors.append("Venue is missing")
-    if concert_date is None:
-        errors.append("Date is missing or unsupported")
-    if errors:
-        return {"source_row": index, "raw": raw, "errors": errors, "match": "error"}
-    source_id = (
-        (source.get(mappings.get("source_id", "")) or "").strip()[:300]
-        if mappings.get("source_id")
-        else ""
-    )
-    tour = (
-        (source.get(mappings.get("tour", "")) or "").strip()[:300] if mappings.get("tour") else ""
-    )
-    kind = (
-        (source.get(mappings.get("type", "")) or "Concert").strip()[:100]
-        if mappings.get("type")
-        else "Concert"
-    )
-    signature = (
-        (source_id,) if source_id else (_normal(artist), concert_date.isoformat(), _normal(venue))
-    )
-    if signature in seen:
-        match = "duplicate"
-    else:
-        seen.add(signature)
-        match = "pending"
+    def cell(field: str, limit: int) -> str:
+        return (source.get(mappings.get(field, "")) or "").strip()[:limit]
+
+    when = parse_date(cell("date", 100), order)
+    hint: dict[str, Any] = {} if when else date_hint(cell("date", 100))
+    if city := cell("city", 100):
+        hint["city"] = city
     return {
         "source_row": index,
-        "raw": raw,
-        "artist": artist,
-        "venue": venue,
-        "date": concert_date.isoformat(),
-        "tour": tour or None,
-        "type": kind or "Concert",
-        "source_id": source_id or None,
-        "signature": list(signature),
-        "errors": [],
-        "match": match,
+        "raw": {key: str(source.get(column) or "")[:2000] for key, column in mappings.items()},
+        "artist": cell("artist", 200),
+        "venue": cell("venue", 300),
+        "date": when.isoformat() if when else None,
+        "date_text": cell("date", 100),
+        "hint": hint,
+        "tour": cell("tour", 300) or None,
+        "type": cell("type", 100) or "Concert",
+        "source_id": cell("source_id", 300) or None,
     }
 
 
-def _classify(account: AccountData, rows: list[dict[str, Any]]) -> None:
-    with account._connection() as connection:
-        existing = connection.execute(
-            """select c.id::text, c.artist, c.venue, c.concert_date::text,
-                      a.attendance_status
-               from public.library_concerts l
-               join public.concerts c on c.id = l.concert_id
-               left join public.concert_attendees a
-                 on a.concert_id = c.id and a.user_id = %s and a.deleted_at is null
-               where l.library_id = %s and c.deleted_at is null""",
-            (account.member.user_id, account.library_id),
-        ).fetchall()
-        sources = connection.execute(
-            """select e.source_record_id, e.concert_id::text, c.artist, c.venue,
-                c.concert_date::text
-               from public.history_import_entries e
-               join public.history_imports i on i.id = e.import_id
-               join public.concerts c on c.id = e.concert_id
-               where i.member_id = %s and e.source_record_id is not null
-                 and c.deleted_at is null and i.library_id = %s and i.status = 'imported'""",
-            (account.member.user_id, account.library_id),
-        ).fetchall()
+def _classify(connection, account: AccountData, rows: list[dict[str, Any]]) -> None:
+    """Decide what would happen to every row. Safe to run again after a row is edited."""
+    seen: set[tuple[str, ...]] = set()
+    for row in rows:
+        for key in ("concert_id", "has_attendance", "target", "detail"):
+            row.pop(key, None)
+        row["needs"] = [key for key in ("artist", "date", "venue") if not row[key]]
+        if row["needs"]:
+            row["match"] = "needs"
+            continue
+        signature = (
+            (row["source_id"],)
+            if row["source_id"]
+            else (_normal(row["artist"]), row["date"], _normal(row["venue"]))
+        )
+        row["match"] = "duplicate" if signature in seen else "pending"
+        seen.add(signature)
+    _match_library(connection, account, rows)
+
+
+def _match_library(connection, account: AccountData, rows: list[dict[str, Any]]) -> None:
+    existing = connection.execute(
+        """select c.id::text, c.artist, c.venue, c.concert_date::text,
+                  a.attendance_status
+           from public.library_concerts l
+           join public.concerts c on c.id = l.concert_id
+           left join public.concert_attendees a
+             on a.concert_id = c.id and a.user_id = %s and a.deleted_at is null
+           where l.library_id = %s and c.deleted_at is null""",
+        (account.member.user_id, account.library_id),
+    ).fetchall()
+    sources = connection.execute(
+        """select e.source_record_id, e.concert_id::text, c.artist, c.venue,
+            c.concert_date::text
+           from public.history_import_entries e
+           join public.history_imports i on i.id = e.import_id
+           join public.concerts c on c.id = e.concert_id
+           where i.member_id = %s and e.source_record_id is not null
+             and c.deleted_at is null and i.library_id = %s and i.status = 'imported'""",
+        (account.member.user_id, account.library_id),
+    ).fetchall()
     source_by_id = {row["source_record_id"]: row for row in sources}
     for row in rows:
         if row["match"] != "pending":
@@ -244,7 +251,7 @@ def _classify(account: AccountData, rows: list[dict[str, Any]]) -> None:
 def template() -> dict[str, str]:
     return {
         "filename": "encore-concert-history-template.csv",
-        "content": "artist,date,venue,tour,type,source_id\n",
+        "content": "artist,date,venue,city,tour,type,source_id\n",
     }
 
 
@@ -260,16 +267,20 @@ def preview(
         except (ValueError, ZoneInfoNotFoundError) as exc:
             raise HTTPException(422, "Enter a valid IANA time zone") from exc
     columns, source_rows = _read_csv(payload.csv_text, payload.mappings)
-    rows = []
-    seen: set[tuple[str, ...]] = set()
-    for index, source in enumerate(source_rows, start=2):
-        rows.append(_prepare_row(index, source, payload.mappings, seen))
-    _classify(account, rows)
-    if len(json.dumps(rows, ensure_ascii=False).encode()) > MAX_PREVIEW_BYTES:
-        raise HTTPException(413, "Preview is too large to store")
+    dates = [source.get(payload.mappings.get("date", "")) or "" for source in source_rows]
+    order, unclear = read_date_order(dates)
+    order = payload.date_order or order
+    rows = [
+        _prepare_row(index, source, payload.mappings, order)
+        for index, source in enumerate(source_rows, start=2)
+        # Spreadsheets often leave rows of empty cells at the end.
+        if any(isinstance(value, str) and value.strip() for value in source.values())
+    ]
     import_id = uuid4()
     expiry = datetime.now(timezone.utc) + IMPORT_TTL
     with account._connection() as connection:
+        _classify(connection, account, rows)
+        _check_size(rows)
         connection.execute(
             """insert into public.history_imports
                (id, library_id, member_id, source_name, source_timezone, status, preview_rows,
@@ -285,17 +296,116 @@ def preview(
                 expiry,
             ),
         )
-    counts = {
-        name: sum(row["match"] == name for row in rows)
-        for name in ("exact", "likely", "unmatched", "duplicate", "error")
-    }
+        result = _describe(connection, account, import_id, rows, expiry)
+    result.columns = columns
+    result.unclear_date = None if payload.date_order else unclear
+    return result
+
+
+def _check_size(rows: list[dict[str, Any]]) -> None:
+    if len(json.dumps(rows, ensure_ascii=False).encode()) > MAX_PREVIEW_BYTES:
+        raise HTTPException(413, "Preview is too large to store")
+
+
+def _describe(
+    connection, account: AccountData, import_id: UUID, rows: list[dict[str, Any]], expiry: datetime
+) -> PreviewResponse:
+    venues = [
+        row["venue"]
+        for row in connection.execute(
+            """select c.venue from public.library_concerts l
+               join public.concerts c on c.id = l.concert_id
+               where l.library_id = %s and c.deleted_at is null
+               group by c.venue order by count(*) desc, c.venue limit 300""",
+            (account.library_id,),
+        ).fetchall()
+    ]
     return PreviewResponse(
         import_id=str(import_id),
-        columns=columns,
+        columns=[],
         rows=rows,
-        counts=counts,
+        counts={
+            name: sum(row["match"] == name for row in rows)
+            for name in ("exact", "likely", "unmatched", "duplicate", "needs")
+        },
         expires_at=expiry.isoformat(),
+        lookup_available=bool(get_settings().setlistfm_api_key),
+        known_venues=venues,
+        venue_suggestions=venue_suggestions(rows, venues),
     )
+
+
+def _open_preview(connection, account: AccountData, user: PublicUser, import_id: UUID):
+    batch = connection.execute(
+        """select status, preview_rows, expires_at from public.history_imports
+           where id = %s and member_id = %s and library_id = %s for update""",
+        (import_id, user.user_id, account.library_id),
+    ).fetchone()
+    if batch is None:
+        raise HTTPException(404, "Import preview not found")
+    # A preview made before rows could be edited has nothing to edit.
+    if (
+        batch["status"] != "preview"
+        or batch["expires_at"] <= datetime.now(timezone.utc)
+        or any("needs" not in row for row in batch["preview_rows"])
+    ):
+        raise HTTPException(410, "Import preview expired. Create a new preview.")
+    return batch
+
+
+@router.post("/rows", response_model=PreviewResponse)
+def edit_rows(
+    payload: RowsRequest,
+    user: PublicUser = Depends(current_user),
+    account: AccountData = Depends(_account),
+) -> PreviewResponse:
+    """Fill in or correct rows before anything is added to the library."""
+    with account._connection() as connection:
+        batch = _open_preview(connection, account, user, payload.import_id)
+        rows = batch["preview_rows"]
+        by_number = {row["source_row"]: row for row in rows}
+        for change in payload.changes:
+            row = by_number.get(change.source_row)
+            if row is None:
+                raise HTTPException(422, "That row does not belong to this preview")
+            values = change.model_dump(exclude={"source_row"}, exclude_none=True)
+            values = {key: value.strip() for key, value in values.items() if value.strip()}
+            if "date" in values:
+                try:
+                    if date.fromisoformat(values["date"]).year < 1900:
+                        raise ValueError
+                except ValueError as exc:
+                    raise HTTPException(422, "Enter a real date") from exc
+            row.update(values)
+        _classify(connection, account, rows)
+        _check_size(rows)
+        connection.execute(
+            "update public.history_imports set preview_rows = %s::jsonb where id = %s",
+            (json.dumps(rows), payload.import_id),
+        )
+        return _describe(connection, account, payload.import_id, rows, batch["expires_at"])
+
+
+@router.post("/lookup", dependencies=[Depends(limit_lookups)])
+def look_up_row(
+    payload: LookupRequest,
+    user: PublicUser = Depends(current_user),
+    account: AccountData = Depends(_account),
+) -> dict[str, Any]:
+    """Search past shows for one incomplete row. Saves nothing."""
+    settings = get_settings()
+    if not settings.setlistfm_api_key:
+        raise HTTPException(503, "Show lookup is not available")
+    with account._connection() as connection:
+        batch = _open_preview(connection, account, user, payload.import_id)
+    row = next(
+        (row for row in batch["preview_rows"] if row["source_row"] == payload.source_row), None
+    )
+    if row is None:
+        raise HTTPException(422, "That row does not belong to this preview")
+    if not row["artist"] or not row["needs"]:
+        return {"results": [], "more": False, "clear": False}
+    return find_shows(settings, row)
 
 
 def _lock_import(connection, library_id):
@@ -339,13 +449,15 @@ def commit(
         if set(payload.likely_choices) - row_numbers:
             raise HTTPException(422, "A likely match choice does not belong to this preview")
         imported = skipped = 0
+        today = local_today().isoformat()
         for row in rows:
             choice = payload.likely_choices.get(str(row["source_row"]))
-            if row["match"] in {"error", "duplicate"} or (
+            if row["match"] in {"needs", "error", "duplicate"} or (
                 row["match"] == "likely" and choice is None
             ):
                 skipped += 1
                 continue
+            upcoming = row["date"] >= today
             use_target = row["match"] == "likely" and choice == "link"
             concert_id = (
                 UUID(row["concert_id"])
@@ -382,13 +494,14 @@ def commit(
                     """insert into public.concerts
                        (id, artist, tour_name, concert_date, venue, status, concert_type,
                            created_by)
-                       values (%s, %s, %s, %s, %s, 'Attended', %s, %s)""",
+                       values (%s, %s, %s, %s, %s, %s, %s, %s)""",
                     (
                         concert_id,
                         row["artist"],
                         row.get("tour"),
                         row["date"],
                         row["venue"],
+                        "Want to Go" if upcoming else "Attended",
                         row["type"],
                         user.user_id,
                     ),
@@ -418,9 +531,15 @@ def commit(
                 new_attendee = connection.execute(
                     """insert into public.concert_attendees
                        (concert_id, user_id, attendance_status, legacy_source, created_by)
-                       values (%s, %s, 'Attended', %s, %s) on conflict do nothing
+                       values (%s, %s, %s, %s, %s) on conflict do nothing
                        returning row_version""",
-                    (concert_id, user.user_id, f"history-import:{payload.import_id}", user.user_id),
+                    (
+                        concert_id,
+                        user.user_id,
+                        "Planned" if upcoming else "Attended",
+                        f"history-import:{payload.import_id}",
+                        user.user_id,
+                    ),
                 ).fetchone()
                 if new_attendee is None:
                     skipped += 1

@@ -21,3 +21,22 @@
 @media (max-width: 600px) { .history-import-heading { align-items: start; flex-direction: column; } .history-import-table-wrap { margin-inline: -10px; } .history-import th,.history-import td { padding: 9px; font-size: 13px; } }
 
 .history-import tbody tr:nth-child(even) { background: #ffffff06; }
+.history-import-fixes { display: grid; gap: 12px; padding: 18px; background: #17171b; border-left: 3px solid #ffad88; }
+.history-import-fixes :is(h4, p, ul) { margin: 0; padding: 0; }
+.history-import-fixes h4 { color: #f5eee7; font: 900 24px/1.05 'Stage Condensed', sans-serif; text-transform: uppercase; }
+.history-import-fixes p,.history-import-fixes small { color: #c5b9b2; }
+.history-import-fixes small a { color: #ffad88; }
+.history-import-fixes ul { display: grid; list-style: none; }
+.history-import-fixes li { padding: 14px 0; border-top: 1px solid #ffffff1c; }
+.history-import-fixes li form { display: grid; gap: 10px; }
+.history-import-fix-title { display: grid; gap: 2px; overflow-wrap: anywhere; }
+.history-import-fix-title span,.history-import-fix-choice > span { color: #c5b9b2; font-size: 14px; }
+.history-import-fix-choice { display: grid; gap: 6px; max-width: 460px; }
+.history-import-fix-fields,.history-import-actions { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.history-import-actions { align-items: center; }
+.history-import-fix-fields label { display: grid; flex: 1 1 180px; gap: 5px; max-width: 320px; color: #ddd1cb; font-size: 13px; }
+.history-import-fix-fields input { width: 100%; min-height: 44px; padding: 9px 12px; color: #f5eee7; background: #0d0d10; border: 1px solid #ffffff32; border-radius: 2px; color-scheme: dark; font-size: 16px; }
+.history-import .button-quiet { min-height: 44px; padding: 0 10px; color: #ffad88; background: none; border: 0; }
+.history-import-venue { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.history-import-venue span { overflow-wrap: anywhere; }
+@media (max-width: 600px) { .history-import-fixes { padding: 14px; } .history-import-fix-fields label { max-width: none; flex-basis: 100%; } }
