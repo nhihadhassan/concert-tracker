@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Check, Copy } from 'lucide-react'
 import { apiRequest } from '../../lib/api'
 import { formatConcertRating100 } from '../../lib/concertRating'
 import './friends.css'
@@ -68,6 +69,9 @@ const connectionActions = {
   blocked: ['unblock'],
 } as const
 
+// Requests waiting for an answer come first.
+const connectionOrder = ['received', 'accepted', 'requested', 'blocked']
+
 const actionLabel = {
   accept: 'Accept', remove: 'Remove', block: 'Block', unblock: 'Unblock', mute: 'Mute', unmute: 'Unmute',
 }
@@ -78,6 +82,9 @@ export function Friends({ scope, eventId, stage = false }: { scope: string; even
   const [friendHandle, setFriendHandle] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [copied, setCopied] = useState(false)
+  // Results appear beside whatever was used, since the page is long.
+  const [resultPlace, setResultPlace] = useState<'people' | 'activity'>('people')
   const [busy, setBusy] = useState(false)
   const [reporting, setReporting] = useState<FriendPost | null>(null)
   const [reason, setReason] = useState('')
@@ -102,8 +109,9 @@ export function Friends({ scope, eventId, stage = false }: { scope: string; even
     refetchInterval: 30_000, staleTime: 0,
   })
 
-  const run = async (task: () => Promise<void>, message = '') => {
+  const run = async (task: () => Promise<void>, message = '', place: 'people' | 'activity' = 'people') => {
     setBusy(true)
+    setResultPlace(place)
     setError('')
     setNotice('')
     try {
@@ -122,7 +130,7 @@ export function Friends({ scope, eventId, stage = false }: { scope: string; even
   const request = (event: FormEvent) => {
     event.preventDefault()
     void run(async () => {
-      await apiRequest(`${base}/connections/${encodeURIComponent(friendHandle.trim().toLowerCase())}/request`, { method: 'POST' })
+      await apiRequest(`${base}/connections/${encodeURIComponent(friendHandle.trim().replace(/^@/, '').toLowerCase())}/request`, { method: 'POST' })
       setFriendHandle('')
     }, 'Friend request sent.')
   }
@@ -141,7 +149,7 @@ export function Friends({ scope, eventId, stage = false }: { scope: string; even
       })
       setReporting(null)
       setReason('')
-    }, 'Report sent.')
+    }, 'Report sent.', 'activity')
   }
   const beginReport = (post: FriendPost) => {
     setReporting(post)
@@ -153,22 +161,26 @@ export function Friends({ scope, eventId, stage = false }: { scope: string; even
   })
 
   const title = eventId ? show.data?.[0]?.artist ?? 'Shared show' : 'Friends'
-  return <main className={`friends-page${stage ? ' encore-preview' : ''}`}>
-    {stage ? <StagePageHero label="Friends" title={title}>
-      <a href={eventId ? '/?view=friends' : '/?view=profile'}>{eventId ? 'Back to Friends' : 'Back to profile'}</a>
+  const result = <>
+    {error ? <p role="alert">{error}</p> : null}
+    {notice ? <p role="status">{notice}</p> : null}
+  </>
+  const people = [...connections.data ?? []].sort((a, b) => connectionOrder.indexOf(a.relationship) - connectionOrder.indexOf(b.relationship))
+  const reportForm = reporting ? <form className="friends-panel friends-report" onSubmit={sendReport}>
+    <label>Why are you reporting this post?<textarea required maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} autoFocus /></label>
+    <div className="friends-actions">
+      <button className="button button-primary" type="submit" disabled={busy}>Send report</button>
+      <button className="button button-secondary" type="button" onClick={() => setReporting(null)}>Cancel</button>
+    </div>
+  </form> : null
+  return <main className={`friends-page${stage ? ' encore-preview stage-surface' : ''}`}>
+    {stage && !eventId ? <InviteLinks scope={scope} handle={profile.data?.handle} /> : stage ? <StagePageHero label="Friends" title={title}>
+      <a href="/?view=friends">Back to Friends</a>
     </StagePageHero> : <>
       {eventId ? <a href="/?view=friends">Back to Friends</a> : null}
       <h1 data-view-heading tabIndex={-1}>{title}</h1>
     </>}
-    {error ? <p role="alert">{error}</p> : null}
-    {notice ? <p role="status">{notice}</p> : null}
-    {reporting ? <form className="friends-panel" onSubmit={sendReport}>
-      <label>Why are you reporting this post?<textarea required maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} autoFocus /></label>
-      <div className="friends-actions">
-        <button className="button button-primary" type="submit" disabled={busy}>Send report</button>
-        <button className="button button-secondary" type="button" onClick={() => setReporting(null)}>Cancel</button>
-      </div>
-    </form> : null}
+    {eventId ? <>{result}{reportForm}</> : null}
     {eventId ? <section aria-label="Shared activity">
       {show.isFetching && !show.data ? <p role="status">Loading shared show…</p> : null}
       {show.error ? <p role="alert">{show.error.message}</p> : null}
@@ -177,8 +189,9 @@ export function Friends({ scope, eventId, stage = false }: { scope: string; even
         <ActivityList posts={show.data} linkShows={false} onReport={beginReport} />
       </> : null}
     </section> : <>
+      <div className="friends-people">
       <section className="friends-panel" aria-labelledby="friend-connections-title">
-        <h2 id="friend-connections-title">Connections</h2>
+        <h2 id="friend-connections-title">{stage ? 'Friends' : 'Connections'}</h2>
         {profile.error ? <p role="alert">{profile.error.message}</p> : null}
         {connections.error ? <p role="alert">{connections.error.message}</p> : null}
         {profile.data && !profile.data.handle ? <form onSubmit={createHandle}>
@@ -186,17 +199,21 @@ export function Friends({ scope, eventId, stage = false }: { scope: string; even
           <button className="button button-primary" type="submit" disabled={busy}>Set handle</button>
         </form> : null}
         {profile.data?.handle ? <>
-          <p>Your handle is <strong>@{profile.data.handle}</strong>.</p>
-          <form onSubmit={request}>
-            <label>Friend's handle<input required value={friendHandle} onChange={(event) => setFriendHandle(event.target.value)} /></label>
-            <button className="button button-primary" type="submit" disabled={busy}>Send request</button>
+          <p className="friends-handle">Your handle is <strong>@{profile.data.handle}</strong>
+            <button className="button button-quiet" type="button" aria-label={copied ? 'Handle copied' : 'Copy your handle'}
+              onClick={() => void navigator.clipboard.writeText(`@${profile.data.handle}`).then(() => setCopied(true), () => setCopied(false))}>
+              {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}{copied ? 'Copied' : 'Copy'}</button></p>
+          <form className="friends-add" onSubmit={request}>
+            <label>Friend's handle<input required autoCapitalize="none" autoComplete="off" spellCheck={false} value={friendHandle} onChange={(event) => setFriendHandle(event.target.value)} /></label>
+            <button className="button button-secondary" type="submit" disabled={busy}>Send request</button>
           </form>
-          {connections.data?.length ? <ul className="friends-connections">
-            {connections.data.map((friend) => <li key={friend.handle}>
+          {resultPlace === 'people' ? result : null}
+          {people.length ? <ul className="friends-connections">
+            {people.map((friend) => <li key={friend.handle}>
               <span>{friend.display_name} <small>@{friend.handle}{friend.relationship === 'requested' ? ' · Pending' : ''}</small></span>
               <div className="friends-actions">
                 {[...connectionActions[friend.relationship], ...(friend.relationship === 'accepted' ? [friend.muted ? 'unmute' : 'mute'] as const : [])].map((action) => (
-                  <button className="button button-secondary" type="button" key={action} disabled={busy}
+                  <button className={`button ${action === 'accept' ? 'button-primary' : stage ? 'button-quiet' : 'button-secondary'}`} type="button" key={action} disabled={busy}
                     onClick={() => void run(async () => {
                       await apiRequest(`${base}/connections/${friend.handle}/${action}`, { method: 'POST' })
                     })}>{actionLabel[action]}<span className="sr-only"> {friend.display_name}</span></button>
@@ -204,10 +221,12 @@ export function Friends({ scope, eventId, stage = false }: { scope: string; even
               </div>
             </li>)}
           </ul> : null}
-        </> : null}
+        </> : resultPlace === 'people' ? result : null}
       </section>
       {stage && profile.data?.handle ? <Followers scope={scope} /> : null}
-      {stage ? <InviteLinks scope={scope} /> : null}
+      </div>
+      {resultPlace === 'activity' ? result : null}
+      {reportForm}
       {feed.isFetching && !feed.data ? <p role="status">Loading activity…</p> : null}
       {feed.error ? <p role="alert">{feed.error.message}</p> : null}
       {feed.data && !feed.error ? <div className="friends-feed">

@@ -29,7 +29,7 @@ export function Followers({ scope }: { scope: string }) {
         <div className="friends-actions">
           {approved ? null : <button className="button button-primary" type="button" disabled={answer.isPending}
             onClick={() => answer.mutate({ handle, approved: true })} aria-label={`Approve ${name}`}>Approve</button>}
-          <button className="button button-secondary" type="button" disabled={answer.isPending}
+          <button className="button button-quiet" type="button" disabled={answer.isPending}
             onClick={() => answer.mutate({ handle, approved: false })} aria-label={`${approved ? 'Remove' : 'Decline'} ${name}`}>{approved ? 'Remove' : 'Decline'}</button>
         </div>
       </li>)}
