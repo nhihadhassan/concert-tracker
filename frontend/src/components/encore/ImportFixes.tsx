@@ -27,6 +27,49 @@ function changeFrom(row: PreviewRow, show: Lookup['results'][number]): RowChange
   }
 }
 
+/** What the notes said, so a misreading is easy to spot. */
+export function OriginalLines({ row }: { row: PreviewRow }) {
+  if (!row.source_text) return null
+  return <blockquote className="history-import-original"><span className="sr-only">You wrote: </span>{row.source_text}</blockquote>
+}
+
+export function EditRow({ row, busy, onSave }: { row: PreviewRow; busy: boolean; onSave: Save }) {
+  const [open, setOpen] = useState(false)
+  const [values, setValues] = useState({ artist: row.artist, date: row.date ?? '', venue: row.venue })
+  const name = row.artist || `row ${row.source_row}`
+  if (row.match === 'skipped') return (
+    <button className="button button-quiet" type="button" disabled={busy} aria-label={`Put back ${name}`}
+      onClick={() => void onSave([{ source_row: row.source_row, skip: false }])}>Put back</button>
+  )
+  if (!open) return (
+    <div className="history-import-actions">
+      <button className="button button-quiet" type="button" aria-label={`Edit ${name}`} onClick={() => {
+        setValues({ artist: row.artist, date: row.date ?? '', venue: row.venue })
+        setOpen(true)
+      }}>Edit</button>
+      <button className="button button-quiet" type="button" disabled={busy} aria-label={`Leave out ${name}`}
+        onClick={() => void onSave([{ source_row: row.source_row, skip: true }])}>Leave out</button>
+    </div>
+  )
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    if (await onSave([{ source_row: row.source_row, ...values }])) setOpen(false)
+  }
+  return (
+    <form className="history-import-fix-fields" aria-label={`Edit ${name}`} onSubmit={(event) => void submit(event)}>
+      {(['artist', 'date', 'venue'] as const).map((field) => (
+        <label key={field}>{labels[field]}
+          <input type={field === 'date' ? 'date' : 'text'} required value={values[field]} min={field === 'date' ? '1900-01-01' : undefined}
+            maxLength={field === 'date' ? undefined : field === 'artist' ? 200 : 300}
+            onChange={(event) => setValues((now) => ({ ...now, [field]: event.target.value }))} />
+        </label>
+      ))}
+      <button className="button button-secondary" type="submit" disabled={busy}>Save</button>
+      <button className="button button-quiet" type="button" onClick={() => setOpen(false)}>Cancel</button>
+    </form>
+  )
+}
+
 function FixRow({ row, lookup, busy, venueList, onSave }: {
   row: PreviewRow
   lookup?: Lookup
@@ -54,8 +97,9 @@ function FixRow({ row, lookup, busy, venueList, onSave }: {
       <form onSubmit={submit} aria-label={`Row ${row.source_row}: ${row.artist || 'no artist'}`}>
         <div className="history-import-fix-title">
           <strong>{row.artist || `Row ${row.source_row}`}</strong>
-          <span>{known}{!row.date && row.date_text ? `${known ? ' · ' : ''}Your file says “${row.date_text}”` : ''}</span>
+          <span>{known}{!row.date && row.date_text && !row.source_text ? `${known ? ' · ' : ''}Your file says “${row.date_text}”` : ''}</span>
         </div>
+        <OriginalLines row={row} />
         {lookup && !lookup.results.length ? <p>No match on setlist.fm. Type it in below.</p> : null}
         {lookup && lookup.results.length > 0 ? (
           <div className="history-import-fix-choice">
@@ -80,6 +124,8 @@ function FixRow({ row, lookup, busy, venueList, onSave }: {
             <button className="button button-quiet" type="button" disabled={busy}
               onClick={() => void onSave([{ source_row: row.source_row, venue: 'Venue unknown' }])}>I don’t know the venue</button>
           ) : null}
+          <button className="button button-quiet" type="button" disabled={busy} aria-label={`Leave out ${row.artist || `row ${row.source_row}`}`}
+            onClick={() => void onSave([{ source_row: row.source_row, skip: true }])}>Leave out</button>
         </div>
       </form>
     </li>

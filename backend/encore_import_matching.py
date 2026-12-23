@@ -59,6 +59,10 @@ def _order(raw: str) -> str | None:
     return "either" if first <= 12 and second <= 12 else None
 
 
+def is_unclear_date(raw: str, order: str | None) -> bool:
+    return order is None and _order(raw) == "either"
+
+
 def read_date_order(values: list[str]) -> tuple[str | None, str | None]:
     """The order the file proves, plus an unclear example when it proves nothing."""
     unclear = None

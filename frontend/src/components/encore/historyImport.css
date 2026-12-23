@@ -40,3 +40,13 @@
 .history-import-venue { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .history-import-venue span { overflow-wrap: anywhere; }
 @media (max-width: 600px) { .history-import-fixes { padding: 14px; } .history-import-fix-fields label { max-width: none; flex-basis: 100%; } }
+.history-import-notes { display: grid; gap: 10px; justify-items: start; margin: 22px 0; }
+.history-import-notes label { display: grid; gap: 8px; width: 100%; max-width: 760px; font-weight: 700; }
+.history-import-notes textarea { width: 100%; padding: 12px; color: #f5eee7; background: #17171b; border: 1px solid #ffffff32; border-radius: 2px; font: inherit; font-weight: 400; font-size: 16px; line-height: 1.5; resize: vertical; }
+.history-import-notes textarea::placeholder { color: #9d928c; }
+.history-import-notes small { max-width: 62ch; color: #c5b9b2; line-height: 1.45; }
+.history-import-or { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; padding-top: 18px; border-top: 1px solid #ffffff1c; }
+.history-import-or h3 { margin: 0; color: #f5eee7; font: 900 24px/1.05 'Stage Condensed', sans-serif; text-transform: uppercase; }
+.history-import-original { margin: 6px 0; padding: 0 0 0 10px; color: #c5b9b2; border-left: 2px solid #ffffff32; font-size: 14px; white-space: pre-line; overflow-wrap: anywhere; }
+.history-import td > .button-quiet, .history-import td .history-import-actions .button-quiet { padding-left: 0; padding-right: 12px; }
+@media (max-width: 600px) { .history-import-or { justify-content: flex-start; } .history-import-or .button-quiet { padding-left: 0; } }

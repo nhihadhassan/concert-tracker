@@ -118,6 +118,7 @@ def test_api_exposes_only_reviewed_write_routes() -> None:
         ("POST", "/v1/encore/import/commit"),
         ("POST", "/v1/encore/import/undo"),
         ("POST", "/v1/encore/import/rows"),
+        ("POST", "/v1/encore/import/notes"),
         ("POST", "/v1/encore/import/lookup"),
         ("POST", "/v1/encore/media/recaps"),
         ("POST", "/v1/encore/media/profile-photos/{slot}"),
