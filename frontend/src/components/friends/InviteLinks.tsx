@@ -10,6 +10,8 @@ interface InviteLink {
   email: string | null
   expires_at: string
   status: 'waiting' | 'emailed' | 'joined' | 'expired'
+  /** Set only when someone else made the link. */
+  invited_by?: string | null
 }
 
 interface InviterShow {
@@ -26,22 +28,18 @@ const statusLabel = {
   waiting: 'Not used yet', emailed: 'Sign-up email sent', joined: 'Joined', expired: 'Expired',
 }
 
-/** Shown only to the person who runs Encore. The server checks again on every request. */
+/** Every member can invite. The server limits what each one can see and cancel. */
 export function InviteLinks({ scope }: { scope: string }) {
   const client = useQueryClient()
   const [name, setName] = useState('')
   const [copied, setCopied] = useState(false)
   const key = [...encoreKey(scope), 'invite-links']
-  const access = useQuery({
-    queryKey: [...encoreKey(scope), 'moderation-access'],
-    queryFn: () => previewRequest<{ allowed: boolean }>(scope, '/moderation/access'),
-  })
   const links = useQuery({
-    queryKey: key, enabled: Boolean(access.data?.allowed),
+    queryKey: key,
     queryFn: () => previewRequest<InviteLink[]>(scope, '/invite-links'),
   })
   const attended = useQuery({
-    queryKey: [...key, 'shows'], enabled: Boolean(access.data?.allowed),
+    queryKey: [...key, 'shows'],
     queryFn: () => previewRequest<InviterShow[]>(scope, '/invite-links/shows'),
   })
   // Ticks and unticks made by hand; everything else follows the name typed.
@@ -69,7 +67,6 @@ export function InviteLinks({ scope }: { scope: string }) {
     onSuccess: () => create.reset(),
     onSettled: () => client.invalidateQueries({ queryKey: key }),
   })
-  if (!access.data?.allowed) return null
   const submit = (event: FormEvent) => {
     event.preventDefault()
     create.mutate(name.trim())
@@ -107,7 +104,7 @@ export function InviteLinks({ scope }: { scope: string }) {
     </div> : null}
     {links.data?.length ? <ul className="friends-connections invite-links">
       {links.data.map((link) => <li key={link.id}>
-        <span>{link.display_name} <small>{link.email ? `${link.email} · ` : ''}{statusLabel[link.status]}</small></span>
+        <span>{link.display_name} <small>{link.invited_by ? `From ${link.invited_by} · ` : ''}{link.email ? `${link.email} · ` : ''}{statusLabel[link.status]}</small></span>
         {link.status === 'joined' ? null : <button className="button button-secondary" type="button" disabled={cancel.isPending}
           onClick={() => cancel.mutate(link.id)} aria-label={`${link.status === 'expired' ? 'Remove' : 'Cancel'} link for ${link.display_name}`}>
           {link.status === 'expired' ? 'Remove' : 'Cancel'}</button>}

@@ -1,4 +1,4 @@
-"""One-time links: the owner makes one, and the person who opens it enters their own email.
+"""One-time links: a member makes one, and the person who opens it enters their own email.
 
 Opening a link never signs anyone in. Clerk emails the invitation to the address entered,
 so only someone who can read that inbox can finish joining.
@@ -25,13 +25,16 @@ from pydantic import Field, field_validator
 from backend import db_pool
 from backend.account_data import AccountData
 from backend.album_models import StrictAlbumInput
-from backend.encore_operations import moderator_account
+from backend.encore_activity import commercial_account
+from backend.encore_operations import is_moderator
+from backend.encore_request_limits import limit_requests
 from backend.encore_shared_shows import inviter_shows
 from backend.settings import Settings, commercial_enabled, get_settings
 
 logger = logging.getLogger(__name__)
 CLAIM_PATH = "/v1/invite-links/claim"
-MAX_OPEN_LINKS = 20
+MAX_OPEN_LINKS = 5  # unused links one member can have out at once
+MAX_OPEN_LINKS_OWNER = 20
 MAX_ATTEMPTS = 5
 # No 0/o or 1/l/i, so a code can be read aloud. Ten of these is about 800 trillion codes.
 CODE_ALPHABET = "23456789abcdefghjkmnpqrstuvwxyz"
@@ -130,40 +133,53 @@ def _discard(connection, link: dict[str, Any]) -> None:
 
 
 @router.get("")
-def invite_links(rest: AccountData = Depends(moderator_account)):
+def invite_links(rest: AccountData = Depends(commercial_account)):
+    """Each member sees the links they made. The person who runs Encore sees them all."""
+    member = rest.member.user_id
     with rest._connection() as connection:
         return connection.execute(
             f"""
             select l.id, l.display_name, m.email::text as email, l.expires_at,
+                case when l.created_by <> %(member)s then c.display_name end as invited_by,
                 case when {_JOINED} then 'joined'
                      when l.expires_at <= now() then 'expired'
                      when l.member_id is not null then 'emailed'
                      else 'waiting' end as status
             from public.encore_invite_links l
             left join public.app_members m on m.user_id = l.member_id
+            join public.app_members c on c.user_id = l.created_by
+            where %(all)s or l.created_by = %(member)s
             order by l.created_at desc, l.id limit 50
-            """
+            """,
+            {"member": member, "all": is_moderator(member)},
         ).fetchall()
 
 
 @router.get("/shows")
-def shows_to_suggest(rest: AccountData = Depends(moderator_account)):
+def shows_to_suggest(rest: AccountData = Depends(commercial_account)):
     with rest._connection() as connection:
         return inviter_shows(connection, rest.library_id, rest.member.user_id)
 
 
-@router.post("")
-def create_invite_link(payload: InviteLinkWrite, rest: AccountData = Depends(moderator_account)):
+@router.post("", dependencies=[Depends(limit_requests("social"))])
+def create_invite_link(payload: InviteLinkWrite, rest: AccountData = Depends(commercial_account)):
     settings = get_settings()
+    member = rest.member.user_id
+    allowed = MAX_OPEN_LINKS_OWNER if is_moderator(member) else MAX_OPEN_LINKS
     token = _new_token(payload.display_name)
     with rest._connection() as connection:
+        # Two taps at once must not slip past the limit.
+        connection.execute(
+            "select pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"invite-links:{member}",)
+        )
         waiting = connection.execute(
             f"""
             select count(*) as total from public.encore_invite_links l
-            where l.expires_at > now() and not {_JOINED}
-            """
+            where l.created_by = %s and l.expires_at > now() and not {_JOINED}
+            """,
+            (member,),
         ).fetchone()["total"]
-        if waiting >= MAX_OPEN_LINKS:
+        if waiting >= allowed:
             raise HTTPException(409, "Cancel an unused invite link before making another")
         connection.execute(
             """
@@ -185,14 +201,14 @@ def create_invite_link(payload: InviteLinkWrite, rest: AccountData = Depends(mod
 
 
 @router.delete("/{link_id}")
-def cancel_invite_link(link_id: UUID, rest: AccountData = Depends(moderator_account)):
+def cancel_invite_link(link_id: UUID, rest: AccountData = Depends(commercial_account)):
     with rest._connection() as connection:
         link = connection.execute(
             """
             select id, member_id, clerk_invitation_id from public.encore_invite_links
-            where id = %s for update
+            where id = %s and (%s or created_by = %s) for update
             """,
-            (link_id,),
+            (link_id, is_moderator(rest.member.user_id), rest.member.user_id),
         ).fetchone()
         if not link:
             raise HTTPException(404, "Invite link not found")
