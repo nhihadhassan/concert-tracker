@@ -293,6 +293,9 @@ def _claim(connection, settings: Settings, payload: InviteClaim) -> None:
                 "email_address": payload.email,
                 "expires_in_days": 2,
                 "notify": True,
+                # An earlier invitation to this address, even an expired one, would otherwise
+                # refuse the new one. Who may join is still decided by our own enrollment.
+                "ignore_existing": True,
                 "redirect_url": f"{settings.clerk_app_origin}/?join={enrollment}",
                 "public_metadata": {"encore_enrollment": str(enrollment)},
             },
