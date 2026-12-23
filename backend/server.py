@@ -16,6 +16,7 @@ from backend.encore_activity import router as encore_activity_router
 from backend.encore_clips import router as encore_clips_router
 from backend.encore_curation import router as encore_curation_router
 from backend.encore_discover import router as encore_discover_router
+from backend.encore_friend_profile import router as encore_friend_profile_router
 from backend.encore_groups import router as encore_groups_router
 from backend.encore_import import router as encore_import_router
 from backend.encore_invite_links import CLAIM_PATH
@@ -139,6 +140,7 @@ app.include_router(encore_curation_router)
 app.include_router(encore_discover_router)
 app.include_router(encore_past_shows_router)
 app.include_router(encore_shared_shows_router)
+app.include_router(encore_friend_profile_router)
 app.include_router(encore_social_router)
 app.include_router(encore_operations_router)
 for preview_router in (

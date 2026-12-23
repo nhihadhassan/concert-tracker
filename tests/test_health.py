@@ -92,6 +92,7 @@ def test_api_exposes_only_reviewed_write_routes() -> None:
         ("POST", "/v1/encore/account-closure"),
         ("DELETE", "/v1/encore/account-closure"),
         ("PUT", "/v1/encore/moderation/{kind}/{subject_id}"),
+        ("PUT", "/v1/encore/social/sharing"),
         ("POST", "/v1/encore/groups/chats"),
         ("POST", "/v1/encore/groups/chats/direct/{handle}"),
         ("POST", "/v1/encore/groups/chats/{chat_id}/members"),

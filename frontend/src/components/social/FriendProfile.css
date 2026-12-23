@@ -1,0 +1,6 @@
+.encore-profile-journal .encore-page-hero-content .friend-message { gap: .45rem; font-family: inherit; cursor: pointer; }
+.friend-aura { margin: 1.25rem 0 0; font: 900 2.4rem/1 'Stage Condensed', 'Arial Narrow', sans-serif; color: #f5eee7; }
+.friend-profile div.encore-poster-link { color: inherit; }
+.encore-preview .profile-journal-list .friend-row { display: grid; align-items: center; gap: .7rem; min-height: 56px; padding: .65rem 0; color: var(--encore-ink); text-decoration: none; }
+.encore-preview .profile-journal-list .profile-diary-row { grid-template-columns: 3.25rem minmax(0, 1fr) auto; }
+.friend-you { padding: .2rem .55rem; border-radius: 99px; color: #1a0e0a; background: #ef7a55; font-size: .7rem; white-space: nowrap; }
