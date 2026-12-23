@@ -775,7 +775,7 @@ def test_preview_csv_duplicate_likely_and_undo(commercial_lab):
         "likely": 1,
         "unmatched": 2,
         "duplicate": 1,
-        "error": 1,
+        "needs": 1,
     }
     assert (
         lab.client.post(
