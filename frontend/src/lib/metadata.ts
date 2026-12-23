@@ -3,7 +3,7 @@ import type { Album, Concert } from '../types'
 
 const SITE_URL = 'https://concert-tracker-sepia.vercel.app'
 
-export const previewViews = ['home', 'activity', 'diary', 'discover', 'groups', 'media', 'profile'] as const
+export const previewViews = ['home', 'activity', 'diary', 'discover', 'groups', 'messages', 'media', 'profile'] as const
 export type PreviewView = typeof previewViews[number]
 
 export type MetadataView = PreviewView | 'concerts' | 'stage' | 'albums' | 'album-detail' | 'stats' | 'wrapped' | 'scrapbook' | 'settings' | 'detail' | 'friends' | 'not-found'

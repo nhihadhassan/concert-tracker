@@ -224,3 +224,8 @@
 .friends-page .invite-shows .invite-show[aria-pressed='true'] i { border-color: #ef7a55; color: #21141a; background: #ef7a55; }
 .friends-page .invite-shows .invite-show:focus-visible { outline: 2px solid #ffc79c; outline-offset: 2px; }
 .invite-shows > .button { justify-self: start; }
+
+/* The people-first Friends screen is one narrow column; activity sits under it. */
+.friends-page.encore-preview.friends-social { padding-inline: 0; }
+.friends-social .friends-people, .friends-social .friends-feed { grid-template-columns: minmax(0, 1fr) !important; margin-top: 2.5rem !important; }
+.friends-page.encore-preview.friends-social { padding-block: 0 6rem; }

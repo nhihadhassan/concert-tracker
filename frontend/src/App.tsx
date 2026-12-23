@@ -9,6 +9,7 @@ import { EncoreStatus } from './components/EncoreStatus'
 import { OpeningStage } from './components/show/OpeningStage'
 import { LibrarySwitch } from './components/LibrarySwitch'
 import { HelpChat } from './components/HelpChat'
+import { useHeaderBadges } from './components/social/useHeaderBadges'
 import { Welcome } from './components/Welcome'
 import { SiteFooter } from './components/SiteFooter'
 import { useEncoreSignOut } from './session/AccountActions'
@@ -143,6 +144,8 @@ const readDashboardRoute = ({ pathname, search }: Pick<Location, 'pathname' | 's
   const concertId = params.get('concert')
   if (concertId) return { kind: 'detail', concertId, stage: params.get('view') !== 'classic' }
   const view = params.get('view')
+  // Chats moved out of Groups; old links still open.
+  if (view === 'groups' && params.get('chat')) return { kind: 'messages', chatId: params.get('chat') ?? undefined }
   // The diary merged into Concerts; only its import screen remains.
   if (view === 'diary' && params.get('import') !== '1') return { kind: 'stage' }
   if (isPreviewKind(view)) return {
@@ -216,6 +219,7 @@ const Home = lazy(() => import('./components/encore/Activity').then((module) => 
 const Diary = lazy(() => import('./components/encore/Diary').then((module) => ({ default: module.Diary })))
 const Discover = lazy(() => import('./components/encore/Discover').then((module) => ({ default: module.Discover })))
 const Groups = lazy(() => import('./components/encore/Groups').then((module) => ({ default: module.Groups })))
+const Messages = lazy(() => import('./components/social/Messages').then((module) => ({ default: module.Messages })))
 const Media = lazy(() => import('./components/encore/Media').then((module) => ({ default: module.Media })))
 const Profile = lazy(() => import('./components/encore/Profile').then((module) => ({ default: module.Profile })))
 
@@ -309,6 +313,7 @@ function ConcertDashboard({ member }: DashboardProps) {
         ? 'albums'
         : 'concerts'
   const previewScope = member.commercial_enabled ? scope : undefined
+  const badges = useHeaderBadges(member.friends_enabled ? previewScope : undefined, route.kind)
   const headerView = route.kind === 'discover' && route.saved ? 'saved-shows' : activeView
   const profileLibrary = route.kind === 'profile' && !route.handle && Boolean(previewScope)
   const albumCloud = useAlbumLibrary(activeView === 'albums' || profileLibrary, scope)
@@ -926,8 +931,9 @@ function ConcertDashboard({ member }: DashboardProps) {
       case 'diary': return <Diary scope={previewScope} />
       case 'discover': return <Discover key={`${preview.artist ?? ''}:${Boolean(preview.saved)}:${Boolean(preview.releases)}:${preview.days ?? ''}:${Boolean(preview.announce)}`} scope={previewScope}
         artist={preview.artist} releasesOnly={preview.releases} initiallySaved={preview.saved} initialDays={preview.days} announce={preview.announce} />
-      case 'groups': return <Groups scope={previewScope} roomId={preview.roomId} chatId={preview.chatId} concertId={preview.concertId}
+      case 'groups': return <Groups scope={previewScope} roomId={preview.roomId} concertId={preview.concertId}
         albumId={preview.albumId} artwork={library?.concerts.find((row) => row.id === preview.concertId)?.image} />
+      case 'messages': return <Messages key={preview.chatId ?? 'inbox'} scope={previewScope} chatId={preview.chatId} concerts={library?.concerts ?? []} />
       case 'media': return <Media scope={previewScope} concertId={preview.concertId}
         concert={library?.concerts.find((row) => row.id === preview.concertId)} />
       case 'profile': return <Profile scope={previewScope} handle={preview.handle} setup={preview.setup} admin={preview.admin} memberId={member.user_id} memberName={member.display_name} concerts={personalConcerts}
@@ -944,7 +950,7 @@ function ConcertDashboard({ member }: DashboardProps) {
   return (
     <div className={darkMode ? 'app stage-site theme-dark' : 'app stage-site theme-light'} data-encore-motion={!stageMotionDisabled}>
       <a className="skip-link" href="#encore-main">Skip to content</a>
-      <AppHeader activeView={headerView} hasFriends={Boolean(member.friends_enabled)} hasPreview={Boolean(previewScope)} previewScope={previewScope} darkMode={darkMode} memberName={member.display_name} pendingCount={cloud.pendingCount} syncState={cloud.syncState} onAdd={openNew} onAddAlbum={() => setAlbumDialogOpen(true)} onExportCalendar={exportCalendar} onExportCsv={() => void exportCsv()} onExportJson={() => void exportJson()} onHome={(event) => navigateFromLink(event, { kind: 'stage' })} onRestoreBackup={!member.library_id || member.role === 'owner' ? () => setRestoreOpen(true) : undefined} onSignOut={signOut} onThemeToggle={toggleTheme} onViewNavigate={navigateHeader} />
+      <AppHeader activeView={headerView} hasFriends={Boolean(member.friends_enabled)} hasPreview={Boolean(previewScope)} previewScope={previewScope} badges={badges} darkMode={darkMode} memberName={member.display_name} pendingCount={cloud.pendingCount} syncState={cloud.syncState} onAdd={route.kind === 'messages' && route.chatId ? undefined : openNew} onAddAlbum={() => setAlbumDialogOpen(true)} onExportCalendar={exportCalendar} onExportCsv={() => void exportCsv()} onExportJson={() => void exportJson()} onHome={(event) => navigateFromLink(event, { kind: 'stage' })} onRestoreBackup={!member.library_id || member.role === 'owner' ? () => setRestoreOpen(true) : undefined} onSignOut={signOut} onThemeToggle={toggleTheme} onViewNavigate={navigateHeader} />
       <div id="encore-main" tabIndex={-1}>
       {isPreviewRoute(route) ? <Suspense fallback={<ViewLoading />}>{renderPreview(route)}</Suspense> : stageView ? <Suspense fallback={<OpeningStage label="Loading concerts" />}><StageConcerts switcher={<LibrarySwitch current="concerts" onNavigate={navigateHeader} />} notices={syncNotices} onStartElsewhere={previewScope ? navigateHeader : undefined} chronological={sort === 'date-desc' || sort === 'date-asc'} concerts={filteredConcerts} allConcerts={archiveConcerts} personalConcerts={personalConcerts} memberId={member.user_id} queuedReviewIds={cloud.queuedReviewIds} reviewIssues={cloud.reviewIssues} onReview={(concert, opener) => openStageEditor(concert, opener)} onConfirmAttendance={(concert) => void markAttended(concert.id)} onOpen={openConcert} onAdd={openNew} onClearSearch={() => setSearch('')} search={search}>
         {(year, count, size) => <>

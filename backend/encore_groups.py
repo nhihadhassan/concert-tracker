@@ -69,7 +69,8 @@ class BallotWrite(BaseModel):
 
 
 class MessageWrite(BaseModel):
-    body: str = Field(min_length=1, max_length=2000)
+    body: str = Field(default="", max_length=2000)
+    show_id: Optional[UUID] = None  # a concert from the sender's own library
     link_kind: Optional[Literal["concert", "album"]] = None
     link_id: Optional[UUID] = None
 
@@ -87,8 +88,15 @@ class ChatCreate(BaseModel):
     handles: list[str] = Field(min_length=1, max_length=20)
 
 
+SHARED_SHOW = "Shared a show"
+
+
+def chat_enabled() -> bool:
+    return os.getenv("ENCORE_GROUP_CHAT_ENABLED", "").strip().lower() == "true"
+
+
 def _chat_enabled():
-    if os.getenv("ENCORE_GROUP_CHAT_ENABLED", "").strip().lower() != "true":
+    if not chat_enabled():
         raise HTTPException(404, "Chat is unavailable")
 
 
@@ -160,29 +168,66 @@ def _chat_access(connection: Any, chat_id: UUID, member_id: UUID, *, allow_block
     return row
 
 
+def chat_summaries(connection: Any, member_id: UUID) -> list[dict[str, Any]]:
+    """A member's chats, newest talk first, with whether anything in each is unread."""
+    ids = connection.execute(
+        """select c.id from public.encore_chats c
+      join public.encore_chat_members m on m.chat_id=c.id
+      where m.member_id=%s and m.left_at is null and m.removed_at is null
+      order by coalesce((select max(x.created_at) from public.encore_chat_messages x
+          where x.chat_id=c.id), c.created_at) desc limit 100""",
+        (member_id,),
+    ).fetchall()
+    result = []
+    for item in ids:
+        try:
+            chat = _chat_access(connection, item["id"], member_id)
+        except HTTPException as exc:
+            if exc.status_code == 404:
+                continue
+            raise
+        others = connection.execute(
+            """select a.display_name from public.encore_chat_members m
+          join public.app_members a on a.user_id=m.member_id
+          where m.chat_id=%s and m.member_id<>%s and m.left_at is null and m.removed_at is null
+          order by m.joined_at""",
+            (chat["id"], member_id),
+        ).fetchall()
+        last = connection.execute(
+            """select x.body, x.created_at, x.member_id=%s as mine, a.display_name,
+              x.created_at > coalesce(m.last_read_at, m.joined_at) as fresh
+          from public.encore_chat_messages x
+          join public.encore_chat_members m on m.chat_id=x.chat_id and m.member_id=%s
+          join public.app_members a on a.user_id=x.member_id
+          where x.chat_id=%s order by x.created_at desc, x.id desc limit 1""",
+            (member_id, member_id, chat["id"]),
+        ).fetchone()
+        result.append(
+            {
+                "id": chat["id"],
+                "kind": chat["kind"],
+                "name": chat["name"],
+                "title": chat["name"] or (others[0]["display_name"] if others else "Chat"),
+                "muted": chat["muted"],
+                "unread": bool(last and last["fresh"] and not last["mine"] and not chat["muted"]),
+                "last": None
+                if not last or chat["muted"]
+                else {
+                    "body": last["body"],
+                    "created_at": last["created_at"],
+                    "mine": last["mine"],
+                    "display_name": last["display_name"],
+                },
+            }
+        )
+    return result
+
+
 @router.get("/chats")
 def chats(user: PublicUser = Depends(current_user), rest: AccountData = Depends(account)):
     _chat_enabled()
     with rest._connection() as connection:
-        ids = connection.execute(
-            """select c.id from public.encore_chats c
-          join public.encore_chat_members m on m.chat_id=c.id
-          where m.member_id=%s and m.left_at is null and m.removed_at is null
-          order by c.created_at desc limit 100""",
-            (user.user_id,),
-        ).fetchall()
-        result = []
-        for item in ids:
-            try:
-                row = _chat_access(connection, item["id"], user.user_id)
-            except HTTPException as exc:
-                if exc.status_code == 404:
-                    continue
-                raise
-            result.append(
-                {"id": row["id"], "kind": row["kind"], "name": row["name"], "muted": row["muted"]}
-            )
-        return result
+        return chat_summaries(connection, user.user_id)
 
 
 @router.post("/chats")
@@ -272,12 +317,16 @@ def _page_messages(connection, kind, item_id, before, before_id):
     rows = connection.execute(
         sql.SQL(
             """
-            select id, member_id, body, link_kind, link_id, created_at
+            select id, member_id, body, link_kind, link_id, created_at, {}
             from public.{} where {} = %s
                 and (%s::timestamptz is null or (created_at, id) < (%s, %s))
             order by created_at desc, id desc limit 101
             """
-        ).format(sql.Identifier(table), sql.Identifier(relationship)),
+        ).format(
+            sql.Identifier("show") if kind == "chat" else sql.SQL("null as show"),
+            sql.Identifier(table),
+            sql.Identifier(relationship),
+        ),
         (item_id, before, before, before_id),
     ).fetchall()
     older = None
@@ -308,6 +357,12 @@ def get_chat(
             (user.user_id, chat_id),
         ).fetchall()
         member_ids = [item["member_id"] for item in members]
+        if before is None:
+            connection.execute(
+                "update public.encore_chat_members set last_read_at=now() "
+                "where chat_id=%s and member_id=%s",
+                (chat_id, user.user_id),
+            )
         messages, older = (
             ([], None)
             if chat["muted"]
@@ -319,6 +374,7 @@ def get_chat(
                 "member_id": row["member_id"],
                 "body": row["body"],
                 "created_at": row["created_at"],
+                "show": row["show"],
                 "link_href": _authorized_link(
                     connection, rest, row["link_kind"], row["link_id"], member_ids, user.user_id
                 ),
@@ -415,11 +471,24 @@ def chat_message(
     rest: AccountData = Depends(account),
 ):
     _chat_enabled()
-    body = payload.body.strip()
+    body = payload.body.strip() or (SHARED_SHOW if payload.show_id else "")
     if not body or ((payload.link_kind is None) != (payload.link_id is None)):
         raise HTTPException(422, "Enter a message and provide both link fields when linking")
     with rest._connection() as connection:
         _chat_access(connection, chat_id, user.user_id)
+        show = None
+        if payload.show_id:
+            concert = _find_concert(rest, payload.show_id)
+            if not concert:
+                raise HTTPException(404, "Show not found")
+            image = concert.get("image_url") or ""
+            # Only the public facts travel: never price, seat, notes or ratings.
+            show = {
+                "artist": concert["artist"],
+                "venue": concert["venue"],
+                "date": str(concert["concert_date"]),
+                "image": image if image.startswith("https://") else None,
+            }
         members = [
             row["member_id"]
             for row in connection.execute(
@@ -434,9 +503,17 @@ def chat_message(
         if payload.link_kind and href is None:
             raise HTTPException(404, "That link is not available to every chat member")
         row = connection.execute(
-            """insert into public.encore_chat_messages(chat_id,member_id,body,link_kind,link_id)
-          values(%s,%s,%s,%s,%s) returning id,member_id,body,created_at""",
-            (chat_id, user.user_id, body, payload.link_kind, payload.link_id),
+            """insert into public.encore_chat_messages
+              (chat_id,member_id,body,link_kind,link_id,show)
+          values(%s,%s,%s,%s,%s,%s) returning id,member_id,body,created_at,show""",
+            (
+                chat_id,
+                user.user_id,
+                body,
+                payload.link_kind,
+                payload.link_id,
+                Jsonb(show) if show else None,
+            ),
         ).fetchone()
     return {**row, "link_href": href}
 
