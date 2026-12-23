@@ -109,7 +109,7 @@ def test_only_friends_see_a_profile_and_shows_can_be_hidden(commercial_lab):  # 
     body = seen.json()
     assert body["shows"]
     assert set(body["shows"][0]) == {"id", "artist", "date", "venue", "image", "favorite", "yours"}
-    assert body["reviews"] == []  # nothing was shared
+    assert body["reviews"] == []  # none written
     assert profile("extra").status_code == 404
     assert profile("owner").status_code == 404  # not your own friend
 
@@ -119,8 +119,56 @@ def test_only_friends_see_a_profile_and_shows_can_be_hidden(commercial_lab):  # 
     assert saved.status_code == 200, saved.text
     assert profile("partner").json()["shows"] is None
     assert lab.client.get(f"{SOCIAL}/sharing", headers=lab.headers["owner"]).json() == {
-        "show_concerts": False
+        "show_concerts": False,
+        "show_reviews": True,
     }
 
     lab.client.post("/v1/friends/connections/partner/block", headers=lab.headers["owner"])
     assert profile("partner").status_code == 404
+
+
+def test_reviews_reach_friends_until_switched_off(commercial_lab):  # noqa: F811
+    lab = commercial_lab
+    accepted_friendship(lab, "owner", "partner")
+    # The fixture has a review written by the partner that was never posted.
+    handle = people(lab, "owner")["friends"][0]["handle"]
+
+    def reviews():
+        return lab.client.get(f"{SOCIAL}/friends/{handle}", headers=lab.headers["owner"]).json()[
+            "reviews"
+        ]
+
+    def feed(name):
+        result = lab.client.get(f"{PREVIEW}/activity", headers=lab.headers[name])
+        assert result.status_code == 200, result.text
+        return [row["review_text"] for row in result.json()["entries"] if row["kind"] == "review"]
+
+    def switch(**values):
+        saved = lab.client.put(f"{SOCIAL}/sharing", headers=lab.headers["partner"], json=values)
+        assert saved.status_code == 200, saved.text
+        return saved.json()
+
+    assert [row["text"] for row in reviews()] == ["Private review"]
+    assert set(reviews()[0]) == {"id", "artist", "venue", "date", "score", "text", "image"}
+    assert feed("owner") == ["Private review"]
+    assert feed("owner") == ["Private review"]  # not posted twice
+    assert "Private review" not in feed("extra")
+
+    assert switch(show_reviews=False) == {"show_concerts": True, "show_reviews": False}
+    assert reviews() == []
+    assert feed("owner") == []
+    # Changing one switch leaves the other alone.
+    assert switch(show_concerts=False) == {"show_concerts": False, "show_reviews": False}
+    switch(show_reviews=True)
+    assert feed("owner") == ["Private review"]
+
+    # A post the member takes down stays down.
+    post = lab.db.execute("select post_id from public.encore_auto_posts").fetchone()
+    post_id = post["post_id"] if isinstance(post, dict) else post[0]
+    assert (
+        lab.client.delete(
+            f"/v1/friends/posts/{post_id}", headers=lab.headers["partner"]
+        ).status_code
+        == 200
+    )
+    assert feed("owner") == []
