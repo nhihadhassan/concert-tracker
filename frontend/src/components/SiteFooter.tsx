@@ -16,6 +16,11 @@ const libraryLinks = [
   { label: 'Concert stats', href: '/?view=stats' },
   { label: 'Live Recap', href: '/?view=wrapped' },
 ]
+const projectLinks = [
+  { label: 'Reel Talk, film diary', href: 'https://reeltalk.nhihadhassan.ca' },
+  { label: 'GeoMaster, geography game', href: 'https://geomaster.nhihadhassan.ca' },
+  { label: 'Bhalo, language lessons', href: 'https://bhalo.nhihadhassan.ca' },
+]
 
 interface MemberFooter {
   hasDiscover: boolean
@@ -73,6 +78,15 @@ export function SiteFooter(props: SiteFooterProps) {
               </form>
             </>
           ) : null}
+        </div>
+        <div className="encore-footer-made">
+          <a className="encore-footer-maker" href="https://www.nhihadhassan.ca">Made by Nhihad Hassan, Toronto photographer</a>
+          <div className="encore-footer-projects">
+            <p id="encore-footer-projects">More projects</p>
+            <ul aria-labelledby="encore-footer-projects">
+              {projectLinks.map(({ href, label }) => <li key={href}><a href={href}>{label}</a></li>)}
+            </ul>
+          </div>
         </div>
         <div className="encore-footer-utility">
           <small>© {new Date().getFullYear()} Encore</small>
