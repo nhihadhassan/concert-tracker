@@ -41,14 +41,14 @@ it('accepts a file with no venue, looks the show up, and saves only what was mis
   })
   await open('artist,date')
   expect(await screen.findByRole('heading', { name: '1 show needs a detail' })).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Add 0 rows to concerts' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Add 0 shows to concerts' })).toBeDisabled()
   fireEvent.click(screen.getByRole('button', { name: 'Look up missing details' }))
   // Found, but nothing is saved until it is confirmed.
   const form = within(screen.getByRole('form', { name: 'Row 2: Example Act' }))
   await waitFor(() => expect(form.getByLabelText('Venue')).toHaveValue('Example Hall'))
   expect(calls('rows')).toEqual([])
   fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-  expect(await screen.findByRole('button', { name: 'Add 1 rows to concerts' })).toBeEnabled()
+  expect(await screen.findByRole('button', { name: 'Add 1 show to concerts' })).toBeEnabled()
   expect(calls('rows')).toEqual([{ import_id: 'one', changes: [{ source_row: 2, venue: 'Example Hall', tour: 'Example Tour' }] }])
   expect(screen.queryByText(/needs a detail/)).not.toBeInTheDocument()
 })
@@ -79,7 +79,7 @@ it('asks once about unclear dates before showing anything else', async () => {
   expect(screen.queryByText(/needs a detail/)).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'March 4' })).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'April 3' }))
-  expect(await screen.findByRole('heading', { name: 'Review 1 rows' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Review 1 show' })).toBeInTheDocument()
   expect(calls('preview')[1].date_order).toBe('dmy')
 })
 
@@ -95,4 +95,31 @@ it('changes or keeps a venue name for every show that uses it', async () => {
   await waitFor(() => expect(calls('rows')[0].changes).toEqual([
     { source_row: 2, venue: 'Scotiabank Arena' }, { source_row: 3, venue: 'Scotiabank Arena' },
   ]))
+})
+
+it('reads pasted notes, shows the original line, and lets a misread show be fixed or left out', async () => {
+  const read = { needs: [], match: 'unmatched', detail: 'New concert', venue: 'Example Hall', artist: 'Exmple', source_text: 'exmple at example hall w/ mike', companions: 'mike' }
+  request.mockImplementation(async (path: string, options: RequestInit) => {
+    const [change] = path.endsWith('/rows') ? JSON.parse(String(options.body)).changes : []
+    if (change?.skip) return preview([row(1, { ...read, match: 'skipped', detail: undefined })])
+    return preview([row(1, change ? { ...read, artist: change.artist } : read)])
+  })
+  render(<QueryClientProvider client={new QueryClient()}><HistoryImport scope="me:lib" /></QueryClientProvider>)
+  expect(screen.getByText(/go to Google’s Gemini/)).toBeInTheDocument()
+  fireEvent.change(screen.getByLabelText(/Paste your notes/), { target: { value: 'exmple at example hall w/ mike' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Find my shows' }))
+  expect(await screen.findByText('exmple at example hall w/ mike', { selector: 'blockquote' })).toBeInTheDocument()
+  expect(screen.getByText('With mike')).toBeInTheDocument()
+  expect(calls('commit')).toEqual([])
+
+  fireEvent.click(screen.getByRole('button', { name: 'Edit Exmple' }))
+  const form = within(screen.getByRole('form', { name: 'Edit Exmple' }))
+  fireEvent.change(form.getByLabelText('Artist'), { target: { value: 'Example Act' } })
+  fireEvent.click(form.getByRole('button', { name: 'Save' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Leave out Example Act' }))
+  expect(await screen.findByRole('button', { name: /^Put back/ })).toBeInTheDocument()
+  expect(calls('rows').map((call) => call.changes[0])).toEqual([
+    { source_row: 1, artist: 'Example Act', date: '2019-08-03', venue: 'Example Hall' }, { source_row: 1, skip: true },
+  ])
+  expect(screen.getByRole('button', { name: 'Add 0 shows to concerts' })).toBeDisabled()
 })

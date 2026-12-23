@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { apiRequest } from '../../lib/api'
 import { Dropdown } from '../Dropdown'
-import { MissingDetails, VenueNames } from './ImportFixes'
+import { EditRow, MissingDetails, OriginalLines, VenueNames } from './ImportFixes'
 import type { Preview, RowChange } from './importTypes'
 import './historyImport.css'
 
@@ -19,8 +19,10 @@ const fields: { key: Field; label: string; required: boolean }[] = [
 ]
 
 const countLabels: Record<string, string> = {
-  unmatched: 'new', needs: 'need a detail', likely: 'possible matches', exact: 'already in Encore', duplicate: 'repeated',
+  unmatched: 'new', needs: 'need a detail', likely: 'possible matches', exact: 'already in Encore', duplicate: 'repeated', skipped: 'left out',
 }
+
+const MAX_NOTES = 6000
 
 function parseHeader(text: string) {
   const cells: string[] = []
@@ -62,6 +64,8 @@ function parseHeader(text: string) {
 export function HistoryImport({ scope }: { scope: string }) {
   const cache = useQueryClient()
   const [fileName, setFileName] = useState('concert-history.csv')
+  const [notes, setNotes] = useState('')
+  const [reading, setReading] = useState(false)
   const [csvText, setCsvText] = useState('')
   const [columns, setColumns] = useState<string[]>([])
   const [mappings, setMappings] = useState<Partial<Record<Field, string>>>({})
@@ -130,6 +134,25 @@ export function HistoryImport({ scope }: { scope: string }) {
       setError(cause instanceof Error ? cause.message : 'Could not prepare this import.')
     } finally {
       setBusy(false)
+    }
+  }
+
+  const readNotes = async (event: FormEvent) => {
+    event.preventDefault()
+    setBusy(true)
+    setReading(true)
+    setError('')
+    setPreview(null)
+    try {
+      setPreview(await request<Preview>('/v1/encore/import/notes', { text: notes }))
+      setLikelyChoices({})
+      setResult(null)
+      setUndoResult(null)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Your notes could not be read.')
+    } finally {
+      setBusy(false)
+      setReading(false)
     }
   }
 
@@ -217,13 +240,21 @@ export function HistoryImport({ scope }: { scope: string }) {
           <p className="history-import-kicker">Start with your history</p>
           <h2 id="history-import-title">Import concerts</h2>
         </div>
-        <button className="button button-secondary" type="button" onClick={() => void downloadTemplate()}>
-          Download CSV template
-        </button>
       </header>
-      <p className="history-import-copy">
-        Choose a CSV and check what each column means. Missing venues or dates are fine: you can fill them in next.
-      </p>
+      <p className="history-import-copy">Missing venues or dates are fine: you can fill them in before anything is added.</p>
+      <form className="history-import-notes" onSubmit={(event) => void readNotes(event)}>
+        <label>Paste your notes
+          <textarea rows={6} maxLength={MAX_NOTES} value={notes} onChange={(event) => setNotes(event.target.value)}
+            placeholder="Saw Drake at Scotiabank last summer with Mike, 9/10 but bad seats" aria-describedby="import-notes-help" />
+        </label>
+        <small id="import-notes-help">Your notes go to Google’s Gemini, which picks out the shows. A score like 9/10 is saved as a note on the show, not as a rating.
+          {notes.length > MAX_NOTES - 500 ? ` ${notes.length} of ${MAX_NOTES} characters.` : ''}</small>
+        <button className="button button-primary" type="submit" disabled={busy || !notes.trim()}>{reading ? 'Reading your notes…' : 'Find my shows'}</button>
+      </form>
+      <div className="history-import-or">
+        <h3>Or use a CSV file</h3>
+        <button className="button button-quiet" type="button" onClick={() => void downloadTemplate()}>Download CSV template</button>
+      </div>
       <label className="history-import-file">
         Concert history CSV
         <input
@@ -270,7 +301,7 @@ export function HistoryImport({ scope }: { scope: string }) {
       )}
       {preview && !preview.unclear_date && !result && (
         <div className="history-import-preview">
-          <h3>Review {preview.rows.length} rows</h3>
+          <h3>Review {preview.rows.length} {preview.rows.length === 1 ? 'show' : 'shows'}</h3>
           <ul className="history-import-counts">
             {Object.entries(countLabels).filter(([name]) => preview.counts[name]).map(([name, label]) => (
               <li key={name}>
@@ -295,9 +326,12 @@ export function HistoryImport({ scope }: { scope: string }) {
                     <td>{row.source_row}</td>
                     <td>
                       {[row.artist, row.venue, row.date].filter(Boolean).join(' · ') || 'Incomplete row'}
+                      {row.companions ? <small>With {row.companions}</small> : null}
+                      <OriginalLines row={row} />
+                      <EditRow row={row} busy={busy} onSave={saveRows} />
                     </td>
                     <td>
-                      {row.detail ?? (row.match === 'duplicate' ? 'Repeated in this file' : row.match)}
+                      {row.detail ?? (row.match === 'duplicate' ? 'Repeated' : row.match === 'skipped' ? 'Left out' : row.match)}
                       {row.match === 'likely' && row.target && (
                         <fieldset className="history-import-match-choice">
                           <legend>Choose for this row</legend>
@@ -335,14 +369,14 @@ export function HistoryImport({ scope }: { scope: string }) {
             </table>
           </div>
           {undecided > 0 ? <p>{undecided} possible {undecided === 1 ? 'match' : 'matches'} will be skipped until you choose an option.</p> : null}
-          {missing > 0 && readyRows > 0 ? <p>{missing} {missing === 1 ? 'show that still needs a detail' : 'shows that still need a detail'} won’t be added. You can import the same file again later; shows already in Encore aren’t added twice.</p> : null}
+          {missing > 0 && readyRows > 0 ? <p>{missing} {missing === 1 ? 'show that still needs a detail' : 'shows that still need a detail'} won’t be added. You can import the same shows again later; ones already in Encore aren’t added twice.</p> : null}
           <button
             className="button button-primary"
             type="button"
             disabled={busy || readyRows === 0}
             onClick={() => void commit()}
           >
-            {busy ? 'Saving…' : `Add ${readyRows} rows to concerts`}
+            {busy ? 'Saving…' : `Add ${readyRows} ${readyRows === 1 ? 'show' : 'shows'} to concerts`}
           </button>
           <small>Preview expires {new Date(preview.expires_at).toLocaleString()}.</small>
         </div>
@@ -352,7 +386,7 @@ export function HistoryImport({ scope }: { scope: string }) {
           <p>
             {result.replayed
               ? 'This import was already saved.'
-              : `Added ${result.imported} rows. ${result.skipped} rows were skipped.`}
+              : `Added ${result.imported} ${result.imported === 1 ? 'show' : 'shows'}. ${result.skipped} skipped.`}
           </p>
           {!undoResult ? (
             <button

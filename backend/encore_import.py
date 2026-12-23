@@ -8,12 +8,14 @@ from __future__ import annotations
 import csv
 import io
 import json
+import logging
 import re
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Literal, Optional
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -25,17 +27,22 @@ from backend.encore_import_matching import (
     read_date_order,
     venue_suggestions,
 )
+from backend.encore_import_notes import MAX_NOTES, NotesTooLong, read_rows
 from backend.encore_request_limits import limit_lookups
+from backend.help_routes import api_key
 from backend.identity import PublicUser, current_user
 from backend.local_time import local_today
 from backend.settings import get_settings
-from backend.supabase_rest import SupabaseRestClient, get_rest_client
+from backend.supabase_rest import SupabaseRestClient, get_read_client, get_rest_client
 
 router = APIRouter(prefix="/v1/encore/import", tags=["encore-import"])
+logger = logging.getLogger(__name__)
 MAX_CSV_BYTES = 1_000_000
 MAX_ROWS = 2_000
 MAX_PREVIEW_BYTES = 3_000_000
 IMPORT_TTL = timedelta(hours=24)
+NOTES_SOURCE = "Pasted notes"
+NOTES_PER_DAY = 10
 FIELDS = {"artist", "date", "venue", "city", "tour", "type", "source_id"}
 
 
@@ -46,6 +53,11 @@ class PreviewRequest(BaseModel):
     source_timezone: Optional[str] = Field(default=None, max_length=80)
     mappings: dict[str, str] = Field(default_factory=dict)
     date_order: Optional[Literal["mdy", "dmy"]] = None
+
+
+class NotesRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(min_length=1, max_length=MAX_NOTES)
 
 
 class PreviewResponse(BaseModel):
@@ -68,6 +80,7 @@ class RowChange(BaseModel):
     date: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
     venue: Optional[str] = Field(default=None, max_length=300)
     tour: Optional[str] = Field(default=None, max_length=300)
+    skip: Optional[bool] = None
 
 
 class RowsRequest(BaseModel):
@@ -92,6 +105,11 @@ def _account(rest: SupabaseRestClient = Depends(get_rest_client, scope="function
     if not isinstance(rest, AccountData):
         raise HTTPException(403, "History import requires an Encore account library")
     return rest
+
+
+def _waiting_account(rest: SupabaseRestClient = Depends(get_read_client)) -> AccountData:
+    """For steps that wait on an outside service: every database step is saved on its own."""
+    return _account(rest)
 
 
 def _normal(value: str) -> str:
@@ -160,6 +178,9 @@ def _classify(connection, account: AccountData, rows: list[dict[str, Any]]) -> N
         for key in ("concert_id", "has_attendance", "target", "detail"):
             row.pop(key, None)
         row["needs"] = [key for key in ("artist", "date", "venue") if not row[key]]
+        if row.get("skip"):
+            row["match"] = "skipped"
+            continue
         if row["needs"]:
             row["match"] = "needs"
             continue
@@ -302,6 +323,70 @@ def preview(
     return result
 
 
+def _reserve_notes(connection, account: AccountData, user: PublicUser, import_id: UUID):
+    """Count this paste before the model is asked, so a failed one still uses the allowance."""
+    connection.execute(
+        "select pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"encore-notes:{user.user_id}",)
+    )
+    reserved = connection.execute(
+        """insert into public.history_imports
+               (id, library_id, member_id, source_name, status, expires_at)
+           select %(id)s, %(library)s, %(member)s, %(source)s, 'preview', %(expiry)s
+           where (
+               select count(*) from public.history_imports
+               where member_id = %(member)s and source_name = %(source)s
+                   and created_at > now() - interval '1 day'
+           ) < %(limit)s
+           returning expires_at""",
+        {
+            "id": import_id,
+            "library": account.library_id,
+            "member": user.user_id,
+            "source": NOTES_SOURCE,
+            "expiry": datetime.now(timezone.utc) + IMPORT_TTL,
+            "limit": NOTES_PER_DAY,
+        },
+    ).fetchone()
+    if not reserved:
+        raise HTTPException(
+            429, f"You can paste notes {NOTES_PER_DAY} times a day. Try again tomorrow."
+        )
+    return reserved["expires_at"]
+
+
+@router.post("/notes", response_model=PreviewResponse)
+def read_notes(
+    payload: NotesRequest,
+    user: PublicUser = Depends(current_user),
+    account: AccountData = Depends(_waiting_account),
+) -> PreviewResponse:
+    """Pick the shows out of loose notes. Like a file, nothing is added until it is confirmed."""
+    if not payload.text.strip():
+        raise HTTPException(422, "Paste some notes first")
+    if not api_key():
+        raise HTTPException(503, "Reading notes is not available")
+    import_id = uuid4()
+    with account._connection() as connection:
+        expiry = _reserve_notes(connection, account, user, import_id)
+    try:
+        rows = read_rows(payload.text, local_today())
+    except NotesTooLong:
+        raise HTTPException(413, "That is too much at once. Paste part of your notes.") from None
+    except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
+        # The provider's message can quote the notes, so only its type is logged.
+        logger.warning("reading notes failed: %s", type(exc).__name__)
+        raise HTTPException(502, "Your notes could not be read. Try again shortly.") from None
+    if not rows:
+        raise HTTPException(422, "No concerts found in those notes")
+    with account._connection() as connection:
+        _classify(connection, account, rows)
+        connection.execute(
+            "update public.history_imports set preview_rows = %s::jsonb where id = %s",
+            (json.dumps(rows), import_id),
+        )
+        return _describe(connection, account, import_id, rows, expiry)
+
+
 def _check_size(rows: list[dict[str, Any]]) -> None:
     if len(json.dumps(rows, ensure_ascii=False).encode()) > MAX_PREVIEW_BYTES:
         raise HTTPException(413, "Preview is too large to store")
@@ -326,7 +411,7 @@ def _describe(
         rows=rows,
         counts={
             name: sum(row["match"] == name for row in rows)
-            for name in ("exact", "likely", "unmatched", "duplicate", "needs")
+            for name in ("exact", "likely", "unmatched", "duplicate", "needs", "skipped")
         },
         expires_at=expiry.isoformat(),
         lookup_available=bool(get_settings().setlistfm_api_key),
@@ -368,7 +453,9 @@ def edit_rows(
             row = by_number.get(change.source_row)
             if row is None:
                 raise HTTPException(422, "That row does not belong to this preview")
-            values = change.model_dump(exclude={"source_row"}, exclude_none=True)
+            values = change.model_dump(exclude={"source_row", "skip"}, exclude_none=True)
+            if change.skip is not None:
+                row["skip"] = change.skip
             values = {key: value.strip() for key, value in values.items() if value.strip()}
             if "date" in values:
                 try:
@@ -390,7 +477,7 @@ def edit_rows(
 def look_up_row(
     payload: LookupRequest,
     user: PublicUser = Depends(current_user),
-    account: AccountData = Depends(_account),
+    account: AccountData = Depends(_waiting_account),
 ) -> dict[str, Any]:
     """Search past shows for one incomplete row. Saves nothing."""
     settings = get_settings()
@@ -452,7 +539,7 @@ def commit(
         today = local_today().isoformat()
         for row in rows:
             choice = payload.likely_choices.get(str(row["source_row"]))
-            if row["match"] in {"needs", "error", "duplicate"} or (
+            if row["match"] in {"needs", "skipped", "error", "duplicate"} or (
                 row["match"] == "likely" and choice is None
             ):
                 skipped += 1
@@ -493,8 +580,8 @@ def commit(
                 connection.execute(
                     """insert into public.concerts
                        (id, artist, tour_name, concert_date, venue, status, concert_type,
-                           created_by)
-                       values (%s, %s, %s, %s, %s, %s, %s, %s)""",
+                           created_by, notes, companions)
+                       values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
                     (
                         concert_id,
                         row["artist"],
@@ -504,6 +591,8 @@ def commit(
                         "Want to Go" if upcoming else "Attended",
                         row["type"],
                         user.user_id,
+                        row.get("notes") or None,
+                        row.get("companions") or None,
                     ),
                 )
                 connection.execute(
