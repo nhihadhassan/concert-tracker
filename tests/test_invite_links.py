@@ -82,6 +82,7 @@ def test_a_link_brings_one_person_into_an_empty_library(lab):
     # The answer never contains the sign-up link; only the inbox does.
     assert (answer.status_code, answer.json()) == (200, {"ok": True})
     assert lab.sent[0]["email_address"] == "ryan@example.invalid" and lab.sent[0]["notify"] is True
+    assert lab.sent[0]["ignore_existing"] is True
     assert lab.listed() == [("Ryan", "ryan@example.invalid", "emailed")]
 
     assert lab.join("ryan", "ryan@example.invalid", lab.sent[0], "unverified").status_code == 403
