@@ -38,9 +38,11 @@ RELATED = (
         select p.id, p.author_id, p.event_id as subject_id, p.concert_id as journal_id,
                'concert' as category, p.kind, p.published_at, p.audience,
                p.score, p.review_text, e.artist, e.venue as title, e.local_date,
-               -- The show's own picture when there is no catalog one. Public links only.
-               coalesce(catalog.artwork_url,
-                   case when c.image_url like 'https://%%' then c.image_url end) as artwork_url
+               -- The show's own picture when there is no catalog one, and only from public
+               -- music catalogs: any other link could be someone's private photo.
+               coalesce(catalog.artwork_url, case when c.image_url ~
+                   '^https://([a-z0-9-]+[.])*(mzstatic[.]com|ticketm[.]net|scdn[.]co)/'
+                   then c.image_url end) as artwork_url
         from public.friend_posts p
         join public.social_events e on e.id = p.event_id
         join public.concerts c on c.id = p.concert_id and c.deleted_at is null
