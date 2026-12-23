@@ -152,6 +152,11 @@ def test_reviews_reach_friends_until_switched_off(commercial_lab):  # noqa: F811
     assert set(reviews()[0]) == {"id", "artist", "venue", "date", "score", "text", "image"}
     assert feed("owner") == ["Private review"]
     assert feed("owner") == ["Private review"]  # not posted twice
+    lab.db.execute("update public.concerts set image_url = 'https://example.invalid/art.jpg'")
+    entries = lab.client.get(f"{PREVIEW}/activity", headers=lab.headers["owner"]).json()["entries"]
+    assert [row["artwork_url"] for row in entries if row["kind"] == "review"] == [
+        "https://example.invalid/art.jpg"
+    ]
     assert "Private review" not in feed("extra")
 
     assert switch(show_reviews=False) == {"show_concerts": True, "show_reviews": False}
