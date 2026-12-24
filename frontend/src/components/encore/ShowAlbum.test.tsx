@@ -58,7 +58,9 @@ afterEach(() => vi.clearAllMocks())
 
 it('puts one album on Home, in the member’s own rating scale', async () => {
   show(<HomeAlbumCard />)
-  const card = await screen.findByRole('region', { name: 'You gave Don Toliver 98. Now rate the album.' })
+  const card = await screen.findByRole('region', { name: 'OCTANE' })
+  expect(card).toHaveTextContent('You gave the show 98')
+  fireEvent.click(within(card).getByRole('button', { name: 'More options' }))
   expect(within(card).getByRole('link', { name: 'From the Octane World Tour' })).toHaveAttribute('href', entry().source_url)
   fireEvent.click(within(card).getByRole('button', { name: 'Review it' }))
   await waitFor(() => expect(onReview).toHaveBeenCalledWith(entry()))
@@ -78,7 +80,8 @@ it('asks for nothing when suggestions are not part of the account', () => {
 
 it('saves for later and turns an album down', async () => {
   show(<HomeAlbumCard />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Save for later' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'More options' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Save for later' }))
   await waitFor(() => expect(onNotice).toHaveBeenCalledWith('OCTANE saved to Up next on Albums'))
   await waitFor(() => expect(screen.getByRole('button', { name: 'Not for me' })).toBeEnabled())
   fireEvent.click(screen.getByRole('button', { name: 'Not for me' }))
@@ -90,7 +93,8 @@ it('saves for later and turns an album down', async () => {
 
 it('takes a quick score, zero included', async () => {
   show(<HomeAlbumCard />)
-  fireEvent.click(await screen.findByRole('button', { name: 'I know it' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'More options' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Give it a score' }))
   const field = screen.getByRole('spinbutton', { name: 'Your score out of 10' })
   fireEvent.change(field, { target: { value: '0' } })
   fireEvent.submit(field.closest('form')!)
@@ -106,7 +110,8 @@ it('says what went wrong and keeps the card', async () => {
 
 it('puts a wrong album right from the artist’s list or a search', async () => {
   show(<DetailAlbum concertId="c1" upcoming={false} />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Different album?' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'More options' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Different album' }))
   const picker = await screen.findByRole('dialog', { name: 'Which album?' })
   expect(await within(picker).findByRole('button', { name: /OCTANE/ })).toHaveAttribute('aria-pressed', 'true')
   const search = within(picker).getByRole('searchbox', { name: 'Search all albums' })
@@ -155,18 +160,20 @@ it('lists Up next and opens one with its answers', async () => {
   fireEvent.click(within(row).getByRole('button', { name: /2093/ }))
   const dialog = screen.getByRole('dialog')
   expect(within(dialog).getByRole('link', { name: /Listen/ })).toHaveAttribute('href', 'https://music.apple.com/ca/album/5')
-  expect(within(dialog).queryByRole('button', { name: 'Save for later' })).toBeNull()
+  expect(within(dialog).queryByRole('button', { name: 'Save' })).toBeNull()
 })
 
-it('fills Up next from their taste, with the true reason and four answers', async () => {
+it('fills Up next from their taste, with the true reason, two buttons and the rest tucked away', async () => {
   page = { ...page, entries: [], picks: [pick(), pick({ album: album(8, 'Rodeo', 'Travis Scott'), answer: 'saved' })] }
   show(<UpNext />)
   const row = await screen.findByRole('region', { name: 'Up next' })
   expect(row).toHaveTextContent('You gave Travis Scott 94. A classic Kanye West album.')
   fireEvent.click(within(row).getByRole('button', { name: /College Dropout/ }))
-  const dialog = screen.getByRole('dialog', { name: 'A classic' })
-  for (const name of ['I know it', 'Save', 'Later', 'Not for me']) expect(within(dialog).getByRole('button', { name })).toBeEnabled()
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Later' }))
+  const dialog = screen.getByRole('dialog', { name: 'The College Dropout' })
+  expect(within(dialog).queryByRole('button', { name: 'Not for me' })).toBeNull()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'More options' }))
+  for (const name of ['Save', 'Give it a score', 'Hide for two weeks', 'Not for me']) expect(within(dialog).getByRole('button', { name })).toBeEnabled()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Hide for two weeks' }))
   await waitFor(() => expect(written()).toEqual([['/v1/encore/taste/suggestions/7', { answer: 'later' }]]))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
 })

@@ -3593,7 +3593,8 @@
   mask-image: linear-gradient(to bottom, black, transparent 72%);
 }
 
-.app > * {
+/* Not dialogs: one made relative opens at the top of the page instead of on screen. */
+.app > :where(:not(dialog)) {
   position: relative;
   z-index: 1;
 }
