@@ -34,7 +34,10 @@ export function AlbumImportDialog({
   useEffect(() => {
     const dialog = dialogRef.current
     if (!dialog) return
-    if (open && !dialog.open) dialog.showModal()
+    if (open && !dialog.open) {
+      dialog.showModal()
+      dialog.querySelector('input')?.focus() // Otherwise the close button takes it.
+    }
     if (!open && dialog.open) dialog.close()
     if (open) {
       setError('')

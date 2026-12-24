@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowUpRight, Bookmark, Check, Disc3, Search, X } from 'lucide-react'
+import { ArrowUpRight, Bookmark, Check, Disc3, Ellipsis, Search, X } from 'lucide-react'
 import { useConcertRating } from '../../hooks/useConcertRating'
 import { resizeArtwork } from '../../lib/artwork'
 import { localDate } from '../../lib/localDate'
@@ -59,6 +59,29 @@ function ScoreForm({ busy, onSave, onCancel }: { busy: boolean; onSave: (score: 
   </form>
 }
 
+/** Two buttons at most. Everything else waits behind the third. */
+function Actions({ children, more }: { children: ReactNode; more: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  const id = useId()
+  return <>
+    <div className="show-album-actions">
+      {children}
+      <button type="button" className="show-album-second show-album-more" aria-label="More options" aria-expanded={open} aria-controls={id}
+        onClick={() => setOpen(!open)}><Ellipsis size={20} aria-hidden="true" /></button>
+    </div>
+    <div id={id} className="show-album-options" hidden={!open}>{more}</div>
+  </>
+}
+
+function Listen({ album, main }: { album: CatalogAlbum; main: boolean }) {
+  return album.store_url ? <a className={main ? 'show-album-main' : 'show-album-second'} href={album.store_url} target="_blank" rel="noreferrer">
+    Listen<span className="sr-only"> on Apple Music</span><ArrowUpRight size={15} aria-hidden="true" /></a> : null
+}
+
+function AlbumTitle({ album, id, as: Heading = 'h2' }: { album: CatalogAlbum; id: string; as?: 'h2' | 'h3' }) {
+  return <Heading id={id} className={`show-album-title${album.title.length > 22 ? ' is-long' : ''}`}>{album.title}</Heading>
+}
+
 /** The reason, with a show's score in the scale the member chose. */
 const useReason = () => {
   const rating = useConcertRating()
@@ -66,7 +89,7 @@ const useReason = () => {
     : pick.reason.replace('{score}', rating.format(pick.show_score))
 }
 
-/** An album suggested from their taste, the true reason for it, and the four answers. */
+/** An album suggested from their taste and the true reason for it. */
 function PickCue({ pick, suggestions, title, onDone }: {
   pick: TastePick
   suggestions: AlbumSuggestions
@@ -86,19 +109,20 @@ function PickCue({ pick, suggestions, title, onDone }: {
     <Cover album={album} size={320} />
     <div className="show-album-copy">
       {title}
-      <p className="show-album-name"><strong>{album.title}</strong><span>{album.artist}{releaseYear(album)}</span></p>
+      <p className="show-album-name">{album.artist}{releaseYear(album)}</p>
+      <p className="show-album-because">{reason(pick)}</p>
     </div>
     <div className="show-album-foot">
-      <p className="show-album-why show-album-reason"><span>{reason(pick)}</span></p>
       {scoring ? <ScoreForm busy={busy} onCancel={() => setScoring(false)}
-        onSave={(score) => void run(() => suggestions.onScore(pick, score))} /> : <div className="show-album-actions">
-        {album.store_url ? <a className="show-album-main" href={album.store_url} target="_blank" rel="noreferrer">Listen<span className="sr-only"> on Apple Music</span><ArrowUpRight size={15} aria-hidden="true" /></a> : null}
-        <button type="button" className="show-album-quiet" disabled={busy} onClick={() => setScoring(true)}>I know it</button>
-        {pick.answer === 'saved' ? <button type="button" className="show-album-quiet" disabled={busy} onClick={() => void run(() => suggestions.onReview(pick))}>Review it</button>
-          : <button type="button" className="show-album-quiet" disabled={busy} onClick={() => void say('saved', `${album.title} saved to Up next on Albums`)}>Save</button>}
-        <button type="button" className="show-album-quiet" disabled={busy} onClick={() => void say('later', `${album.title} is off the list for two weeks`)}>Later</button>
-        <button type="button" className="show-album-quiet" disabled={busy} onClick={() => void say('dismissed', `${album.title} won’t be suggested again`)}>Not for me</button>
-      </div>}
+        onSave={(score) => void run(() => suggestions.onScore(pick, score))} /> : <Actions more={<>
+        <button type="button" disabled={busy} onClick={() => setScoring(true)}>Give it a score</button>
+        <button type="button" disabled={busy} onClick={() => void say('later', `${album.title} is off the list for two weeks`)}>Hide for two weeks</button>
+        <button type="button" disabled={busy} onClick={() => void say('dismissed', `${album.title} won’t be suggested again`)}>Not for me</button>
+      </>}>
+        <Listen album={album} main />
+        {pick.answer === 'saved' ? <button type="button" className="show-album-second" disabled={busy} onClick={() => void run(() => suggestions.onReview(pick))}>Review it</button>
+          : <button type="button" className="show-album-second" disabled={busy} onClick={() => void say('saved', `${album.title} saved to Up next on Albums`)}>Save</button>}
+      </Actions>}
       {error ? <p className="show-album-error" role="alert">{error}</p> : null}
     </div>
   </div>
@@ -124,35 +148,37 @@ function AlbumCue({ entry, suggestions, title, answers = true, onDone }: {
     await answer.mutateAsync({ concertId: entry.concert_id, artist_key: entry.artist_key, album_id: album.id, answer: value })
     suggestions.onNotice(message)
   })
-  const review = <button type="button" className={before ? 'show-album-quiet' : 'show-album-main'} disabled={busy}
-    onClick={() => void run(() => suggestions.onReview(entry))}>
-    {entry.reviewed ? 'Open your review' : 'Review it'}
-  </button>
-  const listen = album.store_url ? <a className={before ? 'show-album-main' : 'show-album-quiet'} href={album.store_url}
-    target="_blank" rel="noreferrer">Listen<span className="sr-only"> on Apple Music</span><ArrowUpRight size={15} aria-hidden="true" /></a> : null
+  const save = answers && entry.answer !== 'saved'
+  const saveIt = () => void say('saved', `${album.title} saved to Up next on Albums`)
+  const why = entry.source_url
+    ? <a href={entry.source_url} target="_blank" rel="noreferrer">{whyThisAlbum(entry)}</a>
+    : <span>{whyThisAlbum(entry)}</span>
 
   return <div className="show-album-cue">
     <Cover album={album} size={320} />
     <div className="show-album-copy">
       {title}
-      <p className="show-album-name"><strong>{album.title}</strong><span>{album.artist}{releaseYear(album)}</span></p>
+      {/* A show's details have their own heading, so the album's name goes here instead. */}
+      <p className="show-album-name">{answers ? null : <strong>{album.title}</strong>}{answers ? `${album.artist}${releaseYear(album)}` : <span>{album.artist}{releaseYear(album)}</span>}</p>
+      {answers ? <p className="show-album-because"><Because entry={entry} /></p> : null}
+      {entry.guess ? <p className="show-album-why">{why}</p> : null}
     </div>
     <div className="show-album-foot">
-      <p className="show-album-why">
-        {entry.source_url
-          ? <a href={entry.source_url} target="_blank" rel="noreferrer">{whyThisAlbum(entry)}</a>
-          : <span>{whyThisAlbum(entry)}</span>}
-        <button type="button" onClick={() => setPicking(true)}>Different album?</button>
-      </p>
       {scoring ? <ScoreForm busy={busy} onCancel={() => setScoring(false)}
-        onSave={(score) => void run(() => suggestions.onScore(entry, score))} /> : <div className="show-album-actions">
-        {before ? <>{listen}{answers ? null : review}</> : <>{review}{listen}</>}
-        {answers && entry.answer !== 'saved' ? <button type="button" className="show-album-quiet" disabled={busy}
-          onClick={() => void say('saved', `${album.title} saved to Up next on Albums`)}>Save for later</button> : null}
-        {entry.reviewed ? null : <button type="button" className="show-album-quiet" disabled={busy} onClick={() => setScoring(true)}>I know it</button>}
-        {answers ? <button type="button" className="show-album-quiet" disabled={busy}
+        onSave={(score) => void run(() => suggestions.onScore(entry, score))} /> : <Actions more={<>
+        {entry.reviewed ? null : <button type="button" disabled={busy} onClick={() => setScoring(true)}>Give it a score</button>}
+        {save && !before ? <button type="button" disabled={busy} onClick={saveIt}>Save for later</button> : null}
+        <button type="button" disabled={busy} onClick={() => setPicking(true)}>Different album</button>
+        {answers ? <button type="button" disabled={busy}
           onClick={() => void say('dismissed', `${album.title} won’t be suggested again`)}>Not for me</button> : null}
-      </div>}
+        {entry.guess ? null : <p className="show-album-why">{why}</p>}
+      </>}>
+        {before ? <Listen album={album} main /> : null}
+        {before && answers ? save ? <button type="button" className="show-album-second" disabled={busy} onClick={saveIt}>Save</button> : null
+          : <button type="button" className={before ? 'show-album-second' : 'show-album-main'} disabled={busy}
+            onClick={() => void run(() => suggestions.onReview(entry))}>{entry.reviewed ? 'Your review' : 'Review it'}</button>}
+        {before ? null : <Listen album={album} main={false} />}
+      </Actions>}
       {error ? <p className="show-album-error" role="alert">{error}</p> : null}
     </div>
     {picking ? <AlbumPicker concertId={entry.concert_id} artist={entry.artist} artistKey={entry.artist_key} current={album.id}
@@ -160,14 +186,11 @@ function AlbumCue({ entry, suggestions, title, answers = true, onDone }: {
   </div>
 }
 
-function CueTitle({ entry, id, as: Heading = 'h2' }: { entry: ShowAlbumEntry; id: string; as?: 'h2' | 'h3' }) {
+/** The one line that says why this album is here. */
+function Because({ entry }: { entry: ShowAlbumEntry }) {
   const rating = useConcertRating()
-  return <Heading id={id} className="show-album-title">
-    {entry.when === 'before'
-      ? <>{untilShow(entry.date, localDate(new Date()), entry.artist)} <span>Hear {entry.album.title.length > 24 ? 'the album' : entry.album.title} first.</span></>
-      : <>{entry.show_score != null ? `You gave ${entry.artist} ${rating.format(entry.show_score)}.` : `You saw ${entry.artist}.`}{' '}
-        <span>Now rate the album.</span></>}
-  </Heading>
+  if (entry.when === 'before') return untilShow(entry.date, localDate(new Date()), entry.artist).replace(/\.$/, '')
+  return entry.show_score != null ? `You gave the show ${rating.format(entry.show_score)}` : `Seen ${stageDate(entry.date)}`
 }
 
 /** Home shows one album at most, and only for a show coming up or one they loved. */
@@ -178,7 +201,7 @@ export function HomeAlbumCard() {
   const entry = page.data?.entries.find((item) => item.concert_id === page.data?.prompt)
   if (!suggestions || !entry) return null
   return <section className="show-album show-album-home" aria-labelledby={id}>
-    <AlbumCue key={entry.concert_id} entry={entry} suggestions={suggestions} title={<CueTitle entry={entry} id={id} />} />
+    <AlbumCue key={entry.concert_id} entry={entry} suggestions={suggestions} title={<AlbumTitle album={entry.album} id={id} />} />
   </section>
 }
 
@@ -247,8 +270,9 @@ export function AfterAlbum({ albumId, onClose }: { albumId: string; onClose: () 
   const others = picks.filter((item) => item !== pick)
   return <section className="show-album show-album-prompt stage-surface" aria-labelledby={id}>
     <button type="button" className="show-album-close" aria-label="Close" onClick={onClose}><X size={18} aria-hidden="true" /></button>
+    <h2 id={id} className="show-album-lead">{page.data?.feeling === 'high' ? 'Hear this next' : 'Try something different'}</h2>
     <PickCue key={pick.album.id} pick={pick} suggestions={suggestions} onDone={onClose}
-      title={<h2 id={id} className="show-album-title">{page.data?.feeling === 'high' ? 'Hear this next' : 'Try something different'}</h2>} />
+      title={<AlbumTitle album={pick.album} id={`${id}-album`} as="h3" />} />
     {others.length ? <ul className="show-album-others" aria-label="Other albums">
       {others.map((item) => <li key={item.album.id}><button type="button" onClick={() => setLead(picks.indexOf(item))}>
         <Cover album={item.album} size={120} />
@@ -280,25 +304,23 @@ export function AlbumPrompt({ concertId, onClose }: { concertId: string; onClose
   return <section className="show-album show-album-prompt stage-surface" aria-labelledby={id}>
     <button type="button" className="show-album-close" aria-label="Close"
       onClick={() => { answer.mutate({ concertId, artist_key: entry.artist_key, album_id: entry.album.id, answer: 'seen' }); onClose() }}><X size={18} aria-hidden="true" /></button>
-    <AlbumCue entry={entry} suggestions={suggestions} onDone={onClose} title={<CueTitle entry={entry} id={id} />} />
+    <AlbumCue entry={entry} suggestions={suggestions} onDone={onClose} title={<AlbumTitle album={entry.album} id={id} />} />
   </section>
-}
-
-const PICK_TITLES: Record<TastePick['kind'], string> = {
-  deeper: 'Go deeper', classic: 'A classic', meet: 'Where they meet', new: 'Someone new', friend: 'From a friend',
-  heard: 'You know this one', surprise: 'A surprise', night: 'From that night',
 }
 
 function UpNextDialog({ item, suggestions, onClose }: { item: ShowAlbumEntry | TastePick; suggestions: AlbumSuggestions; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
-  useEffect(() => { ref.current?.showModal() }, [])
-  return <dialog ref={ref} className="show-album show-album-dialog stage-surface" aria-labelledby={id} onClose={onClose}
+  useEffect(() => {
+    ref.current?.showModal()
+    ref.current?.focus() // Not the close button, which phones would draw a ring around.
+  }, [])
+  return <dialog ref={ref} tabIndex={-1} className="show-album show-album-dialog stage-surface" aria-labelledby={id} onClose={onClose}
     onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close() }}>
     <button type="button" className="show-album-close" aria-label="Close" onClick={() => ref.current?.close()}><X size={18} aria-hidden="true" /></button>
     {'kind' in item
-      ? <PickCue pick={item} suggestions={suggestions} onDone={() => ref.current?.close()} title={<h2 id={id} className="show-album-title">{PICK_TITLES[item.kind]}</h2>} />
-      : <AlbumCue entry={item} suggestions={suggestions} onDone={() => ref.current?.close()} title={<CueTitle entry={item} id={id} />} />}
+      ? <PickCue pick={item} suggestions={suggestions} onDone={() => ref.current?.close()} title={<AlbumTitle album={item.album} id={id} />} />
+      : <AlbumCue entry={item} suggestions={suggestions} onDone={() => ref.current?.close()} title={<AlbumTitle album={item.album} id={id} />} />}
   </dialog>
 }
 

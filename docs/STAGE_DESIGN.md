@@ -122,7 +122,7 @@ Paths below are relative to the repository root.
 | `frontend/src/components/AppHeader.tsx` and `frontend/src/components/AppHeader.css` | Shared centered header, navigation, actions, and bundled display-font declaration. |
 | `frontend/src/components/stage/fonts/` | Shared display font and its OFL license. |
 | `frontend/src/lib/stageTransition.ts` | Feature-detected native artwork transition and cleanup of temporary transition names. |
-| `frontend/src/components/encore/ShowAlbum.tsx`, `showAlbums.ts` and `showAlbum.css` | The album behind a show: one card on Home, a section in show details, one prompt after a rating, and Up next on Albums. Guesses are labelled, and every album can be corrected. Festivals ask who the member saw. |
+| `frontend/src/components/encore/ShowAlbum.tsx`, `showAlbums.ts` and `showAlbum.css` | The album behind a show: one card on Home, a section in show details, one prompt after a rating, and Up next on Albums. The card shows the album, one reason and two buttons; other choices sit behind More options. Guesses are labelled, and every album can be corrected. Festivals ask who the member saw. |
 | `frontend/src/components/encore/ArtistPicker.tsx` | “Who do you listen to?”: the last sign-up step and a dialog on Albums. Sleeves stand in for artist photos, which Encore does not have. |
 | `frontend/src/components/encore/TastePage.tsx` and `taste.css` | `/?view=taste`: top artists with their evidence, styles, decades, removed artists, the three switches, the listening summary and starting over. |
 | `frontend/src/components/ConcertDetail.tsx` and `ConcertDetailOverlay.tsx` | Shared detail UI with an optional cinematic presentation; preserve Classic defaults. |
