@@ -1,7 +1,8 @@
 {
-  "name": "concert-tracker",
+  "name": "encore",
   "private": true,
   "version": "0.1.0",
+  "license": "MIT",
   "scripts": {
     "build": "npm ci --prefix frontend && npm run build --prefix frontend",
     "dev": "npm run dev --prefix frontend",

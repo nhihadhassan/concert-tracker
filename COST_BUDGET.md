@@ -35,7 +35,7 @@ Official reference: https://supabase.com/pricing
 ## Stage 0 Snapshot
 
 - Vercel environment variables: none.
-- Vercel project: `concert-tracker` on the existing Hobby account.
+- Vercel project: `encore` on the existing Hobby account.
 - Supabase endpoint: resumed and reachable; anonymous table reads return no protected rows.
 - Current protected cloud scale: 46 concerts and two planned users, far below documented free limits.
 
