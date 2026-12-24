@@ -13,11 +13,12 @@ from __future__ import annotations
 import logging
 from datetime import date, timedelta
 from time import monotonic
-from typing import Any, Literal, Optional
+from typing import Annotated, Any, Literal, Optional
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from psycopg.types.json import Jsonb
+from pydantic import Field
 
 from backend import encore_album_sources as sources
 from backend.account_data import AccountData
@@ -45,7 +46,8 @@ SOLID = ("tour", "setlist")
 SHOWS = """
     select c.id, c.artist, c.tour_name, c.concert_date, c.venue, c.genre, c.concert_type,
            c.status, r.enjoyment_score, r.stage_score, r.setlist_score, r.seat_score,
-           r.performance_score, r.rating_override, r.rating_override_reason
+           r.performance_score, r.rating_override, r.rating_override_reason,
+           greatest(c.created_at, r.updated_at) as noted_at
     from public.concerts c
     join public.library_concerts l on l.concert_id = c.id and l.library_id = %(library)s
     left join public.concert_reviews r on r.concert_id = c.id and r.deleted_at is null
@@ -63,37 +65,67 @@ class AnswerWrite(StrictAlbumInput):
     # Set when the member picked this album instead of the one Encore suggested.
     corrected: bool = False
     answer: Optional[Literal["seen", "saved", "known", "dismissed"]] = None
+    # Which act this is about, at a festival.
+    artist_key: Optional[str] = Field(default=None, max_length=160)
 
 
 # --- Reading ---
 
 
+def _felt(row: dict, rating) -> Optional[float]:
+    """How much they liked the artist that night. A bad seat or a dull stage is not held against
+    them."""
+    parts = [row[name] for name in ("enjoyment_score", "performance_score", "setlist_score")]
+    given = [float(part) for part in parts if part is not None]
+    if given:
+        return sum(given) / len(given)
+    return float(rating) if rating is not None else None
+
+
 def _shows(connection, rest: AccountData, concert_id: Optional[UUID] = None) -> list[dict]:
+    """The member's shows. A festival counts once for each act they said they saw."""
     values = {"library": rest.library_id, "member": rest.member.user_id, "concert": concert_id}
     only = " and c.id = %(concert)s" if concert_id else ""
     rows = connection.execute(SHOWS + only, values).fetchall()
+    acts = {
+        row["concert_id"]: row["acts"]
+        for row in connection.execute(
+            "select concert_id, acts from public.encore_festival_acts where member_id = %s",
+            (rest.member.user_id,),
+        ).fetchall()
+    }
     shows = []
     for row in rows:
         kind = f"{row['concert_type'] or ''} {row['genre'] or ''}"
         billing = f"{row['artist']} {row['tour_name'] or ''}"
         rating = _review_result(row).final_rating
-        shows.append(
-            {
-                "id": row["id"],
-                "artist": row["artist"],
-                "artist_key": name_key(row["artist"]),
-                "tour": row["tour_name"],
-                "day": row["concert_date"],
-                "venue": row["venue"],
-                "attended": row["status"] == "Attended",
-                "score": float(rating) if rating is not None else None,
-                "has_album": not (
-                    sources.NO_ALBUM.search(kind) or sources.NOT_THE_ARTIST.search(billing)
-                ),
-                "has_tour": not sources.NO_TOUR.search(str(row["concert_type"] or "")),
-            }
-        )
+        festival = bool(sources.FESTIVAL.search(str(row["concert_type"] or "")))
+        for artist in (acts.get(row["id"]) or [None]) if festival else [row["artist"]]:
+            shows.append(
+                {
+                    "id": row["id"],
+                    "artist": artist or row["artist"],
+                    "artist_key": name_key(artist or row["artist"]),
+                    "festival": row["artist"] if festival else None,
+                    "needs_acts": festival and artist is None,
+                    "felt": _felt(row, rating),
+                    "noted_at": row["noted_at"],
+                    "tour": row["tour_name"],
+                    "day": row["concert_date"],
+                    "venue": row["venue"],
+                    "attended": row["status"] == "Attended",
+                    "score": float(rating) if rating is not None else None,
+                    "has_album": not (
+                        sources.NO_ALBUM.search(kind) or sources.NOT_THE_ARTIST.search(billing)
+                    ),
+                    "has_tour": not sources.NO_TOUR.search(str(row["concert_type"] or "")),
+                }
+            )
     return shows
+
+
+def _album_shows(shows: list[dict]) -> list[dict]:
+    return [show for show in shows if show["has_album"] and not show["needs_acts"]]
 
 
 def _known(connection, rest: AccountData, shows: list[dict]) -> dict[str, Any]:
@@ -104,7 +136,7 @@ def _known(connection, rest: AccountData, shows: list[dict]) -> dict[str, Any]:
     matches = connection.execute(
         """
         select artist_key, show_date, s.album_id, s.source, s.source_name, s.source_url,
-               s.refresh_id, s.next_attempt_at <= now() as due
+               s.played, s.refresh_id, s.next_attempt_at <= now() as due
         from public.encore_show_albums s
         join (select distinct * from unnest(%s::text[], %s::date[]) as w(artist_key, show_date)) w
             using (artist_key, show_date)
@@ -140,6 +172,7 @@ def _known(connection, rest: AccountData, shows: list[dict]) -> dict[str, Any]:
     journal = connection.execute(
         """
         select a.id, a.title, a.artist, r.overall_score,
+               r.updated_at as reviewed_at, r.status,
                coalesce(r.status = 'published' or r.overall_score is not null, false) as reviewed
         from public.albums a
         join public.library_albums l on l.album_id = a.id and l.library_id = %(library)s
@@ -152,7 +185,7 @@ def _known(connection, rest: AccountData, shows: list[dict]) -> dict[str, Any]:
     return {
         "matches": {(row["artist_key"], row["show_date"]): row for row in matches},
         "agreed": {(row["artist_key"], row["show_date"]): row["album_id"] for row in agreed},
-        "answers": {row["concert_id"]: row for row in answers},
+        "answers": {(row["concert_id"], row["artist_key"]): row for row in answers},
         "dismissed": {
             row["album_id"] for row in answers if row["answer"] in ("dismissed", "known")
         },
@@ -175,8 +208,8 @@ def _entry(show: dict, known: dict[str, Any], today: date) -> Optional[dict[str,
     """What to say about one show, or None when there is no album yet."""
     key = (show["artist_key"], show["day"])
     match = known["matches"].get(key) or {}
-    answer = known["answers"].get(show["id"])
-    if answer and (answer["artist_key"], answer["show_date"]) != key:
+    answer = known["answers"].get((show["id"], show["artist_key"]))
+    if answer and answer["show_date"] != show["day"]:
         answer = None  # The show was edited since.
     if answer and answer["corrected"]:
         album_id, source = answer["album_id"], "you"
@@ -194,6 +227,8 @@ def _entry(show: dict, known: dict[str, Any], today: date) -> Optional[dict[str,
     return {
         "concert_id": show["id"],
         "artist": show["artist"],
+        "artist_key": show["artist_key"],
+        "festival": show["festival"],
         "tour": show["tour"],
         "date": show["day"],
         "venue": show["venue"],
@@ -246,21 +281,40 @@ def _in_order(shows: list[dict], today: date) -> list[dict]:
 def up_next(background: BackgroundTasks, rest: AccountData = Depends(commercial_account)):
     """Up to six albums, one per artist, and the one worth a card on Home."""
     today = local_today()
+    with rest._connection() as connection:
+        shows = _shows(connection, rest)
+        known = _known(connection, rest, _album_shows(shows))
+    entries, waiting = show_entries(shows, known, today)
+    look_up(rest, background, waiting, today)
+    prompt = card(entries, today)
+    return {
+        "entries": entries,
+        "prompt": prompt["concert_id"] if prompt else None,
+        "looking": bool(waiting),
+    }
+
+
+def card(entries: list[dict[str, Any]], today: date) -> Optional[dict[str, Any]]:
+    return next((entry for entry in entries if _worth_a_card(entry, today)), None)
+
+
+def show_entries(
+    shows: list[dict], known: dict[str, Any], today: date
+) -> tuple[list[dict[str, Any]], list[dict]]:
+    """Albums from their shows, and the shows whose album is still to be looked up."""
     entries: list[dict[str, Any]] = []
     waiting: list[dict] = []
     seen_artists: set[str] = set()
     seen_albums: set[int] = set()
-    with rest._connection() as connection:
-        shows = [show for show in _shows(connection, rest) if show["has_album"]]
-        walk = _in_order(shows, today)
-        known = _known(connection, rest, walk)
+    seen_festivals: set[UUID] = set()
+    walk = _in_order(_album_shows(shows), today)
     saved = {concert for concert, answer in known["answers"].items() if answer["answer"] == "saved"}
-    walk.sort(key=lambda show: show["id"] not in saved)
+    walk.sort(key=lambda show: (show["id"], show["artist_key"]) not in saved)
     for show in walk[:MAX_WALK]:
         if len(entries) + len(waiting) >= UP_NEXT:
             break
-        if show["artist_key"] in seen_artists:
-            continue
+        if show["artist_key"] in seen_artists or show["id"] in seen_festivals:
+            continue  # A festival suggests one album at a time.
         entry = _entry(show, known, today)
         if entry is None:
             if _waiting(show, known):
@@ -272,14 +326,10 @@ def up_next(background: BackgroundTasks, rest: AccountData = Depends(commercial_
             continue
         seen_albums.add(album_id)
         seen_artists.add(show["artist_key"])
+        if show["festival"]:
+            seen_festivals.add(show["id"])
         entries.append(entry)
-    _look_up(rest, background, waiting, today)
-    prompt = next((entry for entry in entries if _worth_a_card(entry, today)), None)
-    return {
-        "entries": entries,
-        "prompt": prompt["concert_id"] if prompt else None,
-        "looking": bool(waiting),
-    }
+    return entries, waiting
 
 
 def _worth_a_card(entry: dict[str, Any], today: date) -> bool:
@@ -292,11 +342,35 @@ def _worth_a_card(entry: dict[str, Any], today: date) -> bool:
     )
 
 
-def _one(connection, rest: AccountData, concert_id: UUID) -> dict:
+def _at(connection, rest: AccountData, concert_id: UUID) -> list[dict]:
     shows = _shows(connection, rest, concert_id)
     if not shows:
         raise HTTPException(404, "Concert not found")
-    return shows[0]
+    return shows
+
+
+def _one(connection, rest: AccountData, concert_id: UUID, artist: Optional[str] = None) -> dict:
+    shows = _at(connection, rest, concert_id)
+    return next((show for show in shows if show["artist_key"] == artist), shows[0])
+
+
+def _page(shows: list[dict], known: dict[str, Any], today: date) -> dict[str, Any]:
+    """One show. For a festival, the first act whose album has no answer yet."""
+    ready = _album_shows(shows)
+    entries = [(show, _entry(show, known, today)) for show in ready]
+    entry = next(
+        (entry for _, entry in entries if entry and not entry["answer"] and not entry["reviewed"]),
+        next((entry for _, entry in entries if entry), None),
+    )
+    missing = [show for show, found in entries if found is None and _waiting(show, known)]
+    first = shows[0]
+    return {
+        "entry": entry,
+        "looking": entry is None and bool(missing),
+        "has_album": first["has_album"],
+        "festival": first["festival"],
+        "acts": [show["artist"] for show in ready] if first["festival"] else [],
+    }
 
 
 @router.get("/{concert_id}")
@@ -307,13 +381,56 @@ def show_album(
 ):
     today = local_today()
     with rest._connection() as connection:
-        show = _one(connection, rest, concert_id)
-        known = _known(connection, rest, [show])
-    entry = _entry(show, known, today)
-    looking = show["has_album"] and entry is None and _waiting(show, known)
-    if show["has_album"] and _waiting(show, known):
-        _look_up(rest, background, [show], today)
-    return {"entry": entry, "looking": looking, "has_album": show["has_album"]}
+        shows = _at(connection, rest, concert_id)
+        if connection.execute(
+            "select 1 from public.encore_taste_settings where member_id = %s and not suggestions",
+            (rest.member.user_id,),
+        ).fetchone():
+            return {
+                "entry": None,
+                "looking": False,
+                "has_album": False,
+                "festival": None,
+                "acts": [],
+            }
+        known = _known(connection, rest, shows)
+    look_up(rest, background, [s for s in _album_shows(shows) if _waiting(s, known)], today)
+    return _page(shows, known, today)
+
+
+class ActsWrite(StrictAlbumInput):
+    acts: list[Annotated[str, Field(min_length=1, max_length=160)]] = Field(max_length=30)
+
+
+@router.put("/{concert_id}/acts")
+def set_acts(
+    concert_id: UUID,
+    payload: ActsWrite,
+    background: BackgroundTasks,
+    rest: AccountData = Depends(commercial_account),
+):
+    """Who they saw at a festival, so each act can have its own album."""
+    today = local_today()
+    acts = list({name_key(act): act.strip() for act in payload.acts if act.strip()}.values())
+    with rest._connection() as connection:
+        if not _one(connection, rest, concert_id)["festival"]:
+            raise HTTPException(422, "Only a festival has a list of acts")
+        if acts:
+            connection.execute(
+                "insert into public.encore_festival_acts (member_id, concert_id, acts) "
+                "values (%s, %s, %s) on conflict (member_id, concert_id) "
+                "do update set acts = excluded.acts",
+                (rest.member.user_id, concert_id, acts),
+            )
+        else:
+            connection.execute(
+                "delete from public.encore_festival_acts where member_id = %s and concert_id = %s",
+                (rest.member.user_id, concert_id),
+            )
+        shows = _at(connection, rest, concert_id)
+        known = _known(connection, rest, shows)
+    look_up(rest, background, [s for s in _album_shows(shows) if _waiting(s, known)], today)
+    return _page(shows, known, today)
 
 
 # --- Answers and corrections ---
@@ -331,10 +448,10 @@ def _album_row(row: dict[str, Any]) -> dict[str, Any]:
 
 
 @router.get("/{concert_id}/choices")
-def choices(concert_id: UUID, rest: AccountData = Depends(commercial_account)):
+def choices(concert_id: UUID, artist: str = "", rest: AccountData = Depends(commercial_account)):
     """The artist's own albums, newest first, for putting a wrong match right."""
     with rest._connection() as connection:
-        show = _one(connection, rest, concert_id)
+        show = _one(connection, rest, concert_id, artist)
         rows = connection.execute(
             """
             select a.* from public.encore_catalog_albums a
@@ -373,7 +490,7 @@ def answer(
 ):
     today = local_today()
     with rest._connection() as connection:
-        show = _one(connection, rest, concert_id)
+        show = _one(connection, rest, concert_id, payload.artist_key)
         if not connection.execute(
             "select 1 from public.encore_catalog_albums where album_id = %s limit 1",
             (payload.album_id,),
@@ -385,13 +502,12 @@ def answer(
                 (member_id, concert_id, artist_key, show_date, album_id, corrected, answer)
             values (%(member)s, %(concert)s, %(artist)s, %(day)s, %(album)s,
                     %(corrected)s, %(answer)s)
-            on conflict (member_id, concert_id) do update set
+            on conflict (member_id, concert_id, artist_key) do update set
                 -- Answering about an album they picked keeps it picked.
                 corrected = excluded.corrected or (mine.corrected
                     and mine.album_id = excluded.album_id
-                    and mine.artist_key = excluded.artist_key
                     and mine.show_date = excluded.show_date),
-                artist_key = excluded.artist_key, show_date = excluded.show_date,
+                show_date = excluded.show_date,
                 album_id = excluded.album_id, answer = excluded.answer, updated_at = now()
             """,
             {
@@ -404,14 +520,15 @@ def answer(
                 "answer": payload.answer,
             },
         )
-        known = _known(connection, rest, [show])
-    return {"entry": _entry(show, known, today), "looking": False, "has_album": show["has_album"]}
+        shows = _at(connection, rest, concert_id)
+        known = _known(connection, rest, shows)
+    return _page(shows, known, today)
 
 
 # --- Looking things up, in the background ---
 
 
-def _look_up(rest: AccountData, background: BackgroundTasks, shows: list[dict], today: date):
+def look_up(rest: AccountData, background: BackgroundTasks, shows: list[dict], today: date):
     """Claim a few shows so only one request looks each of them up, then answer straight away."""
     if not shows:
         return
@@ -478,7 +595,7 @@ def _work(rest: AccountData, refresh_id: UUID, shows: list[dict], today: date) -
 def _finish(rest, refresh_id, show, match: Optional[dict[str, Any]], again: str) -> None:
     found = (
         ", album_id = %(album_id)s, source = %(source)s, source_name = %(source_name)s, "
-        "source_url = %(source_url)s, checked_at = now()"
+        "source_url = %(source_url)s, played = %(played)s, checked_at = now()"
         if match
         else ""
     )
@@ -492,6 +609,7 @@ def _finish(rest, refresh_id, show, match: Optional[dict[str, Any]], again: str)
                 "artist_key": show["artist_key"],
                 "day": show["day"],
                 "refresh": refresh_id,
+                "played": None,
                 **(match or {}),
             },
         )

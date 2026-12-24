@@ -29,6 +29,10 @@ OWN_DATA = {
         "member_id",
         "concert_id, album_id, corrected, answer, updated_at",
     ),
+    "festival_acts": ("encore_festival_acts", "member_id", "concert_id, acts"),
+    "taste_settings": ("encore_taste_settings", "member_id", "*"),
+    "suggestions": ("encore_suggestions", "member_id", "*"),
+    "listening_summary": ("encore_listening", "member_id", "*"),
     "follows": ("encore_follows", "follower_id", "author_id"),
     "concert_posts": (
         "friend_posts",

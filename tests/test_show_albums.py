@@ -395,11 +395,37 @@ def test_an_outage_is_retried_later_and_never_breaks_a_page(shows, monkeypatch):
     assert row == (None, True)
 
 
-def test_festivals_skip_the_tour_step(shows):
-    concert = shows.add("visitor", "Loved Artist", -5, score=9, type="Festival")
-    shows.get("visitor", concert)
-    assert shows.lookups[0][2] is False
-    assert shows.get("visitor", concert)["entry"]["guess"]
+def test_a_festival_asks_who_they_saw(shows):
+    concert = shows.add("visitor", "Big Weekend", -5, score=9, type="Festival")
+    page = shows.get("visitor", concert)
+    assert page["festival"] == "Big Weekend" and page["acts"] == [] and page["entry"] is None
+    assert not page["looking"] and shows.lookups == []
+
+    path = f"{PATH}/{concert}/acts"
+    acts = {"acts": ["Loved Artist", "Second Act", "loved artist"]}
+    headers = shows.headers["visitor"]
+    assert shows.client.put(path, headers=headers, json=acts).json()["looking"]
+    assert {row[0] for row in shows.lookups} == {"loved artist", "Second Act"}
+    assert all(row[2] is False for row in shows.lookups)  # A festival is not a tour.
+    page = shows.get("visitor", concert)
+    first = page["entry"]
+    assert first["guess"] and first["festival"] == "Big Weekend" and len(page["acts"]) == 2
+
+    # Only one of its albums is suggested at a time. Answering brings up the next act.
+    assert len(shows.get("visitor")["entries"]) == 1
+    page = shows.put(
+        "visitor",
+        concert,
+        album_id=first["album"]["id"],
+        artist_key=first["artist_key"],
+        answer="dismissed",
+    ).json()
+    assert page["entry"]["artist"] != first["artist"]
+
+    assert shows.client.put(path, headers=headers, json={"acts": []}).json()["acts"] == []
+    plain = shows.add("visitor", "Loved Artist", -9, score=9)
+    refused = shows.client.put(f"{PATH}/{plain}/acts", headers=headers, json=acts)
+    assert refused.status_code == 422
 
 
 def test_moving_a_show_looks_it_up_again(shows):

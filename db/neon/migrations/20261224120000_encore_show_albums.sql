@@ -33,6 +33,7 @@ create table if not exists public.encore_show_albums (
     source text check (source in ('tour', 'setlist', 'recent', 'known')),
     source_name text,
     source_url text,
+    played bigint[],
     checked_at timestamptz,
     next_attempt_at timestamptz not null default '-infinity',
     refresh_id uuid,
@@ -49,12 +50,20 @@ create table if not exists public.encore_show_album_answers (
     corrected boolean not null default false,
     answer text check (answer in ('seen', 'saved', 'known', 'dismissed')),
     updated_at timestamptz not null default now(),
-    primary key (member_id, concert_id)
+    primary key (member_id, concert_id, artist_key)
 );
 create index if not exists encore_show_album_answers_show_idx
     on public.encore_show_album_answers (artist_key, show_date) where corrected;
 
-revoke all on public.encore_artists, public.encore_catalog_albums, public.encore_show_albums,
+-- Who a member saw at a festival. Each act then gets its own album.
+create table if not exists public.encore_festival_acts (
+    member_id uuid not null references public.app_members(user_id),
+    concert_id uuid not null references public.concerts(id),
+    acts text[] not null check (cardinality(acts) between 1 and 30),
+    primary key (member_id, concert_id)
+);
+
+revoke all on public.encore_festival_acts, public.encore_artists, public.encore_catalog_albums, public.encore_show_albums,
     public.encore_show_album_answers from public;
 
 commit;

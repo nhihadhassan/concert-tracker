@@ -29,6 +29,7 @@ from backend.encore_curation import METROS, preferences
 from backend.encore_request_limits import limit_requests
 from backend.library_models import ConcertCreate
 from backend.library_routes import create_concert
+from backend.local_time import local_today
 from backend.settings import get_settings
 
 router = APIRouter(prefix="/v1/encore", tags=["encore"])
@@ -228,10 +229,14 @@ def discover(
     saved_only: bool = False,
     rest: AccountData = Depends(commercial_account),
 ):
+    # Taste reads the shared parts of this file, so it is loaded here and not at the top.
+    from backend.encore_taste_routes import gather, notice
+
     if not get_settings().ticketmaster_api_key:
         return {"configured": False, "entries": [], "checked_at": None}
     member = rest.member.user_id
     with rest._connection() as connection:
+        mine = gather(connection, rest, local_today())
         profile = preferences(connection, member)
         preference_rows = connection.execute(
             """
@@ -334,7 +339,7 @@ def discover(
             for value, field in ((city, "city"), (venue, "venue"), (festival, "title"))
         ):
             continue
-        rank, reason = 0, None
+        rank, reason, score = 0, None, None
         related_to = interested_genres.get((row["genre"] or "").casefold())
         if artist_state == "interested":
             rank, reason = 6, "Artist you’re interested in"
@@ -350,12 +355,19 @@ def discover(
             rank, reason = 1, "Favorite genre"
         elif related_to and related_to.casefold() != row["artist"].casefold():
             rank, reason = 1, f"Same genre as {related_to}"
+        if rank < 4 and mine.settings["suggestions"]:
+            liked, why, given = notice(mine.music, mine.taste, row["artist"])
+            if why:
+                own = mine.taste.artists.get(mine.music.refs(row["artist"])[0])
+                rank, reason, score = (3 if own else 2) + liked, why, given
+            elif liked < 0:
+                rank, reason = -1, None
         source_unavailable = row["status"] in {"cancelled", "canceled", "postponed"}
         source_venue = _venue_label(row["venue"], row["city"])
         plan_key = (row["id"], row["date"], source_venue)
         friend_count = 0 if source_unavailable else friend_counts.get(plan_key, 0)
         if friend_count and rank < 5:
-            reason = f"{friend_count} friend{'s' if friend_count != 1 else ''} going"
+            reason, score = f"{friend_count} friend{'s' if friend_count != 1 else ''} going", None
             rank = 5
         linked = journal.get(row["id"])
         needs_review = bool(
@@ -373,6 +385,7 @@ def discover(
                 {
                     **row,
                     "reason": reason,
+                    "reason_score": score,
                     "friend_count": friend_count,
                     "saved": state == "saved",
                     "artist_state": artist_state,

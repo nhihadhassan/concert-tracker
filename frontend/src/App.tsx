@@ -10,8 +10,8 @@ import { EncoreStatus } from './components/EncoreStatus'
 import { OpeningStage } from './components/show/OpeningStage'
 import { LibrarySwitch } from './components/LibrarySwitch'
 import { HelpChat } from './components/HelpChat'
-import { AlbumPrompt } from './components/encore/ShowAlbum'
-import { AlbumSuggestionContext, journalAlbumId, showAlbumsKey, type AlbumSuggestions, type ShowAlbumEntry } from './components/encore/showAlbums'
+import { AfterAlbum, AlbumPrompt } from './components/encore/ShowAlbum'
+import { AlbumSuggestionContext, journalAlbumId, showAlbumsKey, type AlbumSuggestions, type SuggestedAlbum } from './components/encore/showAlbums'
 import { useHeaderBadges } from './components/social/useHeaderBadges'
 import { Welcome } from './components/Welcome'
 import { SiteFooter } from './components/SiteFooter'
@@ -85,6 +85,7 @@ const BackupRestoreDialog = lazy(() => import('./components/BackupRestoreDialog'
 const StatsDashboard = lazy(() => import('./components/StatsDashboard').then((module) => ({
   default: module.StatsDashboard,
 })))
+const TastePage = lazy(() => import('./components/encore/TastePage').then((module) => ({ default: module.TastePage })))
 const WrappedScrapbook = lazy(() => import('./components/scrapbook/WrappedScrapbook').then((module) => ({ default: module.WrappedScrapbook })))
 
 const LiveWrapped = lazy(() => import('./components/LiveWrapped').then((module) => ({
@@ -329,6 +330,8 @@ function ConcertDashboard({ member }: DashboardProps) {
   const [albumQuery, setAlbumQuery] = useState('')
   const [justRated, setJustRated] = useState<string | null>(null)
   const closeAlbumPrompt = useCallback(() => setJustRated(null), [])
+  const [justScored, setJustScored] = useState<string | null>(null)
+  const closeAfterAlbum = useCallback(() => setJustScored(null), [])
   const [albumSaving, setAlbumSaving] = useState(false)
   const [albumError, setAlbumError] = useState('')
   const stageEditorOpener = useRef<HTMLButtonElement>(null)
@@ -885,6 +888,7 @@ function ConcertDashboard({ member }: DashboardProps) {
       await Promise.all([albumCloud.refetch(), refreshSuggestions()])
       navigate({ kind: 'album-detail', albumId: album.id, editing: false }, true)
       flashNotice(response.message, response.message.includes('published'))
+      if (previewScope && review.status === 'published' && review.overall_score != null) setJustScored(album.id)
     } catch (error) {
       setAlbumError(error instanceof Error ? error.message : 'The album review could not be saved.')
     } finally {
@@ -901,7 +905,7 @@ function ConcertDashboard({ member }: DashboardProps) {
   }
 
   /** The suggested album in this journal, or the album search when Spotify has no clear match. */
-  const suggestedAlbum = async (entry: ShowAlbumEntry) => {
+  const suggestedAlbum = async (entry: SuggestedAlbum) => {
     const id = await journalAlbumId(entry, albumCloud.albums)
     if (!id) {
       openAlbumSearch(`${entry.album.title} ${entry.album.artist}`)
@@ -911,13 +915,13 @@ function ConcertDashboard({ member }: DashboardProps) {
     return fresh.data?.albums.find((album) => album.id === id) ?? null
   }
 
-  const reviewSuggested = async (entry: ShowAlbumEntry) => {
+  const reviewSuggested = async (entry: SuggestedAlbum) => {
     const album = await suggestedAlbum(entry)
     if (!album) return
     navigate({ kind: 'album-detail', albumId: album.id, editing: !entry.reviewed })
   }
 
-  const scoreSuggested = async (entry: ShowAlbumEntry, score: number) => {
+  const scoreSuggested = async (entry: SuggestedAlbum, score: number) => {
     const album = await suggestedAlbum(entry)
     if (!album) return
     // Words they already started stay a draft until they publish them.
@@ -931,6 +935,7 @@ function ConcertDashboard({ member }: DashboardProps) {
     })
     await Promise.all([albumCloud.refetch(), refreshSuggestions()])
     flashNotice(`${album.title} scored ${score} out of 10`, true)
+    setJustScored(album.id)
   }
 
   const suggestions: AlbumSuggestions | null = previewScope
@@ -995,6 +1000,7 @@ function ConcertDashboard({ member }: DashboardProps) {
       case 'messages': return <Messages key={preview.chatId ?? 'inbox'} scope={previewScope} chatId={preview.chatId} concerts={library?.concerts ?? []} />
       case 'media': return <Media scope={previewScope} concertId={preview.concertId}
         concert={library?.concerts.find((row) => row.id === preview.concertId)} />
+      case 'taste': return <TastePage scope={previewScope} />
       case 'profile': return <Profile scope={previewScope} handle={preview.handle} setup={preview.setup} admin={preview.admin} memberId={member.user_id} memberName={member.display_name} concerts={personalConcerts}
         libraryConcerts={library?.concerts ?? []} albums={albumCloud.albums} />
     }
@@ -1059,8 +1065,9 @@ function ConcertDashboard({ member }: DashboardProps) {
       {cloud.conflict ? <Suspense fallback={null}><ConflictDialog conflict={cloud.conflict} onDiscard={() => void cloud.discardConflict()} onRetry={() => void cloud.retryConflict()} /></Suspense> : null}
       {showBackToTop ? <button className="site-back-to-top" type="button" aria-label="Back to top" onClick={() => window.scrollTo({ top: 0, behavior: stageMotionDisabled ? 'auto' : 'smooth' })}><ArrowUp size={15} aria-hidden="true" /><span>Top</span></button> : null}
       {justRated && route.kind !== 'detail' ? <AlbumPrompt key={justRated} concertId={justRated} onClose={closeAlbumPrompt} /> : null}
+      {justScored && !(route.kind === 'album-detail' && route.editing) ? <AfterAlbum key={justScored} albumId={justScored} onClose={closeAfterAlbum} /> : null}
       {member.library_id ? <HelpChat /> : null}
-      {member.library_id && library ? <Welcome userId={member.user_id} name={member.display_name} eligible={library.concerts.length === 0 && (route.kind === 'stage' || route.kind === 'concerts')} friends={Boolean(member.friends_enabled)} paused={dialogOpen} onAddShow={openNew} onAdded={() => void cloud.refetch()} /> : null}
+      {member.library_id && library ? <Welcome scope={previewScope} userId={member.user_id} name={member.display_name} eligible={library.concerts.length === 0 && (route.kind === 'stage' || route.kind === 'concerts')} friends={Boolean(member.friends_enabled)} paused={dialogOpen} onAddShow={openNew} onAdded={() => void cloud.refetch()} /> : null}
       <AnimatePresence>{notice ? <m.div className={`toast${notice.celebratory ? ' toast-celebration' : ''}`} role="status" initial={{ opacity: 0, y: 12, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8 }} transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}>{notice.celebratory ? <Sparkles size={18} /> : <CheckCircle2 size={18} />}{notice.message}{notice.action ? <button type="button" className="toast-action" onClick={notice.action.run}>{notice.action.label}</button> : null}</m.div> : null}</AnimatePresence>
     </div>
     </AlbumSuggestionContext>

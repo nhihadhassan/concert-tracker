@@ -301,6 +301,27 @@
 .show-album-up-next li button:hover img { filter: brightness(1.15); }
 .app .show-album-looking { margin: 0 0 32px; color: #bbb0be; }
 
+.show-album-up-next header { display: flex; flex-wrap: wrap; gap: 0 24px; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.app .show-album-up-next header h3 { margin: 0; }
+.show-album-up-next header p { display: flex; gap: 24px; margin: 0; }
+.app .show-album-reason { margin-top: 12px; margin-bottom: 6px; font-size: 0.9375rem; line-height: 1.45; }
+
+/* The other two, once an album has a score. */
+.show-album-others { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 20px; margin: 18px 0 0; padding: 14px 0 0; border-top: 1px solid #ffffff24; list-style: none; }
+.app .show-album-others button { display: grid; grid-template-columns: 60px minmax(0, 1fr); gap: 12px; align-items: start; width: 100%; padding: 4px 0; border: 0; color: var(--cue-cream); background: none; font: inherit; text-align: left; cursor: pointer; }
+.show-album-others :is(strong, small) { display: block; overflow-wrap: anywhere; }
+.show-album-others strong { font-size: 0.875rem; line-height: 1.25; }
+.show-album-others small { margin-top: 2px; color: var(--cue-muted); font-size: 0.75rem; line-height: 1.35; }
+.app .show-album-others button:hover strong { color: #ffcca6; }
+
+/* Which acts they saw at a festival. */
+.show-album-acts { margin-top: 14px; }
+.show-album-acts label { display: block; margin-bottom: 8px; color: var(--cue-muted); font-size: 0.875rem; }
+.show-album-acts > div { display: flex; gap: 12px; }
+.app .show-album .show-album-acts input { flex: 1; min-width: 0; max-width: 420px; height: 46px; margin: 0; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--cue-cream) 30%, transparent); border-radius: 3px; color: var(--cue-cream); background: transparent; font: 400 1rem/1 var(--font-body); }
+.show-album-acts ul { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0 0 12px; padding: 0; list-style: none; }
+.app .show-album-acts li button { display: inline-flex; gap: 6px; align-items: center; min-height: 44px; padding: 0; border: 0; color: var(--cue-cream); background: none; font: 600 0.9375rem/1 var(--font-body); cursor: pointer; }
+
 @media (max-width: 900px) {
   .show-album-up-next ul {
     grid-template-columns: none;
@@ -332,6 +353,12 @@
     padding: 20px 18px 14px;
   }
   .app dialog.show-album-dialog { padding: 26px 20px; }
+}
+
+@media (max-width: 520px) {
+  .show-album-others { grid-template-columns: minmax(0, 1fr); margin-top: 8px; padding-top: 10px; }
+  .show-album-others small + small { display: none; }
+  .app .show-album-prompt { max-height: calc(100dvh - 130px); overflow: auto; }
 }
 
 @media (prefers-reduced-motion: reduce) {

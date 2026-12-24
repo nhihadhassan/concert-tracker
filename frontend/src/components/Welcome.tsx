@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Check } from 'lucide-react'
 import { apiRequest } from '../lib/api'
+import { ArtistPicker } from './encore/ArtistPicker'
 import { BackstagePass, Record, ShowScene, Ticket } from './show/ShowScene'
 import './Welcome.css'
 
-type Step = 'welcome' | 'show' | 'friends' | 'done'
+type Step = 'welcome' | 'show' | 'friends' | 'artists' | 'done'
 
 /** Shows the inviter picked as ones they went to with this person. */
 interface SharedShows {
@@ -15,6 +16,8 @@ interface SharedShows {
 const night = new Intl.DateTimeFormat('en-CA', { month: 'short', day: 'numeric', year: 'numeric' })
 
 interface WelcomeProps {
+  /** Set when this account gets album suggestions, which adds the artist step. */
+  scope?: string | null
   userId: string
   name: string
   /** A new account: its own library, with nothing in it yet. Read once, on the first render. */
@@ -29,7 +32,7 @@ interface WelcomeProps {
 
 const seenKey = (userId: string) => `encore-welcome:${userId}`
 
-export function Welcome({ userId, name, eligible, friends, paused, onAddShow, onAdded }: WelcomeProps) {
+export function Welcome({ scope, userId, name, eligible, friends, paused, onAddShow, onAdded }: WelcomeProps) {
   const [step, setStep] = useState<Step | null>(() => eligible && !localStorage.getItem(seenKey(userId)) ? 'welcome' : null)
   const [handle, setHandle] = useState('')
   const [saved, setSaved] = useState<string | null>(null)
@@ -40,6 +43,7 @@ export function Welcome({ userId, name, eligible, friends, paused, onAddShow, on
   const visible = step !== null && !paused
   const [shared, setShared] = useState<SharedShows | null>(null)
   const [missed, setMissed] = useState<string[]>([])
+  const [picked, setPicked] = useState(0)
   const asking = step !== null
 
   useEffect(() => {
@@ -72,7 +76,7 @@ export function Welcome({ userId, name, eligible, friends, paused, onAddShow, on
 
   if (!visible) return null
 
-  const steps: Step[] = friends ? ['welcome', 'show', 'friends'] : ['welcome', 'show']
+  const steps: Step[] = ['welcome', 'show', ...(friends ? ['friends' as const] : []), ...(scope ? ['artists' as const] : [])]
   const remember = () => localStorage.setItem(seenKey(userId), '1')
   const finish = () => {
     remember()
@@ -82,10 +86,12 @@ export function Welcome({ userId, name, eligible, friends, paused, onAddShow, on
     remember()
     setStep('done')
   }
-  const afterShow = () => friends ? setStep('friends') : celebrate()
+  const afterFriends = () => scope ? setStep('artists') : celebrate()
+  const afterShow = () => friends ? setStep('friends') : afterFriends()
   const first = name.split(' ')[0]
   const chosen = shared?.shows.filter((show) => !missed.includes(show.id)) ?? []
   const suggesting = step === 'show' && shared !== null
+  const wide = suggesting || step === 'artists'
 
   const addShared = async () => {
     setBusy(true)
@@ -108,7 +114,7 @@ export function Welcome({ userId, name, eligible, friends, paused, onAddShow, on
     setError('')
     try {
       await apiRequest('/v1/friends/profile', { method: 'PUT', body: JSON.stringify({ handle }) })
-      celebrate()
+      afterFriends()
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not save that handle.')
     } finally {
@@ -119,9 +125,9 @@ export function Welcome({ userId, name, eligible, friends, paused, onAddShow, on
   return (
     <dialog ref={dialog} className="welcome" aria-labelledby="welcome-title" onCancel={(event) => { event.preventDefault(); finish() }}>
       <ShowScene burst={step === 'done'}>
-        <div className="welcome-stage" data-list={suggesting || undefined}>
+        <div className="welcome-stage" data-list={wide || undefined} data-wall={step === 'artists' || undefined}>
           {step === 'done' ? null : <p className="welcome-count">{steps.indexOf(step) + 1} of {steps.length}<span aria-hidden="true">{steps.map((item) => <i key={item} data-on={steps.indexOf(item) <= steps.indexOf(step)} />)}</span></p>}
-          {suggesting ? null : <div className="welcome-prop" key={`prop-${step}`}>
+          {wide ? null : <div className="welcome-prop" key={`prop-${step}`}>
             {step === 'show' ? <Record /> : step === 'friends' ? <BackstagePass name={name} handle={saved ?? handle} /> : <Ticket line={step === 'done' ? 'Doors are open' : 'Your ticket in'} name={first} />}
           </div>}
           <div className="welcome-body" key={`${step}-${suggesting}`}>
@@ -166,14 +172,19 @@ export function Welcome({ userId, name, eligible, friends, paused, onAddShow, on
               {error ? <p className="welcome-error" role="alert">{error}</p> : null}
               <div className="welcome-actions">
                 {saved
-                  ? <button type="button" className="welcome-primary" onClick={celebrate}>Done</button>
-                  : <><button type="submit" className="welcome-primary" disabled={busy}>Save and finish</button><button type="button" onClick={celebrate}>Skip</button></>}
+                  ? <button type="button" className="welcome-primary" onClick={afterFriends}>{scope ? 'Next' : 'Done'}</button>
+                  : <><button type="submit" className="welcome-primary" disabled={busy}>{scope ? 'Save handle' : 'Save and finish'}</button><button type="button" onClick={afterFriends}>Skip</button></>}
               </div>
-            </form> : <>
+            </form> : step === 'artists' && scope ? <ArtistPicker scope={scope} onDone={(count) => { setPicked(count ?? 0); celebrate() }} heading={(counter) => <>
+              <h2 id="welcome-title" ref={heading} tabIndex={-1}>Who do you<br />listen to?</h2>
+              <p>Tap an artist and similar ones slide in. {counter}</p>
+            </>} /> : <>
               <h2 id="welcome-title" ref={heading} tabIndex={-1}>You’re in.</h2>
+              {picked ? <p>Your first albums are waiting.</p> : null}
               <p>Questions or ideas? Use the chat button in the bottom corner.</p>
               <div className="welcome-actions">
                 <button type="button" className="welcome-primary" onClick={finish}>Open Encore</button>
+                {picked ? <a href="/?view=albums" onClick={remember}>See your albums</a> : null}
               </div>
             </>}
           </div>

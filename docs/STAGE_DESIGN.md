@@ -122,7 +122,9 @@ Paths below are relative to the repository root.
 | `frontend/src/components/AppHeader.tsx` and `frontend/src/components/AppHeader.css` | Shared centered header, navigation, actions, and bundled display-font declaration. |
 | `frontend/src/components/stage/fonts/` | Shared display font and its OFL license. |
 | `frontend/src/lib/stageTransition.ts` | Feature-detected native artwork transition and cleanup of temporary transition names. |
-| `frontend/src/components/encore/ShowAlbum.tsx`, `showAlbums.ts` and `showAlbum.css` | The album behind a show: one card on Home, a section in show details, one prompt after a rating, and Up next on Albums. Guesses are labelled, and every album can be corrected. |
+| `frontend/src/components/encore/ShowAlbum.tsx`, `showAlbums.ts` and `showAlbum.css` | The album behind a show: one card on Home, a section in show details, one prompt after a rating, and Up next on Albums. Guesses are labelled, and every album can be corrected. Festivals ask who the member saw. |
+| `frontend/src/components/encore/ArtistPicker.tsx` | “Who do you listen to?”: the last sign-up step and a dialog on Albums. Sleeves stand in for artist photos, which Encore does not have. |
+| `frontend/src/components/encore/TastePage.tsx` and `taste.css` | `/?view=taste`: top artists with their evidence, styles, decades, removed artists, the three switches, the listening summary and starting over. |
 | `frontend/src/components/ConcertDetail.tsx` and `ConcertDetailOverlay.tsx` | Shared detail UI with an optional cinematic presentation; preserve Classic defaults. |
 | `frontend/src/hooks/useCinematicMotion.ts` | Shared reduced-motion, pause, visibility, and scene state. |
 | `frontend/src/components/cinematic/CinematicMotion.tsx` | Shared motion provider and toggle. |
@@ -158,7 +160,7 @@ bundled Stage typeface, cream type, warm lighting, and near-black surfaces in bo
   the full rankings. **Render every supplied ranking in descending rating order, including zero;
   never restore the old 12-row limit.** Preserve the server's ranks and personal/shared scope.
   Each ranked artist links to its concert. Retain year comparisons, archive health/edit actions,
-  Spotify listening and range controls, recent plays, new releases, both lyric breakdowns,
+  both lyric breakdowns,
   monthly heatmap, artists, venues, genres, and archive stories. Section links use native anchors;
   hash navigation must not reset scrolling through the query-string router.
 - **Live Recap (`/?view=recap`; the old `/?view=wrapped` link still opens it):** manually controlled chapters for the period overview, highest-rated show, first
@@ -192,7 +194,7 @@ summaries. Classic remains at `/?view=classic`, preserving its compact compositi
 featured ticket while using the approved Stage colour and typography treatment.
 
 Use the shared motion preference on every companion surface, pause ambient motion offscreen,
-and keep the complete content usable when motion is disabled. Do not hide Spotify or lyric
+and keep the complete content usable when motion is disabled. Do not hide lyric
 errors by removing their sections. Keep dense panels inside 320px/390px layouts; check actual
 panel bounds as well as document overflow because clipped containers can hide oversized grids.
 

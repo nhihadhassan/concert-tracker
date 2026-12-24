@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useConcertRating } from '../../hooks/useConcertRating'
 import { Bookmark, CalendarPlus, ExternalLink, EyeOff, Users } from 'lucide-react'
 import { apiRequest } from '../../lib/api'
 import { ArtistFeedback, ArtistFeedbackStatus } from './ArtistPreferences'
@@ -18,6 +19,7 @@ import {
   useEvents,
   useNearbyShows,
   type ConcertEntry,
+  discoverReason,
   type Filters,
 } from './discovery'
 
@@ -119,6 +121,7 @@ function useReleases(scope: string, artist: string, start = '', end = '', includ
 }
 
 function ConcertCards({ entries, scope }: { entries: ConcertEntry[]; scope: string }) {
+  const rating = useConcertRating()
   const cache = useQueryClient()
   const artistActions = useArtistActions(scope)
   const [actionError, setActionError] = useState('')
@@ -175,7 +178,7 @@ function ConcertCards({ entries, scope }: { entries: ConcertEntry[]; scope: stri
                 {entry.title !== entry.artist ? <p>{entry.title}</p> : null}
                 {entry.reason || entry.distance_km != null ? (
                   <p className="discover-source">
-                    {[entry.reason, entry.distance_km != null ? `${entry.distance_km} km` : null]
+                    {[discoverReason(entry, rating.format), entry.distance_km != null ? `${entry.distance_km} km` : null]
                       .filter(Boolean)
                       .join(' · ')}
                   </p>
@@ -411,6 +414,7 @@ export function UpcomingConcerts({
   days: number
   onDaysChange: (days: number) => void
 }) {
+  const rating = useConcertRating()
   const result = useNearbyShows(scope, days)
   const artistActions = useArtistActions(scope)
   const shows = result.data?.entries.slice(0, 4) ?? []
@@ -442,7 +446,7 @@ export function UpcomingConcerts({
                 subtitle={<ConcertCardMeta venue={show.venue} date={show.date} />}
               />
               <DateCue date={show.date} />
-              {show.reason ? <p className="discover-source">{show.reason}</p> : null}
+              {show.reason ? <p className="discover-source">{discoverReason(show, rating.format)}</p> : null}
               <ArtistFeedback entry={show} actions={artistActions} icons />
             </article>
           ))}

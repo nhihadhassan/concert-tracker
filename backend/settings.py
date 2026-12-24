@@ -31,7 +31,6 @@ class Settings:
     public_user_display_name: str = "Owner"
     spotify_client_id: str = ""
     spotify_client_secret: str = ""
-    spotify_redirect_uri: str = ""
     genius_access_token: str = ""
     tavily_api_key: str = ""
     gemini_api_key: str = ""
@@ -56,12 +55,6 @@ class Settings:
         publishable key stays as a fallback for fixture and local setups.
         """
         return self.supabase_secret_key or self.supabase_publishable_key
-
-    @property
-    def spotify_configured(self) -> bool:
-        return bool(
-            self.spotify_client_id and self.spotify_client_secret and self.spotify_redirect_uri
-        )
 
     @classmethod
     def from_environment(cls) -> "Settings":
@@ -96,7 +89,6 @@ class Settings:
             public_user_display_name=os.getenv("PUBLIC_USER_DISPLAY_NAME", "Owner").strip(),
             spotify_client_id=os.getenv("SPOTIFY_CLIENT_ID", "").strip(),
             spotify_client_secret=os.getenv("SPOTIFY_CLIENT_SECRET", "").strip(),
-            spotify_redirect_uri=os.getenv("SPOTIFY_REDIRECT_URI", "").strip(),
             genius_access_token=os.getenv("GENIUS_ACCESS_TOKEN", "").strip(),
             tavily_api_key=os.getenv("TAVILY_API_KEY", "").strip(),
             gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),

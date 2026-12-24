@@ -5,22 +5,28 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { ConcertRatingContext } from '../../hooks/useConcertRating'
 import { apiRequest, importSpotifyAlbum, searchSpotifyAlbums } from '../../lib/api'
 import type { Album, SpotifyAlbumOption } from '../../types'
-import { AlbumPrompt, DetailAlbum, HomeAlbumCard, UpNext } from './ShowAlbum'
-import { AlbumSuggestionContext, journalAlbumId, pickRelease, untilShow, type ShowAlbumEntry } from './showAlbums'
+import { AfterAlbum, AlbumPrompt, DetailAlbum, HomeAlbumCard, UpNext } from './ShowAlbum'
+import { AlbumSuggestionContext, journalAlbumId, pickRelease, untilShow, type AfterPage, type ShowAlbumEntry, type ShowAlbumPage, type TastePick, type UpNextPage } from './showAlbums'
 
 vi.mock('../../lib/api', () => ({ apiRequest: vi.fn(), importSpotifyAlbum: vi.fn(), searchSpotifyAlbums: vi.fn() }))
 
 const album = (id: number, title: string, artist = 'Don Toliver') =>
   ({ id, title, artist, released: '2026-01-29', artwork_url: null, store_url: `https://music.apple.com/ca/album/${id}` })
 const entry = (changes: Partial<ShowAlbumEntry> = {}): ShowAlbumEntry => ({
-  concert_id: 'c1', artist: 'Don Toliver', tour: null, date: '2026-12-10', venue: 'Scotiabank Arena', when: 'after',
+  concert_id: 'c1', artist: 'Don Toliver', artist_key: 'dontoliver', festival: null, tour: null, date: '2026-12-10', venue: 'Scotiabank Arena', when: 'after',
   show_score: 9.8, album: album(2, 'OCTANE'), source: 'tour', source_name: 'Octane World Tour',
   source_url: 'https://en.wikipedia.org/wiki/Octane_World_Tour', guess: false, answer: null,
   journal_album_id: null, reviewed: false, album_score: null, ...changes,
 })
 
-let page: { entries: ShowAlbumEntry[]; prompt: string | null; looking: boolean }
-let single: { entry: ShowAlbumEntry | null; looking: boolean; has_album: boolean }
+const pick = (changes: Partial<TastePick> = {}): TastePick => ({
+  album: album(7, 'The College Dropout', 'Kanye West'), kind: 'classic', reason: 'You gave Travis Scott {score}. A classic Kanye West album.',
+  show_score: 9.4, answer: null, journal_album_id: null, ...changes,
+})
+
+let page: UpNextPage
+let single: ShowAlbumPage
+let after: AfterPage
 const onReview = vi.fn(async () => {})
 const onScore = vi.fn(async () => {})
 const onNotice = vi.fn()
@@ -40,12 +46,13 @@ beforeAll(() => {
   HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); this.dispatchEvent(new Event('close')) }
 })
 beforeEach(() => {
-  page = { entries: [entry()], prompt: 'c1', looking: false }
-  single = { entry: entry(), looking: false, has_album: true }
+  page = { enabled: true, learning: false, entries: [entry()], picks: [], prompt: 'c1', looking: false }
+  after = { feeling: 'high', picks: [pick(), pick({ album: album(8, 'Rodeo', 'Travis Scott'), reason: 'More from Travis Scott.', show_score: null })] }
+  single = { entry: entry(), looking: false, has_album: true, festival: null, acts: [] }
   vi.mocked(apiRequest).mockImplementation(async (path: string) =>
-    path.endsWith('/choices') ? { albums: [album(3, 'NITROUS'), album(2, 'OCTANE')] }
+    path.includes('/choices') ? { albums: [album(3, 'NITROUS'), album(2, 'OCTANE')] }
       : path.includes('/search') ? { albums: [album(9, 'Right One', 'Someone')] }
-        : path.endsWith('/show-albums') ? page : single)
+        : path.endsWith('/up-next') ? page : path.includes('/after/') ? after : single)
 })
 afterEach(() => vi.clearAllMocks())
 
@@ -76,8 +83,8 @@ it('saves for later and turns an album down', async () => {
   await waitFor(() => expect(screen.getByRole('button', { name: 'Not for me' })).toBeEnabled())
   fireEvent.click(screen.getByRole('button', { name: 'Not for me' }))
   await waitFor(() => expect(written()).toEqual([
-    ['/v1/encore/show-albums/c1', { album_id: 2, answer: 'saved' }],
-    ['/v1/encore/show-albums/c1', { album_id: 2, answer: 'dismissed' }],
+    ['/v1/encore/show-albums/c1', { artist_key: 'dontoliver', album_id: 2, answer: 'saved' }],
+    ['/v1/encore/show-albums/c1', { artist_key: 'dontoliver', album_id: 2, answer: 'dismissed' }],
   ]))
 })
 
@@ -106,7 +113,7 @@ it('puts a wrong album right from the artist’s list or a search', async () => 
   fireEvent.change(search, { target: { value: 'right one' } })
   fireEvent.submit(search.closest('form')!)
   fireEvent.click(await within(picker).findByRole('button', { name: /Right One/ }))
-  await waitFor(() => expect(written()).toEqual([['/v1/encore/show-albums/c1', { album_id: 9, corrected: true }]]))
+  await waitFor(() => expect(written()).toEqual([['/v1/encore/show-albums/c1', { artist_key: 'dontoliver', album_id: 9, corrected: true }]]))
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Which album?' })).toBeNull())
 })
 
@@ -116,7 +123,7 @@ it('calls a guess a guess, and offers a choice when there is no album', async ()
   expect(await screen.findByText('Best guess: their newest album at the time')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Not for me' })).toBeNull()
   unmount()
-  single = { entry: null, looking: false, has_album: true }
+  single = { ...single, entry: null }
   show(<DetailAlbum concertId="c1" upcoming={false} />)
   expect(await screen.findByRole('button', { name: 'Pick one' })).toBeInTheDocument()
 })
@@ -126,7 +133,7 @@ it('prompts once after a good show, never after a poor one', async () => {
   const { unmount } = show(<AlbumPrompt concertId="c1" onClose={onClose} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Close' }))
   expect(onClose).toHaveBeenCalled()
-  await waitFor(() => expect(written()).toEqual([['/v1/encore/show-albums/c1', { album_id: 2, answer: 'seen' }]]))
+  await waitFor(() => expect(written()).toEqual([['/v1/encore/show-albums/c1', { artist_key: 'dontoliver', album_id: 2, answer: 'seen' }]]))
   unmount()
   for (const changes of [{ show_score: 4 }, { reviewed: true }, { answer: 'seen' as const }, { show_score: null }]) {
     vi.mocked(apiRequest).mockClear()
@@ -149,6 +156,64 @@ it('lists Up next and opens one with its answers', async () => {
   const dialog = screen.getByRole('dialog')
   expect(within(dialog).getByRole('link', { name: /Listen/ })).toHaveAttribute('href', 'https://music.apple.com/ca/album/5')
   expect(within(dialog).queryByRole('button', { name: 'Save for later' })).toBeNull()
+})
+
+it('fills Up next from their taste, with the true reason and four answers', async () => {
+  page = { ...page, entries: [], picks: [pick(), pick({ album: album(8, 'Rodeo', 'Travis Scott'), answer: 'saved' })] }
+  show(<UpNext />)
+  const row = await screen.findByRole('region', { name: 'Up next' })
+  expect(row).toHaveTextContent('You gave Travis Scott 94. A classic Kanye West album.')
+  fireEvent.click(within(row).getByRole('button', { name: /College Dropout/ }))
+  const dialog = screen.getByRole('dialog', { name: 'A classic' })
+  for (const name of ['I know it', 'Save', 'Later', 'Not for me']) expect(within(dialog).getByRole('button', { name })).toBeEnabled()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Later' }))
+  await waitFor(() => expect(written()).toEqual([['/v1/encore/taste/suggestions/7', { answer: 'later' }]]))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+})
+
+it('invites someone with nothing yet to pick artists, and stays quiet when turned off', async () => {
+  page = { ...page, entries: [], prompt: null, learning: true }
+  const { unmount } = show(<UpNext />)
+  expect(await screen.findByRole('button', { name: 'Pick artists' })).toBeInTheDocument()
+  unmount()
+  page = { ...page, enabled: false, picks: [pick()] }
+  vi.mocked(apiRequest).mockClear()
+  const { container } = show(<UpNext />)
+  await waitFor(() => expect(apiRequest).toHaveBeenCalled())
+  expect(container).toBeEmptyDOMElement()
+})
+
+it('suggests what to hear after a score, and lets another lead', async () => {
+  const onClose = vi.fn()
+  const { unmount } = show(<AfterAlbum albumId="a1" onClose={onClose} />)
+  const panel = await screen.findByRole('region', { name: 'Hear this next' })
+  fireEvent.click(within(panel).getByRole('button', { name: /Rodeo/ }))
+  expect(within(panel).getByRole('button', { name: /College Dropout/ })).toBeInTheDocument()
+  fireEvent.click(within(panel).getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(written()).toEqual([['/v1/encore/taste/suggestions/8', { answer: 'saved' }]]))
+  await waitFor(() => expect(onClose).toHaveBeenCalled())
+  unmount()
+  after = { feeling: 'low', picks: [] }
+  vi.mocked(apiRequest).mockClear()
+  const { container } = show(<AfterAlbum albumId="a2" onClose={onClose} />)
+  await waitFor(() => expect(apiRequest).toHaveBeenCalled())
+  expect(container).toBeEmptyDOMElement()
+})
+
+it('asks who they saw at a festival instead of guessing one album', async () => {
+  single = { ...single, entry: null, festival: 'Rolling Loud Toronto', acts: [] }
+  const { unmount } = show(<DetailAlbum concertId="c1" upcoming={false} />)
+  const section = await screen.findByRole('region', { name: 'Who did you see?' })
+  const field = within(section).getByRole('textbox')
+  fireEvent.change(field, { target: { value: 'Future, Don Toliver ' } })
+  fireEvent.submit(field.closest('form')!)
+  await waitFor(() => expect(written()).toEqual([['/v1/encore/show-albums/c1/acts', { acts: ['Future', 'Don Toliver'] }]]))
+  unmount()
+  vi.mocked(apiRequest).mockClear()
+  single = { ...single, entry: entry(), acts: ['Future', 'Don Toliver'] }
+  show(<DetailAlbum concertId="c1" upcoming={false} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Remove Future' }))
+  await waitFor(() => expect(written()).toEqual([['/v1/encore/show-albums/c1/acts', { acts: ['Don Toliver'] }]]))
 })
 
 it('counts down to a show in plain words', () => {

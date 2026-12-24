@@ -1,0 +1,450 @@
+# Albums worth hearing at least once, by style. Edit freely: one "Artist | Album" per line.
+# After editing, run scripts/build_music_atlas.py so each one is checked against the real catalog.
+
+[rap]
+Kanye West | The College Dropout
+Kanye West | Late Registration
+Kanye West | Graduation
+Kanye West | My Beautiful Dark Twisted Fantasy
+JAY-Z | The Blueprint
+JAY-Z | Reasonable Doubt
+JAY-Z | The Black Album
+Nas | Illmatic
+The Notorious B.I.G. | Ready to Die
+The Notorious B.I.G. | Life After Death
+2Pac | All Eyez On Me
+2Pac | Me Against the World
+Dr. Dre | The Chronic
+Dr. Dre | 2001
+Snoop Dogg | Doggystyle
+Eminem | The Marshall Mathers LP
+Eminem | The Eminem Show
+50 Cent | Get Rich or Die Tryin'
+OutKast | Aquemini
+OutKast | Stankonia
+OutKast | ATLiens
+OutKast | Speakerboxxx/The Love Below
+A Tribe Called Quest | The Low End Theory
+A Tribe Called Quest | Midnight Marauders
+Wu-Tang Clan | Enter the Wu-Tang (36 Chambers)
+GZA | Liquid Swords
+Raekwon | Only Built 4 Cuban Linx
+Mobb Deep | The Infamous
+De La Soul | 3 Feet High and Rising
+Public Enemy | It Takes a Nation of Millions to Hold Us Back
+Beastie Boys | Paul's Boutique
+Beastie Boys | Licensed to Ill
+Run-DMC | Raising Hell
+N.W.A. | Straight Outta Compton
+Ice Cube | Death Certificate
+Missy Elliott | Supa Dupa Fly
+Missy Elliott | Miss E... So Addictive
+Lil' Kim | Hard Core
+Common | Be
+The Roots | Things Fall Apart
+Black Star | Mos Def & Talib Kweli Are Black Star
+Mos Def | Black On Both Sides
+MF DOOM | MM..FOOD
+Madvillain | Madvillainy
+J Dilla | Donuts
+UGK | Ridin' Dirty
+Scarface | The Fix
+Three 6 Mafia | Mystic Stylez
+Clipse | Hell Hath No Fury
+Lil Wayne | Tha Carter II
+Lil Wayne | Tha Carter III
+T.I. | King
+Young Jeezy | Let's Get It: Thug Motivation 101
+Gucci Mane | The State vs. Radric Davis
+Kid Cudi | Man On the Moon: The End of Day
+Drake | Take Care
+Drake | Nothing Was the Same
+Kendrick Lamar | good kid, m.A.A.d city
+Kendrick Lamar | To Pimp a Butterfly
+Kendrick Lamar | DAMN.
+J. Cole | 2014 Forest Hills Drive
+Travis Scott | Rodeo
+Travis Scott | ASTROWORLD
+Future | DS2
+Young Thug | Barter 6
+Chance the Rapper | Coloring Book
+A$AP Rocky | LONG.LIVE.A$AP
+Tyler, The Creator | Flower Boy
+Tyler, The Creator | IGOR
+Earl Sweatshirt | Some Rap Songs
+Danny Brown | Atrocity Exhibition
+Vince Staples | Summertime '06
+Nicki Minaj | The Pinkprint
+Cardi B | Invasion of Privacy
+Playboi Carti | Die Lit
+Mac Miller | Swimming
+Pusha T | DAYTONA
+Dizzee Rascal | Boy in da Corner
+Skepta | Konnichiwa
+Dave | PSYCHODRAMA
+Little Simz | Sometimes I Might Be Introvert
+The Streets | Original Pirate Material
+
+[rnb]
+Lauryn Hill | The Miseducation of Lauryn Hill
+D'Angelo | Voodoo
+D'Angelo | Brown Sugar
+Erykah Badu | Baduizm
+Erykah Badu | Mama's Gun
+Maxwell | Maxwell's Urban Hang Suite
+Mary J. Blige | My Life
+Mary J. Blige | What's the 411?
+TLC | CrazySexyCool
+Aaliyah | Aaliyah
+Aaliyah | One in a Million
+Janet Jackson | The Velvet Rope
+Janet Jackson | Rhythm Nation 1814
+Destiny's Child | The Writing's on the Wall
+Beyoncé | Lemonade
+Beyoncé | 4
+Usher | Confessions
+Usher | 8701
+Alicia Keys | The Diary of Alicia Keys
+Sade | Love Deluxe
+Sade | Diamond Life
+Frank Ocean | Blonde
+Frank Ocean | channel ORANGE
+The Weeknd | House of Balloons
+The Weeknd | After Hours
+SZA | Ctrl
+SZA | SOS
+Solange | A Seat at the Table
+Miguel | Kaleidoscope Dream
+Brandy | Full Moon
+Amerie | Touch
+Ne-Yo | In My Own Words
+Jazmine Sullivan | Heaux Tales
+Daniel Caesar | Freudian
+Bryson Tiller | T R A P S O U L
+PARTYNEXTDOOR | PARTYNEXTDOOR TWO
+Stevie Wonder | Songs in the Key of Life
+Stevie Wonder | Innervisions
+Stevie Wonder | Talking Book
+Marvin Gaye | What's Going On
+Marvin Gaye | I Want You
+Curtis Mayfield | Superfly
+Al Green | I'm Still in Love with You
+Aretha Franklin | I Never Loved a Man the Way I Love You
+Aretha Franklin | Lady Soul
+Otis Redding | Otis Blue: Otis Redding Sings Soul
+Isaac Hayes | Hot Buttered Soul
+Bill Withers | Still Bill
+Donny Hathaway | Everything Is Everything
+Sly & The Family Stone | There's a Riot Goin' On
+Earth, Wind & Fire | That's the Way of the World
+Funkadelic | Maggot Brain
+Prince | Purple Rain
+Prince | Sign O' the Times
+Prince | 1999
+Whitney Houston | Whitney
+Amy Winehouse | Back to Black
+Amy Winehouse | Frank
+Anita Baker | Rapture
+Luther Vandross | Never Too Much
+
+[pop]
+Michael Jackson | Thriller
+Michael Jackson | Off the Wall
+Michael Jackson | Bad
+Madonna | Ray of Light
+Madonna | Like a Prayer
+ABBA | Arrival
+Whitney Houston | Whitney Houston
+Mariah Carey | Daydream
+Mariah Carey | The Emancipation of Mimi
+Britney Spears | Blackout
+Justin Timberlake | FutureSex/LoveSounds
+Nelly Furtado | Loose
+Robyn | Body Talk
+Lady Gaga | The Fame Monster
+Lady Gaga | Born This Way
+Rihanna | ANTI
+Rihanna | Good Girl Gone Bad
+Taylor Swift | 1989
+Taylor Swift | Red
+Taylor Swift | folklore
+Lorde | Melodrama
+Lorde | Pure Heroine
+Lana Del Rey | Born to Die
+Lana Del Rey | Norman Fucking Rockwell!
+Carly Rae Jepsen | E•MO•TION
+Ariana Grande | thank u, next
+Ariana Grande | Sweetener
+Dua Lipa | Future Nostalgia
+Billie Eilish | WHEN WE ALL FALL ASLEEP, WHERE DO WE GO?
+Olivia Rodrigo | SOUR
+Harry Styles | Harry's House
+Charli xcx | Pop 2
+Charli xcx | how i'm feeling now
+Adele | 21
+Kylie Minogue | Fever
+George Michael | Faith
+Cyndi Lauper | She's So Unusual
+Kate Bush | Hounds of Love
+Fiona Apple | When the Pawn...
+Fiona Apple | Tidal
+Alanis Morissette | Jagged Little Pill
+Avril Lavigne | Let Go
+Paramore | Riot!
+Katy Perry | Teenage Dream
+Björk | Homogenic
+Björk | Post
+
+[rock]
+The Beatles | Abbey Road
+The Beatles | Revolver
+The Beatles | Rubber Soul
+The Rolling Stones | Exile On Main St.
+The Rolling Stones | Let It Bleed
+Led Zeppelin | Led Zeppelin IV
+Pink Floyd | The Dark Side of the Moon
+Pink Floyd | Wish You Were Here
+Fleetwood Mac | Rumours
+Fleetwood Mac | Tusk
+David Bowie | The Rise and Fall of Ziggy Stardust and the Spiders from Mars
+David Bowie | Low
+Queen | A Night at the Opera
+Bruce Springsteen | Born to Run
+Bruce Springsteen | Nebraska
+The Beach Boys | Pet Sounds
+The Velvet Underground | The Velvet Underground & Nico
+Jimi Hendrix | Are You Experienced
+Jimi Hendrix | Electric Ladyland
+The Doors | The Doors
+The Who | Who's Next
+Creedence Clearwater Revival | Cosmo's Factory
+Steely Dan | Aja
+Eagles | Hotel California
+Tom Petty | Wildflowers
+U2 | Achtung Baby
+U2 | The Joshua Tree
+Guns N' Roses | Appetite for Destruction
+Nirvana | Nevermind
+Nirvana | In Utero
+Pearl Jam | Ten
+Soundgarden | Superunknown
+Alice In Chains | Dirt
+Red Hot Chili Peppers | Blood Sugar Sex Magik
+Rage Against the Machine | Rage Against the Machine
+Green Day | Dookie
+Green Day | American Idiot
+blink-182 | Enema of the State
+My Chemical Romance | The Black Parade
+Linkin Park | Hybrid Theory
+Foo Fighters | The Colour and the Shape
+Queens of the Stone Age | Songs for the Deaf
+The White Stripes | Elephant
+The Clash | London Calling
+Ramones | Ramones
+Talking Heads | Remain in Light
+Blondie | Parallel Lines
+Patti Smith | Horses
+Television | Marquee Moon
+AC/DC | Back in Black
+Tool | Lateralus
+
+[indie]
+Radiohead | OK Computer
+Radiohead | In Rainbows
+Radiohead | Kid A
+The Strokes | Is This It
+Arctic Monkeys | Whatever People Say I Am, That's What I'm Not
+Arctic Monkeys | AM
+Arcade Fire | Funeral
+Tame Impala | Currents
+Tame Impala | Lonerism
+Vampire Weekend | Modern Vampires of the City
+MGMT | Oracular Spectacular
+Gorillaz | Demon Days
+Oasis | (What's the Story) Morning Glory?
+Blur | Parklife
+Pulp | Different Class
+The Smiths | The Queen Is Dead
+Joy Division | Unknown Pleasures
+New Order | Power, Corruption & Lies
+The Cure | Disintegration
+Depeche Mode | Violator
+Pixies | Doolittle
+Sonic Youth | Daydream Nation
+My Bloody Valentine | Loveless
+Slowdive | Souvlaki
+Cocteau Twins | Heaven or Las Vegas
+Mazzy Star | So Tonight That I Might See
+Jeff Buckley | Grace
+Elliott Smith | Either/Or
+Neutral Milk Hotel | In the Aeroplane Over the Sea
+Pavement | Slanted and Enchanted
+The Smashing Pumpkins | Siamese Dream
+Weezer | Weezer (Blue Album)
+Hole | Live Through This
+PJ Harvey | Stories from the City, Stories from the Sea
+Yeah Yeah Yeahs | Fever to Tell
+Interpol | Turn On the Bright Lights
+The National | Boxer
+Beach House | Teen Dream
+Bon Iver | For Emma, Forever Ago
+Sufjan Stevens | Illinois
+Phoebe Bridgers | Punisher
+Mitski | Be the Cowboy
+Mac DeMarco | Salad Days
+Death Cab for Cutie | Transatlanticism
+Modest Mouse | The Moon & Antarctica
+LCD Soundsystem | Sound of Silver
+The xx | xx
+Alvvays | Antisocialites
+Broken Social Scene | You Forgot It in People
+
+[metal]
+Metallica | Master of Puppets
+Metallica | Ride the Lightning
+Black Sabbath | Paranoid
+Iron Maiden | The Number of the Beast
+Slayer | Reign in Blood
+Megadeth | Rust in Peace
+Judas Priest | British Steel
+Pantera | Vulgar Display of Power
+System of a Down | Toxicity
+Slipknot | Slipknot
+Deftones | White Pony
+Deftones | Around the Fur
+Korn | Korn
+Mastodon | Leviathan
+Gojira | From Mars to Sirius
+Deafheaven | Sunbather
+Opeth | Blackwater Park
+Bring Me the Horizon | Sempiternal
+
+[electronic]
+Daft Punk | Discovery
+Daft Punk | Homework
+Daft Punk | Random Access Memories
+Aphex Twin | Selected Ambient Works 85-92
+Boards of Canada | Music Has the Right to Children
+Massive Attack | Mezzanine
+Portishead | Dummy
+The Chemical Brothers | Dig Your Own Hole
+The Prodigy | The Fat of the Land
+Moby | Play
+Air | Moon Safari
+Justice | Cross
+Burial | Untrue
+Kraftwerk | Trans-Europe Express
+Disclosure | Settle
+Flume | Skin
+deadmau5 | For Lack of a Better Name
+Skrillex | Quest For Fire
+Jamie xx | In Colour
+Caribou | Swim
+Four Tet | Rounds
+Kaytranada | 99.9%
+Underworld | dubnobasswithmyheadman
+Röyksopp | Melody A.M.
+SOPHIE | OIL OF EVERY PEARL'S UN-INSIDES
+Avicii | True
+Swedish House Mafia | Until Now
+
+[country]
+Johnny Cash | At Folsom Prison
+Dolly Parton | Jolene
+Willie Nelson | Red Headed Stranger
+Shania Twain | Come On Over
+The Chicks | Wide Open Spaces
+Garth Brooks | No Fences
+Kacey Musgraves | Golden Hour
+Chris Stapleton | Traveller
+Sturgill Simpson | Metamodern Sounds in Country Music
+Zach Bryan | American Heartbreak
+Miranda Lambert | Platinum
+Lucinda Williams | Car Wheels On a Gravel Road
+Tyler Childers | Purgatory
+Emmylou Harris | Wrecking Ball
+
+[folk]
+Joni Mitchell | Blue
+Bob Dylan | Highway 61 Revisited
+Bob Dylan | Blood on the Tracks
+Neil Young | Harvest
+Neil Young | After the Gold Rush
+Leonard Cohen | Songs of Leonard Cohen
+Carole King | Tapestry
+Simon & Garfunkel | Bridge Over Troubled Water
+Nick Drake | Pink Moon
+Tracy Chapman | Tracy Chapman
+Fleet Foxes | Fleet Foxes
+Van Morrison | Astral Weeks
+Cat Stevens | Tea for the Tillerman
+Mumford & Sons | Sigh No More
+Noah Kahan | Stick Season
+
+[kpop]
+BTS | LOVE YOURSELF 轉 'Tear'
+BTS | WINGS
+BLACKPINK | THE ALBUM
+BIGBANG | MADE
+SHINee | Odd
+EXO | EXODUS
+Red Velvet | The Perfect Red Velvet
+f(x) | 4 Walls
+TWICE | Eyes Wide Open
+Girls' Generation | The Boys
+IU | Palette
+SEVENTEEN | An Ode
+Stray Kids | NOEASY
+aespa | Armageddon
+NewJeans | Get Up
+G-DRAGON | COUP D'ETAT
+LE SSERAFIM | UNFORGIVEN
+
+[latin]
+Bad Bunny | Un Verano Sin Ti
+Bad Bunny | YHLQMDLG
+Daddy Yankee | Barrio Fino
+Shakira | ¿Dónde Están los Ladrones?
+ROSALÍA | EL MAL QUERER
+ROSALÍA | MOTOMAMI
+Buena Vista Social Club | Buena Vista Social Club
+Santana | Abraxas
+Selena | Amor Prohibido
+Calle 13 | Entren Los Que Quieran
+J Balvin | Vibras
+KAROL G | MAÑANA SERÁ BONITO
+Peso Pluma | GÉNESIS
+Café Tacvba | Re
+Romeo Santos | Fórmula, Vol. 1
+Natalia Lafourcade | Hasta la Raíz
+
+[jazz]
+Miles Davis | Kind of Blue
+Miles Davis | Bitches Brew
+John Coltrane | A Love Supreme
+Charles Mingus | Mingus Ah Um
+Herbie Hancock | Head Hunters
+Nina Simone | Pastel Blues
+Billie Holiday | Lady in Satin
+Dave Brubeck | Time Out
+Kamasi Washington | The Epic
+Robert Glasper | Black Radio
+Norah Jones | Come Away With Me
+BADBADNOTGOOD | IV
+
+[world]
+Bob Marley & The Wailers | Exodus
+Bob Marley & The Wailers | Catch a Fire
+Toots & The Maytals | Funky Kingston
+Sean Paul | Dutty Rock
+Damian "Jr. Gong" Marley | Welcome to Jamrock
+Fela Kuti | Zombie
+Burna Boy | African Giant
+Burna Boy | Twice as Tall
+Wizkid | Made In Lagos
+Tems | Born in the Wild
+Rema | Rave & Roses
+Paul Simon | Graceland
+M.I.A. | Kala
+M.I.A. | Arular
+Tinariwen | Aman Iman

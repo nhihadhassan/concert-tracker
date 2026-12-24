@@ -54,7 +54,7 @@
 }
 .welcome .welcome-error { color: #ff9d9d; }
 .welcome-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
-.welcome-actions button {
+.welcome-actions :is(button, a) {
   min-height: 48px;
   padding: 0 20px;
   border: 1px solid #ffffff4d;
@@ -65,6 +65,7 @@
   font-weight: 700;
   cursor: pointer;
 }
+.welcome-actions a { display: inline-flex; align-items: center; text-decoration: none; }
 .welcome-actions .welcome-primary { border-color: #f0dfd1; color: #21141a; background: #f0dfd1; box-shadow: 0 8px 30px #ff714966; }
 .welcome-actions button:disabled { opacity: 0.6; }
 .welcome button:focus-visible, .welcome input:focus-visible { outline: 2px solid #ffc79c; outline-offset: 2px; }
@@ -94,3 +95,8 @@
 .welcome-shows button[aria-pressed='true'] i { border-color: #ef7a55; color: #21141a; background: #ef7a55; }
 .welcome-shows button[aria-pressed='false'] { opacity: 0.6; }
 @media (min-width: 900px) { .welcome-stage[data-list] { grid-template-columns: minmax(0, 40rem); justify-content: center; } }
+
+/* The artist wall is wider, and its buttons stay in reach. */
+.welcome-stage[data-wall] h2 { font-size: clamp(2.6rem, 11vw, 5.4rem); }
+.welcome-stage[data-wall] { --picker-floor: #0b090e; padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+@media (min-width: 900px) { .welcome-stage[data-wall] { grid-template-columns: minmax(0, 58rem); } }

@@ -15,27 +15,54 @@ export interface CatalogAlbum {
 
 export type AlbumAnswer = 'seen' | 'saved' | 'known' | 'dismissed'
 
-export interface ShowAlbumEntry {
+/** Any album Encore suggests, whatever the reason. */
+export interface SuggestedAlbum {
+  album: CatalogAlbum
+  journal_album_id: string | null
+  reviewed?: boolean
+}
+
+export interface ShowAlbumEntry extends SuggestedAlbum {
   concert_id: string
   artist: string
+  artist_key: string
+  /** The festival's name, when this act was part of one. */
+  festival: string | null
   tour: string | null
   date: string
   venue: string
   when: 'before' | 'after'
   show_score: number | null
-  album: CatalogAlbum
   source: 'tour' | 'setlist' | 'recent' | 'known' | 'you' | 'members'
   source_name: string | null
   source_url: string | null
   guess: boolean
   answer: AlbumAnswer | null
-  journal_album_id: string | null
   reviewed: boolean
   album_score: number | null
 }
 
+/** An album suggested because of what someone likes, not a single show. */
+export interface TastePick extends SuggestedAlbum {
+  kind: 'deeper' | 'classic' | 'meet' | 'new' | 'friend' | 'heard' | 'surprise' | 'night'
+  /** `{score}` stands for `show_score`, in the member's own scale. */
+  reason: string
+  show_score: number | null
+  answer: 'saved' | null
+}
+
+export type PickAnswer = 'later' | 'saved' | 'known' | 'dismissed'
+
+export interface AfterPage {
+  feeling: 'high' | 'middling' | 'low' | null
+  picks: TastePick[]
+}
+
 export interface UpNextPage {
+  enabled: boolean
+  learning: boolean
   entries: ShowAlbumEntry[]
+  picks: TastePick[]
   prompt: string | null
   looking: boolean
 }
@@ -44,14 +71,17 @@ export interface ShowAlbumPage {
   entry: ShowAlbumEntry | null
   looking: boolean
   has_album: boolean
+  festival: string | null
+  /** Who they saw there, when it was a festival. */
+  acts: string[]
 }
 
 /** What a suggestion can do. Null when suggestions are not part of this account. */
 export interface AlbumSuggestions {
   scope: string
-  onReview: (entry: ShowAlbumEntry) => Promise<void>
+  onReview: (entry: SuggestedAlbum) => Promise<void>
   /** Saves a score on its own, with no writing. */
-  onScore: (entry: ShowAlbumEntry, score: number) => Promise<void>
+  onScore: (entry: SuggestedAlbum, score: number) => Promise<void>
   onNotice: (message: string) => void
 }
 
@@ -69,7 +99,7 @@ const whileLooking = (query: { state: { data?: { looking: boolean }, dataUpdateC
 export const useUpNext = (scope: string | undefined) => useQuery({
   queryKey: [...showAlbumsKey(scope ?? ''), 'up-next'],
   enabled: Boolean(scope),
-  queryFn: () => previewRequest<UpNextPage>(scope!, '/show-albums'),
+  queryFn: () => previewRequest<UpNextPage>(scope!, '/taste/up-next'),
   refetchInterval: whileLooking,
 })
 
@@ -86,6 +116,7 @@ export function useAlbumAnswer(scope: string) {
     mutationFn: ({ concertId, ...body }: {
       concertId: string
       album_id: number
+      artist_key?: string
       corrected?: boolean
       answer?: AlbumAnswer | null
     }) => previewRequest<ShowAlbumPage>(scope, `/show-albums/${concertId}`, jsonWrite('PUT', body)),
@@ -93,6 +124,33 @@ export function useAlbumAnswer(scope: string) {
       client.setQueryData([...showAlbumsKey(scope), 'show', concertId], page)
       await client.invalidateQueries({ queryKey: showAlbumsKey(scope) })
     },
+  })
+}
+
+export function useActs(scope: string, concertId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (acts: string[]) =>
+      previewRequest<ShowAlbumPage>(scope, `/show-albums/${concertId}/acts`, jsonWrite('PUT', { acts })),
+    onSuccess: (page) => client.setQueryData([...showAlbumsKey(scope), 'show', concertId], page),
+  })
+}
+
+/** What to hear after an album they just scored. */
+export const useAfterAlbum = (scope: string, albumId: string) => useQuery({
+  queryKey: ['album-after', scope, albumId],
+  queryFn: () => previewRequest<AfterPage>(scope, `/taste/after/${albumId}`),
+  staleTime: Infinity,
+  gcTime: 0,
+  retry: false,
+})
+
+export function usePickAnswer(scope: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ album, answer }: { album: number; answer: PickAnswer }) =>
+      previewRequest(scope, `/taste/suggestions/${album}`, jsonWrite('PUT', { answer })),
+    onSuccess: () => client.invalidateQueries({ queryKey: showAlbumsKey(scope) }),
   })
 }
 
@@ -136,7 +194,7 @@ export function pickRelease(options: SpotifyAlbumOption[], album: Pick<CatalogAl
 }
 
 /** The album in the member's journal, added if it isn't there. Null when Spotify has no clear match. */
-export async function journalAlbumId(entry: ShowAlbumEntry, albums: Album[]) {
+export async function journalAlbumId(entry: SuggestedAlbum, albums: Album[]) {
   if (entry.journal_album_id) return entry.journal_album_id
   const mine = albums.find((album) => titleKey(album.title) === titleKey(entry.album.title) && sameArtist(album.artist, entry.album.artist))
   if (mine) return mine.id

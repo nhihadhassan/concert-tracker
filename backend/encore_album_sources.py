@@ -29,7 +29,7 @@ from backend.settings import get_settings
 WIKIPEDIA_URL = "https://en.wikipedia.org/w/api.php"
 APPLE_SEARCH_URL = "https://itunes.apple.com/search"
 APPLE_LOOKUP_URL = "https://itunes.apple.com/lookup"
-USER_AGENT = "Encore/1.0 (https://encore.nhihadhassan.ca/)"
+USER_AGENT = "MusicAlbumLookup/1.0"
 RECENT_DAYS = 548  # 18 months
 SETLIST_ALBUMS = 6
 MIN_SETLIST_SONGS = 4
@@ -45,6 +45,7 @@ NO_ALBUM = re.compile(
 )
 NOT_THE_ARTIST = re.compile(r"\b(tribute|candlelight)\b", re.IGNORECASE)
 NO_TOUR = re.compile(r"\b(festival|dj)\b", re.IGNORECASE)
+FESTIVAL = re.compile(r"\bfestival\b", re.IGNORECASE)
 
 _SINGLE = re.compile(r"\s+-\s+Single$", re.IGNORECASE)
 _EP = re.compile(r"\s+-\s+EP$", re.IGNORECASE)
@@ -459,6 +460,16 @@ def setlist_songs(artist: str, day: date) -> list[str]:
     return best
 
 
+def played_albums(songs: list[str], tracks: list[tuple[dict[str, Any], list[str]]]) -> list[int]:
+    """Every album they played from, most songs first."""
+    played = {_song_key(part) for song in songs for part in song.split(" / ")} - {""}
+    counted = [
+        (len(played & {_song_key(title) for title in titles}), album["album_id"])
+        for album, titles in tracks
+    ]
+    return [album for count, album in sorted(counted, key=lambda row: -row[0]) if count]
+
+
 def setlist_album(
     songs: list[str], tracks: list[tuple[dict[str, Any], list[str]]]
 ) -> Optional[dict[str, Any]]:
@@ -510,6 +521,7 @@ def match_show(
             }
     source = None
     album = None
+    played: list[int] = []
     if day <= today:
         songs = setlist_songs(artist["name"], day)
         if len(songs) >= MIN_SETLIST_SONGS:
@@ -518,7 +530,9 @@ def match_show(
                 for row in albums
                 if row["kind"] != "other" and row["released"] and row["released"] <= day
             ][:SETLIST_ALBUMS]
-            album = setlist_album(songs, [(row, songs_of(row)) for row in out])
+            tracks = [(row, songs_of(row)) for row in out]
+            album = setlist_album(songs, tracks)
+            played = played_albums(songs, tracks)
             source = "setlist"
     if not album:
         album, source = recent_album(artist["name"], albums, day), "recent"
@@ -529,4 +543,5 @@ def match_show(
         "source": source if album else None,
         "source_name": None,
         "source_url": None,
+        "played": played or None,
     }
