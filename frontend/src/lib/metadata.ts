@@ -6,7 +6,7 @@ const SITE_URL = 'https://concert-tracker-sepia.vercel.app'
 export const previewViews = ['home', 'activity', 'diary', 'discover', 'groups', 'messages', 'media', 'profile'] as const
 export type PreviewView = typeof previewViews[number]
 
-export type MetadataView = PreviewView | 'concerts' | 'stage' | 'albums' | 'album-detail' | 'stats' | 'wrapped' | 'scrapbook' | 'settings' | 'detail' | 'friends' | 'not-found'
+export type MetadataView = PreviewView | 'concerts' | 'stage' | 'albums' | 'album-detail' | 'stats' | 'recap' | 'scrapbook' | 'settings' | 'detail' | 'friends' | 'not-found'
 
 interface MetadataInput {
   album?: Album | null
@@ -76,8 +76,8 @@ export function buildPageMetadata({ album, concert, missing = false, privateLibr
   if (view === 'albums') return { canonical: absoluteUrl('/?view=albums'), description: 'Browse a shared album journal with personal reviews, scores, and track notes.', title: 'Encore | Albums' }
   if (view === 'stats') return { canonical: absoluteUrl('/?view=stats'), description: 'Explore concert attendance, ratings, venues, archive stories, and listening insights.', title: 'Encore | Stats' }
   if (view === 'settings') return { canonical: absoluteUrl('/?view=settings'), noindex: true, description: 'Choose how Encore displays concert ratings.', title: 'Encore | Settings' }
-  if (view === 'scrapbook') return { canonical: absoluteUrl('/?view=scrapbook'), noindex: true, description: 'Browse your yearly concert scrapbook.', title: 'Encore | Wrapped Scrapbook' }
-  if (view === 'wrapped') return { canonical: absoluteUrl('/?view=wrapped'), description: 'Revisit attended concerts through a personal live-music recap.', title: 'Encore | Live Recap' }
+  if (view === 'scrapbook') return { canonical: absoluteUrl('/?view=scrapbook'), noindex: true, description: 'Browse your yearly concert scrapbook.', title: 'Encore | Recap Scrapbook' }
+  if (view === 'recap') return { canonical: absoluteUrl('/?view=recap'), description: 'Revisit attended concerts through a personal live-music recap.', title: 'Encore | Live Recap' }
   return { canonical: absoluteUrl('/?view=classic'), noindex: true, description: 'Encore turns a personal concert archive into memories, insights, and yearly live recaps.', title: 'Encore | Concerts Classic' }
 }
 

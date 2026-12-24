@@ -181,7 +181,7 @@
 .app .companion-albums .album-empty-state h2 { font: 900 clamp(42px,7vw,90px)/1 var(--stage-type); text-transform: uppercase; }
 .app .companion-albums .album-shelf-copy :is(strong,span,small) { color: var(--text); }
 .app .companion-albums .album-shelf-copy :is(span,small) { color: var(--text-muted); }
-/* Wrapped: full-height chapters, with the complete recap beneath. */
+/* Live Recap: full-height chapters, with the complete recap beneath. */
 .app .companion-wrapped { --wrapped-ink: #f5eee7; --wrapped-muted: #c0b1bd; --wrapped-yellow: #ffd0ad; --wrapped-pink: #ffb38b; --wrapped-cyan: #e9b795; --wrapped-panel: #151218; --wrapped-line: #ffffff22; padding: 30px 6vw 65px; }
 .app .companion-wrapped .wrapped-header { margin-bottom: 25px; align-items: center; }
 .app .companion-wrapped .wrapped-header h2 { font: 900 30px var(--stage-type); letter-spacing: 0; margin-top: 8px; text-transform: uppercase; }

@@ -117,7 +117,7 @@ Paths below are relative to the repository root.
 | `frontend/src/components/stage/StageEmpty.tsx` and `stage-empty.css` | The first-visit Concerts page, for a library with no shows. |
 | `frontend/src/components/stage/StageReplay.tsx` | Native fullscreen dialog, playback/manual navigation, opt-in audio and cleanup. |
 | `frontend/src/components/stage/stage.css` | Stage tokens, composition, responsive rules, effects, scoped detail theme, and reduced-motion overrides. |
-| `frontend/src/components/stage/stage-surfaces.css` | Approved shared dialog, album journal/editor, detail, Stats, Wrapped, and Classic companion styling, scoped to `.stage-surface`. |
+| `frontend/src/components/stage/stage-surfaces.css` | Approved shared dialog, album journal/editor, detail, Stats, Live Recap, and Classic companion styling, scoped to `.stage-surface`. |
 | `frontend/src/components/stage/stageDate.ts` | Display date-only values without shifting the concert date across time zones. |
 | `frontend/src/components/AppHeader.tsx` and `frontend/src/components/AppHeader.css` | Shared centered header, navigation, actions, and bundled display-font declaration. |
 | `frontend/src/components/stage/fonts/` | Shared display font and its OFL license. |
@@ -131,7 +131,7 @@ Paths below are relative to the repository root.
 | `frontend/src/App.test.tsx` and `frontend/src/components/stage/StageReplay.test.tsx` | Route, interaction, personal Replay, and audio behavior regression coverage. |
 
 The similarly named `frontend/src/components/cinematic/ConcertStage.tsx` is **Classic's featured concert panel**,
-not the alternate Stage page. Record Room and Wrapped also live under `components/cinematic/`;
+not the alternate Stage page. Record Room and Live Recap also live under `components/cinematic/`;
 keep their established behavior when changing the shared motion provider.
 
 ## Companion pages
@@ -145,7 +145,7 @@ dates on Home cards. Activity loads older entries as the reader scrolls, and sho
 reviews privately to their author alongside eligible shared posts. Keep the manual pagination
 button for keyboard access and retry.
 
-Albums, Stats, and Wrapped extend the approved Stage direction. Shared companion styles live
+Albums, Stats, and Live Recap extend the approved Stage direction. Shared companion styles live
 in `frontend/src/components/stage/companion.css`, scoped beneath `.stage-companion` and the
 surface classes `.companion-albums`, `.companion-stats`, and `.companion-wrapped`. They use the
 bundled Stage typeface, cream type, warm lighting, and near-black surfaces in both theme settings.
@@ -161,7 +161,7 @@ bundled Stage typeface, cream type, warm lighting, and near-black surfaces in bo
   Spotify listening and range controls, recent plays, new releases, both lyric breakdowns,
   monthly heatmap, artists, venues, genres, and archive stories. Section links use native anchors;
   hash navigation must not reset scrolling through the query-string router.
-- **Wrapped:** manually controlled chapters for the period overview, highest-rated show, first
+- **Live Recap (`/?view=recap`; the old `/?view=wrapped` link still opens it):** manually controlled chapters for the period overview, highest-rated show, first
   show, and latest show. Use actual attended shows, standalone scores, a large background year,
   and a tilted artwork ticket. Keep period selection, the full recap underneath, sharing, and
 saving the recap card. Chapters reset when the selected period changes. No autoplay sound.
@@ -172,7 +172,7 @@ The preview uses four primary destinations. Home leads with discovered show artw
 pairs each shared post with its catalog artwork when available. The signed-in member’s Profile
 shows their favorite concert posters, recent reviews, ticket-style diary, and personal rating
 distribution. On phones the posters use two columns and the journal sections stack. Profile
-shortcuts retain Diary, Album reviews, Wrapped, Friends, Stats, and Settings. The four destinations move to a
+shortcuts retain Diary, Album reviews, Live Recap, Friends, Stats, and Settings. The four destinations move to a
 safe-area-aware bottom bar on phones. Large type, artwork, and extra space mark section
 boundaries across Stage and its companion pages. Concert ticket details and form focus indicators
 retain their own visual treatments.
@@ -187,7 +187,7 @@ desktop; mobile dialogs fill the viewport. Form labels retain score ranges and v
 while redundant instructional paragraphs are omitted. Manual ratings still require a reason.
 
 Stage concert details use open score, fact, companion, and notes sections. Stats uses the member’s display scale, including zero. Keep the scale available in accessible names.
-Wrapped keeps its film and shows a larger highest-rated poster alongside artist and month
+Live Recap keeps its film and shows a larger highest-rated poster alongside artist and month
 summaries. Classic remains at `/?view=classic`, preserving its compact composition and
 featured ticket while using the approved Stage colour and typography treatment.
 

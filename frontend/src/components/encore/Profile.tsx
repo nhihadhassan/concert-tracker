@@ -399,7 +399,7 @@ function AccountTools({ scope, admin = false }: { scope: string; admin?: boolean
 const profileLinks = [
   { href: '/', label: 'Concerts' },
   { href: '/?view=albums', label: 'Album reviews' },
-  { href: '/?view=wrapped', label: 'Wrapped' },
+  { href: '/?view=recap', label: 'Live Recap' },
   { href: '/?view=friends', label: 'Friends' },
   { href: '/?view=stats', label: 'Stats' },
   { href: '/?view=groups', label: 'Groups' },
