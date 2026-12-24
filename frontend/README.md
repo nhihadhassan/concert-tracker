@@ -30,7 +30,8 @@ before interface or motion changes.
 | `/?concert=<id>&view=stage` | Stage concert detail |
 | `/?view=albums` | Album library / Record Room |
 | `/?view=stats` | Concert statistics |
-| `/?view=wrapped` | Personal concert recap |
+| `/?view=recap` | Live Recap, the personal concert recap |
+| `/?view=wrapped` | Compatible Live Recap alias |
 | `/?view=scrapbook` | Seven-chapter yearly recap with browser-local personalization and print/PDF |
 | `/?view=settings` | Browser-local concert rating scale and optional positive/negative guide |
 | `/?view=home`, `activity`, `diary`, `discover` | Account-only commercial preview |
@@ -60,6 +61,6 @@ git diff --check
 
 These are frontend checks, not a claim that backend tests or a deployment passed. For visual
 and interactive changes, also follow the [Stage browser checklist](../docs/STAGE_DESIGN.md#acceptance-checks-for-future-changes)
-and check affected Classic, Record Room, or Wrapped behavior. Use fixtures for edge cases and
+and check affected Classic, Record Room, or Live Recap behavior. Use fixtures for edge cases and
 avoid modifying real records during visual QA. Documentation-only changes need link/path and
 diff checks rather than the full application suite.

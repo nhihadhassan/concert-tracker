@@ -49,7 +49,7 @@ reduced-motion behavior.
 - React, Vite, and TypeScript
 - FastAPI on Vercel Functions
 - Provider-selected Postgres (Neon or Supabase; see [data providers](docs/DATA_PROVIDERS.md))
-- CSS perspective and Motion for Stage, Record Room, and Wrapped
+- CSS perspective and Motion for Stage, Record Room, and Live Recap
 - TanStack Query with IndexedDB snapshot/outbox support
 - Shared Spotify album shelf with private drafts and personal song rankings
 - Local atomic SQLite and Excel backups through macOS launchd

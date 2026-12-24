@@ -14,7 +14,7 @@ const exploreLinks = [
 const libraryLinks = [
   { label: 'Album journal', href: '/?view=albums' },
   { label: 'Concert stats', href: '/?view=stats' },
-  { label: 'Live Recap', href: '/?view=wrapped' },
+  { label: 'Live Recap', href: '/?view=recap' },
 ]
 // Encore has no link: it is listed as the site you are on.
 const projects: { label: string; href?: string }[] = [

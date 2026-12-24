@@ -140,7 +140,7 @@ export function LiveWrapped({ concerts, memberName, onOpenScrapbook }: LiveWrapp
       <h1 id="wrapped-title" className="sr-only" data-view-heading tabIndex={-1}>Live Recap</h1>
       <header className="wrapped-header">
         <div>
-          <p className="wrapped-eyebrow"><Sparkles size={15} aria-hidden="true" /> Wrapped</p>
+          <p className="wrapped-eyebrow"><Sparkles size={15} aria-hidden="true" /> Live Recap</p>
           <h2>{firstName(memberName)}’s recap</h2>
           <p className="wrapped-range">{rangeLabel}</p>
         </div>

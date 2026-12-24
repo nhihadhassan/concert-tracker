@@ -92,7 +92,7 @@ function ScrapbookYear({ concerts, archive, year, memberName, storageKey, onBack
 
   return <>
     <div className="scrap-actions">
-      <a href="/?view=wrapped" onClick={onBack}><ArrowLeft size={16} /> Wrapped</a>
+      <a href="/?view=recap" onClick={onBack}><ArrowLeft size={16} /> Live Recap</a>
       <button ref={editButton} type="button" aria-expanded={editing} disabled={loading} onClick={() => editing ? closeEditor() : setEditing(true)}>
         <Pencil size={15} /> {editing ? 'Close editor' : 'Personalize'}
       </button>
@@ -124,7 +124,7 @@ function ScrapbookYear({ concerts, archive, year, memberName, storageKey, onBack
           </div>)}
           <div className="scrap-ticket">
             <span>{first}’s</span>
-            <h2 id="scrap-chapter-0">Concert<br />Wrapped</h2>
+            <h2 id="scrap-chapter-0">Concert<br />Recap</h2>
             <em>{year}</em>
           </div>
         </div>
@@ -247,7 +247,7 @@ export function WrappedScrapbook({ concerts, memberId, memberName, onBack }: {
 
   return <main className="scrapbook">
     <header className="scrap-topline">
-      <h1 data-view-heading tabIndex={-1}>Wrapped Scrapbook</h1>
+      <h1 data-view-heading tabIndex={-1}>Recap Scrapbook</h1>
       <Dropdown label="Scrapbook year" value={String(year)} onChange={(value) => setSelectedYear(Number(value))}
         options={years.map((value) => ({ value: String(value), label: String(value) }))} />
     </header>

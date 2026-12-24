@@ -695,11 +695,11 @@ describe('Concert Tracker cloud shell', () => {
     scroll.mockRestore()
   })
 
-  it('opens the live-show rewind visualizer', async () => {
-    window.history.replaceState({}, '', '/?view=wrapped')
+  it.each(['recap', 'wrapped'])('opens Live Recap from /?view=%s', async (view) => {
+    window.history.replaceState({}, '', `/?view=${view}`)
     render(<Dashboard member={member} />)
     const navigation = screen.getAllByRole('navigation', { name: 'Primary navigation' })[0]
-    expect(within(navigation).getByRole('link', { name: 'Wrapped' })).toHaveAttribute(
+    expect(within(navigation).getByRole('link', { name: 'Live Recap' })).toHaveAttribute(
       'aria-current',
       'page',
     )
@@ -709,6 +709,30 @@ describe('Concert Tracker cloud shell', () => {
     expect(screen.getByText('Highest rated show')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Show me' })).toHaveTextContent('2025')
     expect(screen.getByRole('button', { name: 'Save recap card' })).toBeInTheDocument()
+    expect(document.title).toBe('Encore | Live Recap')
+    expect(document.querySelector('link[rel="canonical"]')).toHaveAttribute('href', expect.stringMatching(/\/\?view=recap$/))
+    expect(document.body).not.toHaveTextContent(/wrapped/i)
+  })
+
+  it('returns to Live Recap from the scrapbook and with back and forward', async () => {
+    window.history.replaceState({}, '', '/?view=wrapped')
+    render(<Dashboard member={member} />)
+    fireEvent.click(await screen.findByRole('link', { name: 'Open Scrapbook' }))
+    expect(window.location.search).toBe('?view=scrapbook')
+    expect(await screen.findByRole('heading', { name: 'Recap Scrapbook', level: 1 })).toBeInTheDocument()
+    expect(document.title).toBe('Encore | Recap Scrapbook')
+    expect(document.body).not.toHaveTextContent(/wrapped/i)
+
+    window.history.pushState({}, '', '/?view=wrapped')
+    fireEvent(window, new PopStateEvent('popstate'))
+    expect(await screen.findByRole('heading', { name: 'Live Recap', level: 1 })).toBeInTheDocument()
+
+    window.history.pushState({}, '', '/?view=scrapbook')
+    fireEvent(window, new PopStateEvent('popstate'))
+    const back = (await screen.findAllByRole('link', { name: 'Live Recap' })).find((link) => link.closest('.scrap-actions'))
+    fireEvent.click(back!)
+    expect(window.location.search).toBe('?view=recap')
+    expect(await screen.findByRole('heading', { name: 'Live Recap', level: 1 })).toBeInTheDocument()
   })
 
   it('opens the album journal and keeps track order separate from personal rank', async () => {
