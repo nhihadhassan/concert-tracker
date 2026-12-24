@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { ArrowLeft, ArrowUp, CheckCircle2, Sparkles } from 'lucide-react'
 import { AnimatePresence, m } from 'motion/react'
+import { useQueryClient } from '@tanstack/react-query'
 import { EncoreLoading, SessionError, ViewLoading } from './session/SessionScreens'
 import { useSession } from './session/useSession'
 import type { SessionMember } from './session/useSession'
@@ -9,6 +10,8 @@ import { EncoreStatus } from './components/EncoreStatus'
 import { OpeningStage } from './components/show/OpeningStage'
 import { LibrarySwitch } from './components/LibrarySwitch'
 import { HelpChat } from './components/HelpChat'
+import { AfterAlbum, AlbumPrompt } from './components/encore/ShowAlbum'
+import { AlbumSuggestionContext, journalAlbumId, showAlbumsKey, type AlbumSuggestions, type SuggestedAlbum } from './components/encore/showAlbums'
 import { useHeaderBadges } from './components/social/useHeaderBadges'
 import { Welcome } from './components/Welcome'
 import { SiteFooter } from './components/SiteFooter'
@@ -82,6 +85,7 @@ const BackupRestoreDialog = lazy(() => import('./components/BackupRestoreDialog'
 const StatsDashboard = lazy(() => import('./components/StatsDashboard').then((module) => ({
   default: module.StatsDashboard,
 })))
+const TastePage = lazy(() => import('./components/encore/TastePage').then((module) => ({ default: module.TastePage })))
 const WrappedScrapbook = lazy(() => import('./components/scrapbook/WrappedScrapbook').then((module) => ({ default: module.WrappedScrapbook })))
 
 const LiveWrapped = lazy(() => import('./components/LiveWrapped').then((module) => ({
@@ -126,7 +130,7 @@ type DashboardRoute =
   | { kind: 'friends'; eventId?: string }
   | { kind: 'album-detail'; albumId: string; editing: boolean }
   | { kind: 'stats'; scope: 'personal' | 'shared' }
-  | { kind: 'wrapped' }
+  | { kind: 'recap' }
   | { kind: 'scrapbook' }
   | { kind: 'settings' }
   | { kind: 'detail'; concertId: string; stage?: boolean }
@@ -172,7 +176,8 @@ const readDashboardRoute = ({ pathname, search }: Pick<Location, 'pathname' | 's
   }
   if (params.get('view') === 'settings') return { kind: 'settings' }
   if (params.get('view') === 'scrapbook') return { kind: 'scrapbook' }
-  if (params.get('view') === 'wrapped') return { kind: 'wrapped' }
+  // This page was renamed; old links still open.
+  if (view === 'recap' || view === 'wrapped') return { kind: 'recap' }
   if (params.get('view') === 'albums') return { kind: 'albums' }
   return view === 'classic' ? { kind: 'concerts' } : { kind: 'stage', query: params.get('q')?.trim() || undefined }
 }
@@ -195,7 +200,7 @@ const routeUrl = (route: DashboardRoute) => {
     params.set('view', 'stats')
     if (route.scope === 'shared') params.set('scope', 'shared')
   }
-  if (route.kind === 'wrapped' || route.kind === 'scrapbook' || route.kind === 'settings') params.set('view', route.kind)
+  if (route.kind === 'recap' || route.kind === 'scrapbook' || route.kind === 'settings') params.set('view', route.kind)
   if (isPreviewRoute(route)) {
     params.set('view', route.kind)
     const optional = {
@@ -308,8 +313,8 @@ function ConcertDashboard({ member }: DashboardProps) {
   }, [])
   const activeView = isPreviewRoute(route) ? route.kind : route.kind === 'settings' ? 'settings' : route.kind === 'friends' ? 'friends' : route.kind === 'stats'
     ? 'stats'
-    : route.kind === 'wrapped' || route.kind === 'scrapbook'
-      ? 'wrapped'
+    : route.kind === 'recap' || route.kind === 'scrapbook'
+      ? 'recap'
       : route.kind === 'albums' || route.kind === 'album-detail'
         ? 'albums'
         : 'concerts'
@@ -320,7 +325,13 @@ function ConcertDashboard({ member }: DashboardProps) {
   const albumCloud = useAlbumLibrary(activeView === 'albums' || profileLibrary, scope)
   const [darkMode, setDarkMode] = useState(() => localStorage.getItem('concert-theme') !== 'light')
   const [dialogOpen, setDialogOpen] = useState(false)
+  const queryClient = useQueryClient()
   const [albumDialogOpen, setAlbumDialogOpen] = useState(false)
+  const [albumQuery, setAlbumQuery] = useState('')
+  const [justRated, setJustRated] = useState<string | null>(null)
+  const closeAlbumPrompt = useCallback(() => setJustRated(null), [])
+  const [justScored, setJustScored] = useState<string | null>(null)
+  const closeAfterAlbum = useCallback(() => setJustScored(null), [])
   const [albumSaving, setAlbumSaving] = useState(false)
   const [albumError, setAlbumError] = useState('')
   const stageEditorOpener = useRef<HTMLButtonElement>(null)
@@ -670,6 +681,7 @@ function ConcertDashboard({ member }: DashboardProps) {
     setFormError('')
     try {
       await queueConcertReview(editing, review)
+      setJustRated(editing.id)
       closeConcertEditor()
     } catch (error) {
       setFormError(error instanceof Error ? error.message : 'Review could not be queued.')
@@ -714,6 +726,7 @@ function ConcertDashboard({ member }: DashboardProps) {
             }, ...current.concerts],
           }),
         )
+        if (submission.review) setJustRated(id)
         flashNotice(`${payload.artist} queued for cloud sync`, payload.status === 'Attended')
       } else {
         const update: ConcertUpdate = { ...submission.fields, expected_row_version: editing.row_version }
@@ -731,7 +744,10 @@ function ConcertDashboard({ member }: DashboardProps) {
             (current) => current,
           )
         }
-        if (submission.review) await queueConcertReview(editing, submission.review)
+        if (submission.review) {
+          await queueConcertReview(editing, submission.review)
+          setJustRated(editing.id)
+        }
         flashNotice(`${submission.fields.artist} changes queued`, submission.fields.status === 'Attended')
       }
       closeConcertEditor()
@@ -869,15 +885,62 @@ function ConcertDashboard({ member }: DashboardProps) {
     setAlbumError('')
     try {
       const response = await saveAlbumReview(album.id, review)
-      await albumCloud.refetch()
+      await Promise.all([albumCloud.refetch(), refreshSuggestions()])
       navigate({ kind: 'album-detail', albumId: album.id, editing: false }, true)
       flashNotice(response.message, response.message.includes('published'))
+      if (previewScope && review.status === 'published' && review.overall_score != null) setJustScored(album.id)
     } catch (error) {
       setAlbumError(error instanceof Error ? error.message : 'The album review could not be saved.')
     } finally {
       setAlbumSaving(false)
     }
   }
+
+  const refreshSuggestions = () => previewScope
+    ? queryClient.invalidateQueries({ queryKey: showAlbumsKey(previewScope) }) : undefined
+
+  const openAlbumSearch = (query = '') => {
+    setAlbumQuery(query)
+    setAlbumDialogOpen(true)
+  }
+
+  /** The suggested album in this journal, or the album search when Spotify has no clear match. */
+  const suggestedAlbum = async (entry: SuggestedAlbum) => {
+    const id = await journalAlbumId(entry, albumCloud.albums)
+    if (!id) {
+      openAlbumSearch(`${entry.album.title} ${entry.album.artist}`)
+      return null
+    }
+    const fresh = await albumCloud.refetch()
+    return fresh.data?.albums.find((album) => album.id === id) ?? null
+  }
+
+  const reviewSuggested = async (entry: SuggestedAlbum) => {
+    const album = await suggestedAlbum(entry)
+    if (!album) return
+    navigate({ kind: 'album-detail', albumId: album.id, editing: !entry.reviewed })
+  }
+
+  const scoreSuggested = async (entry: SuggestedAlbum, score: number) => {
+    const album = await suggestedAlbum(entry)
+    if (!album) return
+    // Words they already started stay a draft until they publish them.
+    if (album.reviews.some((row) => row.reviewer_user_id === member.user_id)) {
+      navigate({ kind: 'album-detail', albumId: album.id, editing: true })
+      return
+    }
+    await saveAlbumReview(album.id, {
+      id: crypto.randomUUID(), expected_row_version: null, overall_score: score,
+      review_markdown: null, status: 'published', track_reviews: [],
+    })
+    await Promise.all([albumCloud.refetch(), refreshSuggestions()])
+    flashNotice(`${album.title} scored ${score} out of 10`, true)
+    setJustScored(album.id)
+  }
+
+  const suggestions: AlbumSuggestions | null = previewScope
+    ? { scope: previewScope, onReview: reviewSuggested, onScore: scoreSuggested, onNotice: flashNotice }
+    : null
 
   const toggleTheme = () => {
     setDarkMode((value) => {
@@ -937,6 +1000,7 @@ function ConcertDashboard({ member }: DashboardProps) {
       case 'messages': return <Messages key={preview.chatId ?? 'inbox'} scope={previewScope} chatId={preview.chatId} concerts={library?.concerts ?? []} />
       case 'media': return <Media scope={previewScope} concertId={preview.concertId}
         concert={library?.concerts.find((row) => row.id === preview.concertId)} />
+      case 'taste': return <TastePage scope={previewScope} />
       case 'profile': return <Profile scope={previewScope} handle={preview.handle} setup={preview.setup} admin={preview.admin} memberId={member.user_id} memberName={member.display_name} concerts={personalConcerts}
         libraryConcerts={library?.concerts ?? []} albums={albumCloud.albums} />
     }
@@ -949,9 +1013,10 @@ function ConcertDashboard({ member }: DashboardProps) {
       onAttendance={(value) => setAttendance(selectedConcert, value)} milestones={milestones.get(selectedConcert.id) ?? []} onArtwork={openArtwork} onClose={closeConcertOverlay} onEdit={(row) => { setEditing(row); setFormError(''); setDialogOpen(true) }} onDelete={(row) => { void deleteConcert(row).then((deleted) => { if (deleted) navigate({ kind: stageView ? 'stage' : 'concerts' }, true) }) }} /></Suspense> : <section className="detail-not-found"><ArrowLeft size={22} aria-hidden="true" /><h1 id="detail-title" tabIndex={-1}>Concert not found</h1><p>This concert may have been deleted or is not available in your library.</p><button className="button button-primary" type="button" onClick={closeConcertOverlay}>Back to concerts</button></section>}
   </ConcertDetailOverlay> : null
   return (
+    <AlbumSuggestionContext value={suggestions}>
     <div className={darkMode ? 'app stage-site theme-dark' : 'app stage-site theme-light'} data-encore-motion={!stageMotionDisabled}>
       <a className="skip-link" href="#encore-main">Skip to content</a>
-      <AppHeader activeView={headerView} hasFriends={Boolean(member.friends_enabled)} hasPreview={Boolean(previewScope)} previewScope={previewScope} badges={badges} darkMode={darkMode} memberName={member.display_name} pendingCount={cloud.pendingCount} syncState={cloud.syncState} onAdd={route.kind === 'messages' && route.chatId ? undefined : openNew} onAddAlbum={() => setAlbumDialogOpen(true)} onExportCalendar={exportCalendar} onExportCsv={() => void exportCsv()} onExportJson={() => void exportJson()} onHome={(event) => navigateFromLink(event, { kind: 'stage' })} onRestoreBackup={!member.library_id || member.role === 'owner' ? () => setRestoreOpen(true) : undefined} onSignOut={signOut} onThemeToggle={toggleTheme} onViewNavigate={navigateHeader} />
+      <AppHeader activeView={headerView} hasFriends={Boolean(member.friends_enabled)} hasPreview={Boolean(previewScope)} previewScope={previewScope} badges={badges} darkMode={darkMode} memberName={member.display_name} pendingCount={cloud.pendingCount} syncState={cloud.syncState} onAdd={route.kind === 'messages' && route.chatId ? undefined : openNew} onAddAlbum={() => openAlbumSearch()} onExportCalendar={exportCalendar} onExportCsv={() => void exportCsv()} onExportJson={() => void exportJson()} onHome={(event) => navigateFromLink(event, { kind: 'stage' })} onRestoreBackup={!member.library_id || member.role === 'owner' ? () => setRestoreOpen(true) : undefined} onSignOut={signOut} onThemeToggle={toggleTheme} onViewNavigate={navigateHeader} />
       <div id="encore-main" tabIndex={-1}>
       {isPreviewRoute(route) ? <Suspense fallback={<ViewLoading />}>{renderPreview(route)}</Suspense> : stageView ? <Suspense fallback={<OpeningStage label="Loading concerts" />}><StageConcerts switcher={<LibrarySwitch current="concerts" onNavigate={navigateHeader} />} notices={syncNotices} onStartElsewhere={previewScope ? navigateHeader : undefined} chronological={sort === 'date-desc' || sort === 'date-asc'} concerts={filteredConcerts} allConcerts={archiveConcerts} personalConcerts={personalConcerts} memberId={member.user_id} queuedReviewIds={cloud.queuedReviewIds} reviewIssues={cloud.reviewIssues} onReview={(concert, opener) => openStageEditor(concert, opener)} onConfirmAttendance={(concert) => void markAttended(concert.id)} onOpen={openConcert} onAdd={openNew} onClearSearch={() => setSearch('')} search={search}>
         {(year, count, size) => <>
@@ -977,9 +1042,9 @@ function ConcertDashboard({ member }: DashboardProps) {
           {filteredConcerts.length ? <><h2 className="sr-only" id="concert-archive-title">Concert archive</h2><section className="concert-grid" aria-labelledby="concert-archive-title">{filteredConcerts.map((concert, index) => <ConcertCard key={concert.id} concert={concert} index={index} onArtwork={openArtwork} onDelete={(row) => void deleteConcert(row)} onEdit={(row) => { setEditing(row); setFormError(''); setDialogOpen(true) }} onOpen={openConcert} />)}</section></> : <section className="empty-state"><h2>{library.concerts.length ? 'No concerts match' : 'Add your first concert'}</h2>{library.concerts.length ? <p>Clear a filter or try another artist or venue.</p> : null}{!library.concerts.length ? <button className="button button-primary" type="button" onClick={openNew}>Add concert</button> : null}</section>}
         </div>
         <div className="ranking-column"><RankedSummary personal={personalScopedRankings} /></div>
-      </main> : route.kind === 'friends' ? <Suspense fallback={<ViewLoading />}>{scope && member.friends_enabled ? <Friends stage={Boolean(previewScope)} key={route.eventId ?? 'feed'} scope={scope} eventId={route.eventId} /> : <main className="feature-shell"><p>Sign in to use Friends.</p></main>}</Suspense> : route.kind === 'albums' ? <Suspense fallback={<ViewLoading label="Loading album journal" />}><AlbumLibrary switcher={<LibrarySwitch current="albums" onNavigate={navigateHeader} />} albums={albumCloud.albums} currentUserId={member.user_id} error={albumCloud.error} loading={albumCloud.loading} onAdd={() => setAlbumDialogOpen(true)} onOpen={openAlbum} /></Suspense> : route.kind === 'album-detail' ? selectedAlbum ? <Suspense fallback={<ViewLoading label="Loading album journal" />}>{route.editing ? <AlbumReviewStudio allowScoreOnly={Boolean(previewScope)} album={selectedAlbum} currentUserId={member.user_id} error={albumError} saving={albumSaving} onCancel={() => navigate({ kind: 'album-detail', albumId: selectedAlbum.id, editing: false }, true)} onSave={(review) => saveReview(selectedAlbum, review)} /> : <AlbumJournal previewScope={previewScope} album={selectedAlbum} currentUserId={member.user_id} members={library.members} onBack={(event) => navigateFromLink(event, { kind: 'albums' }, true)} onEdit={() => navigate({ kind: 'album-detail', albumId: selectedAlbum.id, editing: true })} />}</Suspense> : <main className="feature-shell"><section className="detail-not-found"><ArrowLeft size={22} aria-hidden="true" /><h1 data-view-heading tabIndex={-1}>Album not found</h1><p>This album may have been removed or is not available in the shared journal.</p><a className="button button-primary" href="/?view=albums" onClick={(event) => navigateFromLink(event, { kind: 'albums' }, true)}>Back to albums</a></section></main> : route.kind === 'stats' ? <main className="feature-shell companion-shell"><Suspense fallback={<ViewLoading />}><StatsDashboard analytics={route.scope === 'personal' ? library.personal_analytics : library.analytics} concerts={route.scope === 'personal' ? personalConcerts : library.concerts} memberName={member.display_name} rankings={route.scope === 'personal' ? personalScopedRankings : combinedRankings} scope={route.scope} onEditConcert={(row) => { setEditing(row); setFormError(''); setDialogOpen(true) }} onScopeChange={(scope) => navigate({ kind: 'stats', scope }, true)} /></Suspense></main> : route.kind === 'wrapped' ? <main className="feature-shell companion-shell"><Suspense fallback={<ViewLoading />}><LiveWrapped concerts={personalConcerts} analytics={library.personal_analytics} memberName={member.display_name} onOpenScrapbook={(event) => navigateFromLink(event, { kind: 'scrapbook' })} /></Suspense></main>
+      </main> : route.kind === 'friends' ? <Suspense fallback={<ViewLoading />}>{scope && member.friends_enabled ? <Friends stage={Boolean(previewScope)} key={route.eventId ?? 'feed'} scope={scope} eventId={route.eventId} /> : <main className="feature-shell"><p>Sign in to use Friends.</p></main>}</Suspense> : route.kind === 'albums' ? <Suspense fallback={<ViewLoading label="Loading album journal" />}><AlbumLibrary switcher={<LibrarySwitch current="albums" onNavigate={navigateHeader} />} albums={albumCloud.albums} currentUserId={member.user_id} error={albumCloud.error} loading={albumCloud.loading} onAdd={() => openAlbumSearch()} onOpen={openAlbum} /></Suspense> : route.kind === 'album-detail' ? selectedAlbum ? <Suspense fallback={<ViewLoading label="Loading album journal" />}>{route.editing ? <AlbumReviewStudio allowScoreOnly={Boolean(previewScope)} album={selectedAlbum} currentUserId={member.user_id} error={albumError} saving={albumSaving} onCancel={() => navigate({ kind: 'album-detail', albumId: selectedAlbum.id, editing: false }, true)} onSave={(review) => saveReview(selectedAlbum, review)} /> : <AlbumJournal previewScope={previewScope} album={selectedAlbum} currentUserId={member.user_id} members={library.members} onBack={(event) => navigateFromLink(event, { kind: 'albums' }, true)} onEdit={() => navigate({ kind: 'album-detail', albumId: selectedAlbum.id, editing: true })} />}</Suspense> : <main className="feature-shell"><section className="detail-not-found"><ArrowLeft size={22} aria-hidden="true" /><h1 data-view-heading tabIndex={-1}>Album not found</h1><p>This album may have been removed or is not available in the shared journal.</p><a className="button button-primary" href="/?view=albums" onClick={(event) => navigateFromLink(event, { kind: 'albums' }, true)}>Back to albums</a></section></main> : route.kind === 'stats' ? <main className="feature-shell companion-shell"><Suspense fallback={<ViewLoading />}><StatsDashboard analytics={route.scope === 'personal' ? library.personal_analytics : library.analytics} concerts={route.scope === 'personal' ? personalConcerts : library.concerts} memberName={member.display_name} rankings={route.scope === 'personal' ? personalScopedRankings : combinedRankings} scope={route.scope} onEditConcert={(row) => { setEditing(row); setFormError(''); setDialogOpen(true) }} onScopeChange={(scope) => navigate({ kind: 'stats', scope }, true)} /></Suspense></main> : route.kind === 'recap' ? <main className="feature-shell companion-shell"><Suspense fallback={<ViewLoading />}><LiveWrapped concerts={personalConcerts} analytics={library.personal_analytics} memberName={member.display_name} onOpenScrapbook={(event) => navigateFromLink(event, { kind: 'scrapbook' })} /></Suspense></main>
       : route.kind === 'settings' ? <ConcertRatingSettings>{previewScope ? <Suspense fallback={null}><ShowSharing scope={previewScope} /></Suspense> : null}</ConcertRatingSettings>
-      : route.kind === 'scrapbook' ? <Suspense fallback={<ViewLoading />}><WrappedScrapbook concerts={personalConcerts} memberId={member.user_id} memberName={member.display_name} onBack={(event) => navigateFromLink(event, { kind: 'wrapped' })} /></Suspense> : route.kind === 'not-found' ? <EncoreStatus code="404" title="This page missed the encore"
+      : route.kind === 'scrapbook' ? <Suspense fallback={<ViewLoading />}><WrappedScrapbook concerts={personalConcerts} memberId={member.user_id} memberName={member.display_name} onBack={(event) => navigateFromLink(event, { kind: 'recap' })} /></Suspense> : route.kind === 'not-found' ? <EncoreStatus code="404" title="This page missed the encore"
         message="This link may be out of date.">
         <a className="encore-hero-cta" href="/" onClick={(event) => navigateFromLink(event, { kind: 'stage' }, true)}>Back to concerts</a>
       </EncoreStatus> : null}
@@ -994,15 +1059,18 @@ function ConcertDashboard({ member }: DashboardProps) {
         onThemeToggle: toggleTheme,
       }} />
       {dialogOpen ? <Suspense fallback={null}><AddConcertDialog concert={editing} concerts={library.concerts} currentUserId={member.user_id} error={formError} members={member.library_id ? library.members.filter((row) => row.user_id === member.user_id) : library.members} open saving={saving} onClose={closeConcertEditor} onSave={saveConcert} onSaveReview={stageEditorOpener.current ? saveStageReview : undefined} recovery={reviewRecovery ? { draft: reviewRecovery.body as ReviewWrite, onSave: editing && reviewRecovery.reviewIssue?.kind === 'invalid' ? saveRecoveredReview : undefined, onDiscard: discardRecoveredReview } : undefined} /></Suspense> : null}
-      {albumDialogOpen ? <Suspense fallback={null}><AlbumImportDialog open onClose={() => setAlbumDialogOpen(false)} onImported={(albumId, message) => void importedAlbum(albumId, message)} /></Suspense> : null}
+      {albumDialogOpen ? <Suspense fallback={null}><AlbumImportDialog open initialQuery={albumQuery} onClose={() => setAlbumDialogOpen(false)} onImported={(albumId, message) => void importedAlbum(albumId, message)} /></Suspense> : null}
       {artworkDialogOpen ? <Suspense fallback={null}><ArtworkDialog concert={artworkEditing} error={artworkError} open saving={artworkSaving} onClose={() => { setArtworkDialogOpen(false); setArtworkEditing(null) }} onSave={saveArtwork} /></Suspense> : null}
       {restoreOpen ? <Suspense fallback={null}><BackupRestoreDialog online={cloud.syncState !== 'offline'} pendingCount={cloud.pendingCount} onClose={() => setRestoreOpen(false)} onRestored={(message) => { setRestoreOpen(false); void cloud.refetch(); flashNotice(message) }} /></Suspense> : null}
       {cloud.conflict ? <Suspense fallback={null}><ConflictDialog conflict={cloud.conflict} onDiscard={() => void cloud.discardConflict()} onRetry={() => void cloud.retryConflict()} /></Suspense> : null}
       {showBackToTop ? <button className="site-back-to-top" type="button" aria-label="Back to top" onClick={() => window.scrollTo({ top: 0, behavior: stageMotionDisabled ? 'auto' : 'smooth' })}><ArrowUp size={15} aria-hidden="true" /><span>Top</span></button> : null}
+      {justRated && route.kind !== 'detail' ? <AlbumPrompt key={justRated} concertId={justRated} onClose={closeAlbumPrompt} /> : null}
+      {justScored && !(route.kind === 'album-detail' && route.editing) ? <AfterAlbum key={justScored} albumId={justScored} onClose={closeAfterAlbum} /> : null}
       {member.library_id ? <HelpChat /> : null}
-      {member.library_id && library ? <Welcome userId={member.user_id} name={member.display_name} eligible={library.concerts.length === 0 && (route.kind === 'stage' || route.kind === 'concerts')} friends={Boolean(member.friends_enabled)} paused={dialogOpen} onAddShow={openNew} onAdded={() => void cloud.refetch()} /> : null}
+      {member.library_id && library ? <Welcome scope={previewScope} userId={member.user_id} name={member.display_name} eligible={library.concerts.length === 0 && (route.kind === 'stage' || route.kind === 'concerts')} friends={Boolean(member.friends_enabled)} paused={dialogOpen} onAddShow={openNew} onAdded={() => void cloud.refetch()} /> : null}
       <AnimatePresence>{notice ? <m.div className={`toast${notice.celebratory ? ' toast-celebration' : ''}`} role="status" initial={{ opacity: 0, y: 12, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8 }} transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}>{notice.celebratory ? <Sparkles size={18} /> : <CheckCircle2 size={18} />}{notice.message}{notice.action ? <button type="button" className="toast-action" onClick={notice.action.run}>{notice.action.label}</button> : null}</m.div> : null}</AnimatePresence>
     </div>
+    </AlbumSuggestionContext>
   )
 }
 

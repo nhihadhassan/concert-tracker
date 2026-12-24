@@ -40,5 +40,5 @@ it('shows the last member’s tabs while opening, and none to someone new', () =
   localStorage.setItem('encore-offline-profile', JSON.stringify({ user_id: 'member', commercial_enabled: true }))
   render(<EncoreLoading />)
   expect(screen.getByRole('link', { name: 'Activity' })).toBeInTheDocument()
-  expect(screen.queryByRole('link', { name: 'Wrapped' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Live Recap' })).not.toBeInTheDocument()
 })

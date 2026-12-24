@@ -14,6 +14,7 @@ import type { AttendanceStatus, Concert } from '../types'
 import { lightUp } from '../lib/lightUp'
 
 import { FavoriteButton } from './encore/AlbumTools'
+import { DetailAlbum } from './encore/ShowAlbum'
 import { ConcertSharing } from './friends/ConcertSharing'
 import './ConcertDetail.css'
 
@@ -133,6 +134,9 @@ export function ConcertDetail({ cinematic = false, concert, member, milestones, 
             </dl> : null}
             {ratedScores.length ? <dl className="detail-scores detail-score-breakdown">{ratedScores.map(([label, score]) => <div key={label}><dt>{label}</dt><dd>{cinematic ? <><span aria-hidden="true">{rating.format(score!)}</span><span className="sr-only">{rating.accessible(score!)}</span></> : rating.full(score!)}</dd></div>)}</dl> : null}
           </section> : null}
+
+          {concert.pending || concert.status === 'Cancelled' ? null
+            : <DetailAlbum concertId={concert.id} upcoming={concert.status === 'Want to Go'} />}
 
           <section className="detail-people" aria-labelledby="detail-people-title">
             <div className="detail-section-heading"><Users aria-hidden="true" /><h2 id="detail-people-title">Who went</h2></div>

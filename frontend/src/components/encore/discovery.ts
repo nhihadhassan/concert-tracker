@@ -19,6 +19,7 @@ export type ConcertEntry = {
   genre: string | null
   distance_km: number | null
   reason: string | null
+  reason_score?: number | null
   saved: boolean
   journal_id: string | null
   journal_needs_review: boolean
@@ -39,6 +40,10 @@ export type Filters = {
 }
 
 const base = '/v1/encore'
+
+/** Why a show is listed. A score in it is written in the member's own scale. */
+export const discoverReason = (entry: { reason: string | null; reason_score?: number | null }, format: (score: number) => string) =>
+  entry.reason_score == null ? entry.reason : entry.reason?.replace('{score}', format(entry.reason_score)) ?? null
 
 export const discoverArtistLink = (artist: string) => `/?view=discover&artist=${encodeURIComponent(artist)}`
 

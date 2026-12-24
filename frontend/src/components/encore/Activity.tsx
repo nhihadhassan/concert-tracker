@@ -11,6 +11,8 @@ import { dateLabel } from './discovery'
 import { ConcertCardMeta } from './ConcertCardMeta'
 import { venueName } from './concertMetadata'
 import { PostReactions } from './PostReactions'
+import { HomeAlbumCard } from './ShowAlbum'
+import { OfferCard } from './OfferCard'
 import { PosterLink, StageArtwork, StagePageHero } from './StageArtwork'
 import { StageHero } from '../stage/StageHero'
 import { stageDate } from '../stage/stageDate'
@@ -611,6 +613,8 @@ export function Home({ scope, personalConcerts, onAddConcert, onOpenConcert }: {
             <a href="/?view=profile&setup=1">Set up your profile</a>
           ) : null}
         </div>
+        <HomeAlbumCard />
+        <OfferCard scope={scope} />
         <UpcomingConcerts scope={scope} days={days} onDaysChange={setDays} />
         {popular.error ? <p role="alert">{popular.error.message}</p> : null}
         {popular.data?.length ? (

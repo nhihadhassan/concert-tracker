@@ -9,7 +9,7 @@ import { StatsDashboard } from './StatsDashboard'
 
 vi.mock('../lib/api', async (original) => ({
   ...await original<typeof import('../lib/api')>(),
-  fetchSpotifyStatus: vi.fn(), fetchSpotifyPulse: vi.fn(), fetchSpotifyInsights: vi.fn(), fetchLyricBreakdown: vi.fn(),
+  fetchLyricBreakdown: vi.fn(),
 }))
 vi.mock('../lib/exports', async (original) => ({ ...await original<typeof import('../lib/exports')>(), downloadBlob: vi.fn() }))
 vi.mock('../lib/showShareCard', () => ({ createShowShareCard: vi.fn() }))
@@ -49,15 +49,6 @@ const props = { analytics, concerts: [concert], memberName: 'Test member', ranki
 
 beforeEach(() => {
   vi.clearAllMocks()
-  vi.mocked(api.fetchSpotifyStatus).mockResolvedValue({ connected: true })
-  vi.mocked(api.fetchSpotifyPulse).mockResolvedValue({ connected: true, releases: [], checked_artists: 1 })
-  vi.mocked(api.fetchSpotifyInsights).mockImplementation(async (range) => ({
-    connected: true, range,
-    top_artists: [{ name: 'Listening artist', rank: 1, url: null, image: null, seen_live: true }],
-    top_tracks: [{ name: 'Listening track', artist: 'Listening artist', rank: 1, url: null, image: null }],
-    recently_played: [{ name: 'Recent track', artist: 'Listening artist', played_at: '2026-01-01', url: null }],
-    overlap: { seen_count: 1, top_count: 1, seen_names: ['Listening artist'] }, next_show: null,
-  }))
   vi.mocked(api.fetchLyricBreakdown).mockResolvedValue({
     configured: true, found: true, song: 'Annotated song', artist: 'Listening artist', image: null,
     url: 'https://genius.com/example', fragment: 'Example lyric', annotation: 'Example explanation', annotation_url: null,
@@ -73,7 +64,7 @@ it('keeps every ranking in descending order, including zero, and links each show
   expect(within(rows[15]).getByRole('link', { name: /Rank 16: Artist 0/ })).toHaveAttribute('href', '/?concert=show-0')
   fireEvent.click(screen.getByRole('button', { name: 'Shared' }))
   expect(props.onScopeChange).toHaveBeenCalledWith('shared')
-  await screen.findByText('Listening track')
+  await screen.findAllByText('Example explanation')
 })
 
 it('lights each score in its tier when the rating guide is on', async () => {
@@ -84,7 +75,7 @@ it('lights each score in its tier when the rating guide is on', async () => {
   expect(rows[15].querySelector('b')).toHaveAttribute('data-tier', 'miss')
   expect(within(rows[15]).getByRole('link', { name: /A miss$/ })).toBeInTheDocument()
   expect(within(rows[15]).queryByText('A miss')).not.toBeInTheDocument()
-  await screen.findByText('Listening track')
+  await screen.findAllByText('Example explanation')
 })
 
 it('creates a share image for the selected ranking and saves it when file sharing is unavailable', async () => {
@@ -100,14 +91,10 @@ it('creates a share image for the selected ranking and saves it when file sharin
   expect(await screen.findByRole('button', { name: 'Image saved' })).toBeInTheDocument()
 })
 
-it('preserves Spotify listening, range switching, lyrics and archive information', async () => {
+it('shows lyrics and archive information', async () => {
   render(<StatsDashboard {...props} />)
-  expect(await screen.findByText('Listening track')).toBeInTheDocument()
-  expect(screen.getByText('Recent track · Listening artist')).toBeInTheDocument()
   expect((await screen.findAllByText('Example explanation')).length).toBeGreaterThan(0)
-  fireEvent.click(screen.getByRole('button', { name: '4 weeks' }))
-  await waitFor(() => expect(api.fetchSpotifyInsights).toHaveBeenLastCalledWith('short_term', expect.any(AbortSignal)))
-  for (const name of ['Top venues', 'Top genres', 'Monthly heatmap', 'Archive stories', "Today's lyric breakdowns", 'New from your artists']) {
+  for (const name of ['Top venues', 'Top genres', 'Monthly heatmap', 'Archive stories', "Today's lyric breakdowns"]) {
     expect(screen.getByRole('heading', { name })).toBeInTheDocument()
   }
   const monthlyData = screen.getByText('View monthly data', { selector: 'summary' })
@@ -120,11 +107,9 @@ it('preserves Spotify listening, range switching, lyrics and archive information
   expect(props.onEditConcert).toHaveBeenCalledWith(concert)
 })
 
-it('keeps the lyric section visible on failure and offers disconnected Spotify', async () => {
-  vi.mocked(api.fetchSpotifyStatus).mockResolvedValue({ connected: false })
+it('keeps the lyric section visible on failure', async () => {
   vi.mocked(api.fetchLyricBreakdown).mockRejectedValue(new Error('Lyric service unavailable'))
   render(<StatsDashboard {...props} />)
-  expect(await screen.findByRole('button', { name: 'Connect Spotify' })).toBeInTheDocument()
   expect((await screen.findAllByText('Lyric service unavailable')).length).toBeGreaterThan(0)
   expect(screen.getByRole('heading', { name: "Today's lyric breakdowns" })).toBeInTheDocument()
 })

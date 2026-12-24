@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { apiRequest } from '../lib/api'
 import { Welcome } from './Welcome'
 
@@ -57,5 +58,25 @@ describe('Welcome', () => {
     await screen.findByLabelText('Your handle')
     expect(onAdded).toHaveBeenCalled()
     expect(apiRequest).toHaveBeenCalledWith('/v1/encore/shared-shows', { method: 'POST', body: '{"ids":["a"]}' })
+  })
+
+  it('ends with the artists they listen to when the account has suggestions', async () => {
+    const face = (artist: string) => ({ artist, key: artist.toLowerCase(), cover: null })
+    vi.mocked(apiRequest).mockImplementation((path, init) => Promise.resolve(
+      init?.method === 'PUT' ? {} : path.includes('/picker') ? { artists: ['Yeat', 'SZA'].map(face), picked: ['yeat'], answered: false }
+        : path.includes('near=') ? { artists: [face('Future')] } : path === '/v1/encore/shared-shows' ? { from: null, shows: [] } : { handle: null }))
+    render(<QueryClientProvider client={new QueryClient()}><Welcome {...props} scope="me" /></QueryClientProvider>)
+    expect(screen.getByText('1 of 4')).toBeTruthy()
+    click('Get started')
+    click('Not now')
+    await screen.findByLabelText('Your handle')
+    click('Skip')
+    await screen.findByRole('heading', { name: 'Who do youlisten to?' })
+    fireEvent.click(await screen.findByRole('button', { name: 'SZA' }))
+    await screen.findByRole('button', { name: 'Future' })
+    click('Done')
+    await screen.findByRole('heading', { name: 'You’re in.' })
+    expect(screen.getByRole('link', { name: 'See your albums' })).toHaveAttribute('href', '/?view=albums')
+    expect(apiRequest).toHaveBeenCalledWith('/v1/encore/taste/picks', expect.objectContaining({ method: 'PUT', body: '{"add":["Yeat","SZA"],"remove":[]}' }), undefined, 'me')
   })
 })

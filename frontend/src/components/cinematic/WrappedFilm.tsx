@@ -41,7 +41,7 @@ export function WrappedFilm({ attended, period }: { attended: Concert[]; period:
         </div>
         <div className="wrapped-stage-ticket">
           {current.show?.image ? <img src={resizeArtwork(current.show.image, 640)} alt={`${current.show.artist} artwork`} decoding="async" /> : <div className="wrapped-stage-placeholder"><Music2 size={64} aria-hidden="true" /></div>}
-          <div className="wrapped-stage-stub"><strong>{current.intro ? `Encore / ${period === 'all' ? 'All time' : period}` : current.show?.artist}</strong><small>{current.intro ? 'WRAPPED' : 'ATTENDED'}</small></div>
+          <div className="wrapped-stage-stub"><strong>{current.intro ? `Encore / ${period === 'all' ? 'All time' : period}` : current.show?.artist}</strong><small>{current.intro ? 'RECAP' : 'ATTENDED'}</small></div>
           {!current.intro && current.show?.personal_rating != null ? <span className="wrapped-stage-score" aria-label={`Rating: ${rating.scale === 100 ? rating.full(current.show.personal_rating) : rating.accessible(current.show.personal_rating)}`}>{rating.compact(current.show.personal_rating)}</span> : null}
         </div>
       </m.div>

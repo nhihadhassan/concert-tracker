@@ -24,6 +24,15 @@ OWN_DATA = {
     "favorite_shows": ("encore_show_favorites", "member_id", "concert_id"),
     "release_watch": ("encore_release_watch", "member_id", "*"),
     "discovery_choices": ("encore_discovery_preferences", "member_id", "provider_id, state"),
+    "show_album_answers": (
+        "encore_show_album_answers",
+        "member_id",
+        "concert_id, album_id, corrected, answer, updated_at",
+    ),
+    "festival_acts": ("encore_festival_acts", "member_id", "concert_id, acts"),
+    "taste_settings": ("encore_taste_settings", "member_id", "*"),
+    "suggestions": ("encore_suggestions", "member_id", "*"),
+    "listening_summary": ("encore_listening", "member_id", "*"),
     "follows": ("encore_follows", "follower_id", "author_id"),
     "concert_posts": (
         "friend_posts",

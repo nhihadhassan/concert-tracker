@@ -6,11 +6,11 @@ import { readOfflineProfile } from './offlineProfile'
 
 const savedThemeIsDark = () => localStorage.getItem('concert-theme') !== 'light'
 
-const initialView = (): PreviewView | 'concerts' | 'albums' | 'stats' | 'wrapped' => {
+const initialView = (): PreviewView | 'concerts' | 'albums' | 'stats' | 'recap' => {
   const params = new URLSearchParams(window.location.search)
   if (params.has('album') || params.get('view') === 'albums') return 'albums'
   if (params.get('view') === 'stats') return 'stats'
-  if (params.get('view') === 'wrapped' || params.get('view') === 'scrapbook') return 'wrapped'
+  if (['recap', 'wrapped', 'scrapbook'].includes(params.get('view') ?? '')) return 'recap'
   const preview = previewViews.find((view) => view === params.get('view'))
   if (preview) return preview
   return 'concerts'

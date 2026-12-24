@@ -123,3 +123,49 @@ Creates or updates only the signed-in member's review. The body supports formatt
 an optional overall score out of 10, draft or published status, and optional personal rank,
 score, and short note for each song. Existing reviews require `expected_row_version`; stale
 writes return HTTP `409`.
+
+### `GET /api/v1/encore/show-albums`
+
+Returns up to six albums from the signed-in member's shows (`entries`), the one show worth a Home
+card (`prompt`), and whether lookups are still running (`looking`). Matching reads Wikipedia tours,
+setlist.fm, and Apple's catalog in the background; only the artist and show date are sent. Matches
+are shared between members, answers are private.
+
+### `GET /api/v1/encore/show-albums/{concert_id}`
+
+Returns the album behind one show. `source` says how it was matched and `guess` marks a weak match.
+`/choices` lists the artist's albums and `/search?q={query}` searches all albums.
+
+### `PUT /api/v1/encore/show-albums/{concert_id}`
+
+Stores the member's answer (`seen`, `saved`, `known`, `dismissed`) or, with `corrected`, a different
+album. A correction applies to the member at once, and to everyone when two members agree.
+
+### `PUT /api/v1/encore/show-albums/{concert_id}/acts`
+
+Records which artists the member saw at a festival (`{"acts": ["Future"]}`). Each act then gets
+its own album. An empty list clears them.
+
+## Taste Routes
+
+All under `/api/v1/encore/taste`, for the signed-in member only. Suggestions come from
+`backend/encore_taste.py`, which reads the member's own signals and the shared music map in
+`backend/data/atlas.json`. Nothing here calls an AI model or sends member data to another service.
+Rebuild the map with `python scripts/build_music_atlas.py --cache <folder>`.
+
+| Route | What it does |
+| --- | --- |
+| `GET ""` | Top artists with evidence, styles, decades, removed artists, switches and the listening summary |
+| `GET /up-next` | Albums from recent shows, then up to six in all from taste, each with its reason |
+| `GET /after/{album_id}` | What to hear after an album the member has scored |
+| `PUT /suggestions/{catalog_id}` | `{"answer": "later" \| "saved" \| "known" \| "dismissed"}` |
+| `GET /picker`, `GET /artists?q=` or `?near=`, `PUT /picks` | The artist picker. Saving nothing counts as skipping |
+| `PUT /artist` | `{"artist", "hidden"}` removes an artist or allows them again |
+| `PUT /settings` | `suggestions`, `offers`, `totals`. The last two start off, and each change is dated |
+| `PUT /listening`, `DELETE /listening` | The summary the browser made from a listening export |
+| `POST /start-over` | Clears picks, removed artists, answers and the summary, and ignores older reviews |
+| `GET /offers` | Nearby shows by artists the member scored 8.5 or higher, only if they turned it on |
+| `GET /group-totals` | Moderators only. Rounded counts for groups of 50 or more who agreed |
+
+A reason may contain `{score}`, which the app replaces with `show_score` in the member's own scale.
+

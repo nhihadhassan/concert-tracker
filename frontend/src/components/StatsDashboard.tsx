@@ -1,14 +1,14 @@
 import { useConcertRating } from '../hooks/useConcertRating'
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react'
-import { BarChart3, Check, ListMusic, MapPin, Music2, Quote, Radio, Share2, Sparkles, Ticket, Users, WalletCards } from 'lucide-react'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { BarChart3, Check, MapPin, Music2, Quote, Share2, Sparkles, Ticket, Users, WalletCards } from 'lucide-react'
 import { m } from 'motion/react'
 import { MotionToggle } from './cinematic/CinematicMotion'
 import { useCinematicMotion, useCinematicScene } from '../hooks/useCinematicMotion'
 import { resizeArtwork } from '../lib/artwork'
 import { lightUp } from '../lib/lightUp'
 import './stage/companion.css'
-import type { Analytics, Concert, GroupSummary, LyricBreakdown, RankingRow, SpotifyInsights, SpotifyRange, SpotifyRelease } from '../types'
-import { connectSpotify, disconnectSpotify, fetchLyricBreakdown, fetchSpotifyInsights, fetchSpotifyPulse, fetchSpotifyStatus, startSpotifyLogin } from '../lib/api'
+import type { Analytics, Concert, GroupSummary, LyricBreakdown, RankingRow } from '../types'
+import { fetchLyricBreakdown } from '../lib/api'
 import { buildConcertStory } from '../lib/concertInsights'
 import { archiveHealth, compareYear, comparisonObservations } from '../lib/archiveInsights'
 import { createShowShareCard } from '../lib/showShareCard'
@@ -23,132 +23,6 @@ interface StatsDashboardProps {
   scope: 'personal' | 'shared'
   onEditConcert: (concert: Concert) => void
   onScopeChange: (scope: 'personal' | 'shared') => void
-}
-
-type SpotifyState =
-  | { kind: 'loading' }
-  | { kind: 'disconnected' }
-  | { kind: 'connecting' }
-  | { kind: 'connected'; releases: SpotifyRelease[]; checkedArtists: number }
-  | { kind: 'error'; message: string }
-
-const SPOTIFY_ERROR_MESSAGES: Record<string, string> = {
-  access_denied: 'Spotify access was declined. Reconnect to see your latest drops.',
-  exchange_failed: "Spotify couldn't complete the connection. Try again.",
-  no_refresh_token: 'Spotify did not return a refresh token. Try reconnecting.',
-  missing_code: 'Spotify returned no authorization code. Try again.',
-}
-
-function useSpotifyPulse() {
-  const [state, setState] = useState<SpotifyState>({ kind: 'loading' })
-
-  const loadPulse = useCallback(async (signal?: AbortSignal) => {
-    const pulse = await fetchSpotifyPulse(signal)
-    if (signal?.aborted) return
-    if (!pulse.connected) {
-      setState({ kind: 'disconnected' })
-      return
-    }
-    setState({ kind: 'connected', releases: pulse.releases, checkedArtists: pulse.checked_artists })
-  }, [])
-
-  // Finalize an OAuth redirect (refresh token / error arrives in the URL fragment),
-  // then load status + pulse.
-  useEffect(() => {
-    const controller = new AbortController()
-    let active = true
-
-    const run = async () => {
-      const hash = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : ''
-      const params = new URLSearchParams(hash)
-      const refreshToken = params.get('spotify_refresh')
-      const errorCode = params.get('spotify_error')
-
-      if (refreshToken || errorCode) {
-        // Strip the fragment immediately so the token never lingers in history.
-        window.history.replaceState(null, '', window.location.pathname + window.location.search)
-      }
-
-      if (errorCode) {
-        if (active) setState({ kind: 'error', message: SPOTIFY_ERROR_MESSAGES[errorCode] ?? 'Spotify connection failed. Try again.' })
-        return
-      }
-
-      try {
-        if (refreshToken) {
-          await connectSpotify(refreshToken)
-          if (!active) return
-        } else {
-          const status = await fetchSpotifyStatus()
-          if (!active) return
-          if (!status.connected) {
-            setState({ kind: 'disconnected' })
-            return
-          }
-        }
-        setState({ kind: 'loading' })
-        await loadPulse(controller.signal)
-      } catch (error) {
-        if (active) setState({ kind: 'error', message: error instanceof Error ? error.message : 'Spotify request failed.' })
-      }
-    }
-
-    void run()
-    return () => { active = false; controller.abort() }
-  }, [loadPulse])
-
-  const connect = useCallback(async () => {
-    setState({ kind: 'connecting' })
-    try {
-      const { authorize_url } = await startSpotifyLogin()
-      window.location.href = authorize_url
-    } catch (error) {
-      setState({ kind: 'error', message: error instanceof Error ? error.message : 'Could not start Spotify sign-in.' })
-    }
-  }, [])
-
-  const disconnect = useCallback(async () => {
-    try {
-      await disconnectSpotify()
-      setState({ kind: 'disconnected' })
-    } catch (error) {
-      setState({ kind: 'error', message: error instanceof Error ? error.message : 'Could not disconnect Spotify.' })
-    }
-  }, [])
-
-  return { state, connect, disconnect }
-}
-
-type InsightsState =
-  | { kind: 'idle' }
-  | { kind: 'loading' }
-  | { kind: 'ready'; data: SpotifyInsights }
-  | { kind: 'error'; message: string }
-
-const RANGE_OPTIONS: { value: SpotifyRange; label: string }[] = [
-  { value: 'short_term', label: '4 weeks' },
-  { value: 'medium_term', label: '6 months' },
-  { value: 'long_term', label: 'All time' },
-]
-
-function useSpotifyInsights(enabled: boolean) {
-  const [range, setRange] = useState<SpotifyRange>('medium_term')
-  const [state, setState] = useState<InsightsState>({ kind: 'idle' })
-
-  useEffect(() => {
-    if (!enabled) {
-      setState({ kind: 'idle' })
-      return
-    }
-    const controller = new AbortController()
-    setState({ kind: 'loading' })
-    fetchSpotifyInsights(range, controller.signal)
-      .then((data) => { if (!controller.signal.aborted) setState({ kind: 'ready', data }) })
-      .catch((error) => { if (!controller.signal.aborted) setState({ kind: 'error', message: error instanceof Error ? error.message : 'Spotify insights failed.' }) })
-    return () => controller.abort()
-  }, [enabled, range])
-
-  return { state, range, setRange }
 }
 
 type LyricState =
@@ -201,13 +75,6 @@ const formatShowDate = (iso: string) => {
   return Number.isNaN(parsed.valueOf()) ? iso : parsed.toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })
 }
 
-const readinessText = (next: SpotifyInsights['next_show']): string => {
-  if (!next) return ''
-  if (next.listens_rank !== null) return `They're your #${next.listens_rank} most-played artist right now. You're ready.`
-  if (next.recently_played) return "They're in your recent rotation, but not a current top artist yet."
-  return 'Not in your current Spotify rotation. Cram time before the show.'
-}
-
 function LyricCard({ state, subject }: { state: LyricState; subject: LyricSubject | undefined }) {
   const title = subject?.track ? `${subject.track} · ${subject.artist}` : subject?.artist
   return (
@@ -244,30 +111,10 @@ export function StatsDashboard({ analytics, concerts, memberName, rankings, scop
   const concertById = useMemo(() => new Map(concerts.map(concert => [concert.id, concert])), [concerts])
   const yearBars = [...analytics.yearly_trends].sort((a, b) => a.year - b.year)
   const yearMax = Math.max(1, ...yearBars.map(row => row.attended))
-  const spotify = useSpotifyPulse()
-  const insights = useSpotifyInsights(spotify.state.kind === 'connected')
   const lyricSubjects = useMemo(() => {
-    const archiveSubjects = concerts.filter((concert) => concert.status !== 'Cancelled').map((concert) => ({ label: concert.status === 'Want to Go' ? 'Upcoming concert' : 'From your archive', artist: concert.artist.replace(/\s+20\d{2}$/i, '') }))
-    if (insights.state.kind !== 'ready') return {
-      recent: dailyPick(archiveSubjects),
-      concert: dailyPick(archiveSubjects, 3),
-    }
-    const topTrackSubjects = insights.state.data.top_tracks.map((track) => ({
-      label: 'Recent rotation',
-      artist: track.artist,
-      track: track.name,
-    }))
-    const topArtistSubjects = insights.state.data.top_artists.map((artist) => ({
-      label: 'Daily artist pick',
-      artist: artist.name,
-    }))
-    return {
-      recent: dailyPick(topTrackSubjects.length ? topTrackSubjects : archiveSubjects),
-      concert: insights.state.data.next_show
-        ? { label: `Upcoming concert · ${formatShowDate(insights.state.data.next_show.date)}`, artist: insights.state.data.next_show.artist }
-        : dailyPick(topArtistSubjects.length ? topArtistSubjects : archiveSubjects, 3),
-    }
-  }, [concerts, insights.state])
+    const subjects = concerts.filter((concert) => concert.status !== 'Cancelled').map((concert) => ({ label: concert.status === 'Want to Go' ? 'Upcoming concert' : 'From your archive', artist: concert.artist.replace(/\s+20\d{2}$/i, '') }))
+    return { recent: dailyPick(subjects), concert: dailyPick(subjects, 3) }
+  }, [concerts])
   const recentLyric = useLyricBreakdown(lyricSubjects.recent)
   const concertLyric = useLyricBreakdown(lyricSubjects.concert)
   const years = useMemo(() => [...new Set(analytics.monthly_trends.map((row) => row.year))].sort((a, b) => b - a), [analytics.monthly_trends])
@@ -370,7 +217,6 @@ export function StatsDashboard({ analytics, concerts, memberName, rankings, scop
       </header>
       {analytics.total_concerts ? <nav className="stats-section-links" aria-label="Stats sections">
         <a href="#rankings-title">All rankings</a>
-        <a href={spotify.state.kind === 'connected' ? '#your-spotify-title' : '#spotify-title'}>Spotify</a>
         <a href="#lyrics-title">Lyrics</a>
         <a href="#activity-title">Activity</a>
       </nav> : null}
@@ -434,61 +280,6 @@ export function StatsDashboard({ analytics, concerts, memberName, rankings, scop
           {comparison.length === 2 ? <section className="stats-panel stats-year-comparison" aria-labelledby="year-comparison-title"><div className="stats-panel-head"><h3 id="year-comparison-title"><BarChart3 aria-hidden="true" />Year comparison</h3><span>{comparison[0].year} · {comparison[1].year}</span></div><div className="year-comparison-grid">{comparison.map((year) => <div key={year.year}><strong>{year.year}</strong><span>{year.attended} attended · {year.artists} artists · {year.venues} venues</span><span>{formatMoney(year.spend)} spent · {year.averageRating === null ? 'Unrated' : rating.compact(year.averageRating)}</span><span>{year.newArtists} new artists · {year.busiestMonth ?? 'No busiest month'}</span><small>{year.mostSeenArtist ? `Most seen: ${year.mostSeenArtist}` : 'No repeat artist yet'}</small></div>)}</div>{comparisonNotes.length ? <ul className="stats-observations">{comparisonNotes.map((note) => <li key={note}>{note}</li>)}</ul> : null}</section> : null}
 
           {health.length ? <section className="stats-panel stats-archive-health" aria-labelledby="archive-health-title"><div className="stats-panel-head"><h3 id="archive-health-title"><Sparkles aria-hidden="true" />Archive Health</h3><span>{health.length} records to enrich</span></div><p className="stats-panel-note">Optional details that can make older concert memories richer.</p><ul className="archive-health-list">{health.slice(0, 6).map(({ concert, issues }) => <li key={concert.id}><div><strong>{concert.artist}</strong><small>{concert.date} · Missing {issues.join(', ')}</small></div><button type="button" onClick={() => onEditConcert(concert)}>Update record</button></li>)}</ul></section> : null}
-
-          <div className="stats-connections-heading">Music connections</div>
-          {spotify.state.kind === 'connected' || insights.state.kind === 'ready' ? (
-            <section className="stats-panel stats-your-spotify" aria-labelledby="your-spotify-title">
-              <div className="stats-panel-head">
-                <h3 id="your-spotify-title"><ListMusic aria-hidden="true" />Your Spotify</h3>
-                <div className="stats-range" role="group" aria-label="Listening range">
-                  {RANGE_OPTIONS.map((opt) => <button key={opt.value} type="button" className={insights.range === opt.value ? 'active' : ''} aria-pressed={insights.range === opt.value} onClick={() => insights.setRange(opt.value)}>{opt.label}</button>)}
-                </div>
-              </div>
-              {insights.state.kind === 'error' ? <p className="stats-panel-note">{insights.state.message}</p>
-                : insights.state.kind !== 'ready' ? <p className="stats-panel-note">Pulling your Spotify listening…</p>
-                : <>
-                  <div className="spotify-insight-summary">
-                    <div className="spotify-insight-stat"><strong>{insights.state.data.overlap.seen_count}<span>/{insights.state.data.overlap.top_count}</span></strong><span>of your top artists seen live</span></div>
-                    {insights.state.data.next_show ? <div className="spotify-insight-next"><span>Next show · {formatShowDate(insights.state.data.next_show.date)}</span><strong>{insights.state.data.next_show.artist}</strong><p>{readinessText(insights.state.data.next_show)}</p></div> : null}
-                  </div>
-                  <div className="spotify-insight-body">
-                    <div className="spotify-insight-col">
-                      <h4>Top artists</h4>
-                      <ol className="spotify-artist-chips">{insights.state.data.top_artists.slice(0, 8).map((artist) => {
-                        const inner = <><span className="chip-rank">{artist.rank}</span>{artist.image ? <img src={artist.image} alt="" loading="lazy" /> : <span className="chip-fallback" aria-hidden="true" />}<span className="chip-name">{artist.name}</span>{artist.seen_live ? <Check className="chip-seen" aria-label="Seen live" /> : null}</>
-                        return <li key={artist.name}>{artist.url ? <a href={artist.url} target="_blank" rel="noopener">{inner}</a> : <span>{inner}</span>}</li>
-                      })}</ol>
-                    </div>
-                    <div className="spotify-insight-col">
-                      <h4>Top tracks</h4>
-                      <ol className="spotify-track-list">{insights.state.data.top_tracks.slice(0, 8).map((track) => {
-                        const inner = <>{track.image ? <img src={track.image} alt="" loading="lazy" /> : <span className="chip-fallback" aria-hidden="true" />}<span className="track-meta"><strong>{track.name}</strong><small>{track.artist}</small></span></>
-                        return <li key={`${track.name}-${track.artist}`}>{track.url ? <a href={track.url} target="_blank" rel="noopener">{inner}</a> : <span>{inner}</span>}</li>
-                      })}</ol>
-                    </div>
-                  </div>
-                  {insights.state.data.recently_played.length ? <div className="spotify-recent"><span>Recently played</span><ul>{insights.state.data.recently_played.slice(0, 6).map((track) => <li key={`${track.name}-${track.played_at}`}>{track.url ? <a href={track.url} target="_blank" rel="noopener">{track.name} · {track.artist}</a> : `${track.name} · ${track.artist}`}</li>)}</ul></div> : null}
-                </>}
-            </section>
-          ) : null}
-
-          <section className="stats-panel stats-spotify" aria-labelledby="spotify-title">
-            <div className="stats-panel-head">
-              <h3 id="spotify-title"><Radio aria-hidden="true" />New from your artists</h3>
-              {spotify.state.kind === 'connected'
-                ? <button type="button" className="stats-spotify-link" onClick={() => void spotify.disconnect()}>Disconnect</button>
-                : <span>Spotify</span>}
-            </div>
-            {spotify.state.kind === 'loading' ? <p className="stats-panel-note">Checking Spotify for recent releases…</p>
-              : spotify.state.kind === 'connecting' ? <p className="stats-panel-note">Opening Spotify sign-in…</p>
-              : spotify.state.kind === 'error' ? <div className="stats-spotify-connect"><p className="stats-panel-note">{spotify.state.message}</p><button type="button" className="button button-primary" onClick={() => void spotify.connect()}>Retry Spotify</button></div>
-              : spotify.state.kind === 'disconnected' ? <div className="stats-spotify-connect"><p className="stats-panel-note">Connect Spotify to surface new singles and albums from the artists you follow and play most.</p><button type="button" className="button button-primary" onClick={() => void spotify.connect()}>Connect Spotify</button></div>
-              : spotify.state.releases.length === 0 ? <p className="stats-panel-note">No new releases in the last few months across your top 50 artists. Check back soon.</p>
-              : <ul className="spotify-release-list">{spotify.state.releases.map((release) => {
-                  const card = <><span className="spotify-release-meta"><strong>{release.artist}</strong><small>{release.title}</small></span><span className="spotify-release-tag">{release.release_type} · {release.release_date}</span></>
-                  return <li key={`${release.artist}-${release.title}-${release.release_date}`} className="spotify-release">{release.url ? <a href={release.url} target="_blank" rel="noopener">{card}</a> : card}</li>
-                })}</ul>}
-          </section>
 
           <section className="stats-panel stats-artists" aria-labelledby="top-artists-title">
             <div className="stats-panel-head"><h3 id="top-artists-title"><Music2 aria-hidden="true" />Top artists</h3><span>By attended shows</span></div>

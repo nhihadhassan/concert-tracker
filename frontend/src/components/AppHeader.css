@@ -161,7 +161,7 @@
   .app .encore-header .encore-navigation { gap: 0; }
   /* Icon over label, so all six tabs fit a phone without clipping either edge. */
   .app .encore-header .encore-navigation > a,
-  .app .encore-header .encore-profile-trigger { flex: 1 1 0; min-width: 0; min-height: 52px; flex-direction: column; padding: 6px 1px; font-size: 11px; gap: 4px; }
+  .app .encore-header .encore-profile-trigger { text-align: center; flex: 1 1 0; min-width: 0; min-height: 52px; flex-direction: column; padding: 6px 1px; font-size: 11px; gap: 4px; }
   .app .encore-header .encore-navigation svg { width: 16px; }
 }
 .app .encore-header .encore-preview-nav {

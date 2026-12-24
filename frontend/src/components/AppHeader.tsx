@@ -1,12 +1,12 @@
 import { useEffect, useId, useRef, useState, type MouseEvent } from 'react'
 import { AddButton } from './AddButton'
 import { AppMenu } from './AppMenu'
-import { BarChart3, Bookmark, CalendarDays, ChevronDown, Cloud, Disc3, House, Images, ListMusic, MessagesSquare, Radio, RefreshCw, Settings, Sparkles, TriangleAlert, UserRound, UsersRound, WifiOff } from 'lucide-react'
+import { AudioLines, BarChart3, Bookmark, CalendarDays, ChevronDown, Cloud, Disc3, House, Images, ListMusic, MessagesSquare, Radio, RefreshCw, Settings, Sparkles, TriangleAlert, UserRound, UsersRound, WifiOff } from 'lucide-react'
 import { AnimatePresence, m } from 'motion/react'
 import type { PreviewView } from '../lib/metadata'
 import type { SyncState } from '../types'
 
-type HeaderView = PreviewView | 'concerts' | 'albums' | 'stats' | 'wrapped' | 'settings' | 'friends' | 'saved-shows'
+type HeaderView = PreviewView | 'concerts' | 'albums' | 'stats' | 'recap' | 'settings' | 'friends' | 'saved-shows'
 
 interface AppHeaderProps {
   activeView: HeaderView
@@ -53,7 +53,7 @@ const legacyNavigation = [
   previewNavigation[2],
   { href: '/?view=albums', icon: Disc3, label: 'Albums', view: 'albums' },
   { href: '/?view=stats', icon: BarChart3, label: 'Stats', view: 'stats' },
-  { href: '/?view=wrapped', icon: Sparkles, label: 'Wrapped', view: 'wrapped' },
+  { href: '/?view=recap', icon: Sparkles, label: 'Live Recap', view: 'recap' },
   { href: '/?view=friends', icon: ListMusic, label: 'Friends', view: 'friends' },
   { href: '/?view=settings', icon: Settings, label: 'Settings', view: 'settings' },
 ] as const
@@ -67,7 +67,8 @@ const profileNavigation = [
   { href: '/?view=albums', icon: Disc3, label: 'Album reviews', view: 'albums' },
   { href: '/?view=media', icon: Images, label: 'Photo recaps', view: 'media' },
   { href: '/?view=stats', icon: BarChart3, label: 'Stats', view: 'stats' },
-  { href: '/?view=wrapped', icon: Sparkles, label: 'Wrapped', view: 'wrapped' },
+  { href: '/?view=taste', icon: AudioLines, label: 'Your taste', view: 'taste' },
+  { href: '/?view=recap', icon: Sparkles, label: 'Live Recap', view: 'recap' },
   { href: '/?view=settings', icon: Settings, label: 'Settings', view: 'settings' },
 ] as const
 

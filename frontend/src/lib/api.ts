@@ -13,9 +13,6 @@ import type {
   QueuedMutation,
   ReviewWrite,
   SpotifyAlbumOption,
-  SpotifyInsights,
-  SpotifyPulse,
-  SpotifyRange,
   SpotifyStatus,
 } from '../types'
 
@@ -199,23 +196,8 @@ export const restoreBackup = (
 export const fetchSpotifyStatus = () =>
   apiRequest<SpotifyStatus>('/v1/spotify/status')
 
-export const startSpotifyLogin = () =>
-  apiRequest<{ authorize_url: string }>('/v1/spotify/login')
-
-export const connectSpotify = (refreshToken: string) =>
-  apiRequest<SpotifyStatus>('/v1/spotify/connect', {
-    method: 'POST',
-    body: JSON.stringify({ refresh_token: refreshToken }),
-  })
-
 export const disconnectSpotify = () =>
   apiRequest<SpotifyStatus>('/v1/spotify/disconnect', { method: 'POST' })
-
-export const fetchSpotifyPulse = (signal?: AbortSignal) =>
-  apiRequest<SpotifyPulse>('/v1/spotify/pulse', { signal })
-
-export const fetchSpotifyInsights = (range: SpotifyRange, signal?: AbortSignal) =>
-  apiRequest<SpotifyInsights>(`/v1/spotify/insights?range=${range}`, { signal })
 
 export const fetchLyricBreakdown = (artist: string, track?: string, signal?: AbortSignal) => {
   const params = new URLSearchParams({ artist })

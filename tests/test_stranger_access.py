@@ -103,6 +103,9 @@ def test_a_stranger_cannot_read_or_change_anything(commercial_lab, monkeypatch):
         "/v1/encore/groups/{room_id}/ballot": {"track_id": str(uuid4())},
         "/v1/encore/groups/{room_id}/score": {"score": 1},
         "/v1/encore/media/{media_id}/audience": {"audience": "private"},
+        "/v1/encore/show-albums/{concert_id}": {"album_id": 1, "corrected": True},
+        "/v1/encore/show-albums/{concert_id}/acts": {"acts": ["Someone"]},
+        "/v1/encore/taste/suggestions/{catalog_id}": {"answer": "saved"},
     }
     snapshot = """
         select (select jsonb_agg(to_jsonb(c) order by c.id) from public.concerts c),
@@ -133,6 +136,7 @@ def test_a_stranger_cannot_read_or_change_anything(commercial_lab, monkeypatch):
             "subject_id": album if "/favorites/" in path else media,
             "handle": "owner",
             "link_id": uuid4(),
+            "catalog_id": 1,
             "comment_id": uuid4(),
             "listened_on": date.today().isoformat(),
             "kind": "album" if "/favorites/" in path else "photo",
@@ -150,6 +154,7 @@ def test_a_stranger_cannot_read_or_change_anything(commercial_lab, monkeypatch):
                 "enabled": "true",
                 "approved": "true",
                 "expected_row_version": 1,
+                "q": "xx",
             },
             json=None if method == "GET" else body,
         )
