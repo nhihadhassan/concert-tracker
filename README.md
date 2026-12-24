@@ -1,8 +1,8 @@
-# Concert Tracker
+# Encore
 
-A private shared concert tracker for logging, rating, and comparing upcoming and attended shows.
+A private shared concert journal for logging, rating, and comparing upcoming and attended shows.
 
-The application, branded **Encore**, uses React, TypeScript, and FastAPI with a configurable
+Encore (formerly Concert Tracker) uses React, TypeScript, and FastAPI with a configurable
 Postgres data provider. The legacy static dashboard and data remain rollback assets; see the
 stabilization runbook before any cleanup.
 
@@ -12,8 +12,8 @@ stabilization runbook before any cleanup.
 library, with a full-screen artist stage, moving lights and haze, floating flip ticket, glowing
 posters, concert ribbon, animated detail entrances, year atmospheres, and personal Replay.
 
-- [Classic](https://concert-tracker-sepia.vercel.app/?view=classic)
-- [Stage](https://concert-tracker-sepia.vercel.app/)
+- [Classic](https://encore.nhihadhassan.ca/?view=classic)
+- [Stage](https://encore.nhihadhassan.ca/)
 
 The logo and Concerts tab open Stage; `/?view=stage` remains a supported alias. For
 interface changes, start with the [Stage design guide](docs/STAGE_DESIGN.md) and
@@ -56,7 +56,7 @@ reduced-motion behavior.
 
 ## Production
 
-`https://concert-tracker-sepia.vercel.app`
+`https://encore.nhihadhassan.ca`
 
 ## Rebuild Development
 
@@ -76,12 +76,9 @@ npm run check
 npm run build
 ```
 
-The application has no sign-in. Every request runs as the single identity described by
-`PUBLIC_USER_ID`, `PUBLIC_USER_EMAIL`, and `PUBLIC_USER_DISPLAY_NAME`. The API accesses the
-configured database on that user's behalf; the Supabase provider uses `SUPABASE_SECRET_KEY`,
-which bypasses RLS, while the Neon provider uses a server-side connection. Anyone who can reach a
-deployment can therefore read and write the whole library, so treat the deployment URL itself
-as the only thing standing between the data and the public.
+The hosted application requires an account sign-in. For local use only, a single-identity mode
+runs every request as the person described by `PUBLIC_USER_ID`, `PUBLIC_USER_EMAIL`, and
+`PUBLIC_USER_DISPLAY_NAME`; never use it on a deployment. See [Architecture](ARCHITECTURE.md).
 
 ## Historical rebuild checkpoints
 

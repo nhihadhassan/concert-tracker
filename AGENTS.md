@@ -1,6 +1,6 @@
 # Working on Encore
 
-Encore is the user-facing name of Concert Tracker. Read [PRODUCT.md](PRODUCT.md) and
+Encore was formerly called Concert Tracker, and some internal names still say so. Read [PRODUCT.md](PRODUCT.md) and
 [ARCHITECTURE.md](ARCHITECTURE.md) before changing product behavior.
 
 ## Design direction

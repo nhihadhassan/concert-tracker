@@ -1,4 +1,4 @@
-# Concert Tracker Product
+# Encore Product
 
 ## Register
 
@@ -11,7 +11,7 @@ Nhihad and Rachel use the tracker on desktop and mobile. Both will share the com
 
 ## Purpose
 
-Concert Tracker records upcoming, attended, and cancelled shows; preserves music memories; compares anticipated and realized ratings; and keeps a recoverable cloud and local history.
+Encore records upcoming, attended, and cancelled shows; preserves music memories; compares anticipated and realized ratings; and keeps a recoverable cloud and local history.
 
 ## Current Product
 
