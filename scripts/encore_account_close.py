@@ -49,6 +49,7 @@ STEPS = (
     ("encore_album_favorites", "member_id = %(m)s"),
     ("encore_track_favorites", "member_id = %(m)s"),
     ("encore_show_favorites", "member_id = %(m)s or concert_id = any(%(c)s)"),
+    ("encore_show_album_answers", "member_id = %(m)s or concert_id = any(%(c)s)"),
     ("encore_album_listens", "member_id = %(m)s"),
     ("encore_release_watch", "member_id = %(m)s"),
     ("encore_discovery_preferences", "member_id = %(m)s"),

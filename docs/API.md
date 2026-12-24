@@ -123,3 +123,20 @@ Creates or updates only the signed-in member's review. The body supports formatt
 an optional overall score out of 10, draft or published status, and optional personal rank,
 score, and short note for each song. Existing reviews require `expected_row_version`; stale
 writes return HTTP `409`.
+
+### `GET /api/v1/encore/show-albums`
+
+Returns up to six albums from the signed-in member's shows (`entries`), the one show worth a Home
+card (`prompt`), and whether lookups are still running (`looking`). Matching reads Wikipedia tours,
+setlist.fm, and Apple's catalog in the background; only the artist and show date are sent. Matches
+are shared between members, answers are private.
+
+### `GET /api/v1/encore/show-albums/{concert_id}`
+
+Returns the album behind one show. `source` says how it was matched and `guess` marks a weak match.
+`/choices` lists the artist's albums and `/search?q={query}` searches all albums.
+
+### `PUT /api/v1/encore/show-albums/{concert_id}`
+
+Stores the member's answer (`seen`, `saved`, `known`, `dismissed`) or, with `corrected`, a different
+album. A correction applies to the member at once, and to everyone when two members agree.

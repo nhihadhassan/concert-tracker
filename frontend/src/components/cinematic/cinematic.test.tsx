@@ -1,4 +1,6 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render as renderBare, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Album, Concert } from '../../types'
 import { selectFeaturedConcert } from '../../lib/cinematic'
@@ -6,6 +8,12 @@ import { RecordRoom } from './RecordRoom'
 import { AlbumLibrary } from '../AlbumLibrary'
 import { CinematicMotionProvider } from './CinematicMotion'
 import { WrappedFilm } from './WrappedFilm'
+
+// The app always runs inside a query client.
+const render = (ui: ReactNode) => {
+  const client = new QueryClient()
+  return renderBare(ui, { wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> })
+}
 
 const motionPreference = vi.hoisted(() => ({ reduced: false }))
 vi.mock('motion/react', async (importOriginal) => ({

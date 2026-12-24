@@ -103,6 +103,7 @@ def test_a_stranger_cannot_read_or_change_anything(commercial_lab, monkeypatch):
         "/v1/encore/groups/{room_id}/ballot": {"track_id": str(uuid4())},
         "/v1/encore/groups/{room_id}/score": {"score": 1},
         "/v1/encore/media/{media_id}/audience": {"audience": "private"},
+        "/v1/encore/show-albums/{concert_id}": {"album_id": 1, "corrected": True},
     }
     snapshot = """
         select (select jsonb_agg(to_jsonb(c) order by c.id) from public.concerts c),
@@ -150,6 +151,7 @@ def test_a_stranger_cannot_read_or_change_anything(commercial_lab, monkeypatch):
                 "enabled": "true",
                 "approved": "true",
                 "expected_row_version": 1,
+                "q": "xx",
             },
             json=None if method == "GET" else body,
         )

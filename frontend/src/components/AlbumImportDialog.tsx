@@ -5,6 +5,7 @@ import type { SpotifyAlbumOption } from '../types'
 
 interface AlbumImportDialogProps {
   open: boolean
+  initialQuery?: string
   onClose: () => void
   onImported: (albumId: string, message: string) => void
 }
@@ -13,6 +14,7 @@ const resultYear = (value: string | null) => value?.slice(0, 4) || 'Unknown year
 
 export function AlbumImportDialog({
   open,
+  initialQuery = '',
   onClose,
   onImported,
 }: AlbumImportDialogProps) {
@@ -23,7 +25,7 @@ export function AlbumImportDialog({
     onClose()
   }
   const requestRef = useRef<AbortController | null>(null)
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useState(initialQuery)
   const [results, setResults] = useState<SpotifyAlbumOption[]>([])
   const [searching, setSearching] = useState(false)
   const [importingId, setImportingId] = useState('')

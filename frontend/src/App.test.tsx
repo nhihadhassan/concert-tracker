@@ -1,5 +1,7 @@
 import { concertRatingTier } from './lib/concertRating'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render as renderBare, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Album, Analytics, LibraryResponse, QueuedMutation } from './types'
 
@@ -195,6 +197,12 @@ vi.mock('./hooks/useAlbumLibrary', () => ({
 
 import * as api from './lib/api'
 import App, { Dashboard } from './App'
+
+// The app always runs inside a query client.
+const render = (ui: ReactNode) => {
+  const client = new QueryClient()
+  return renderBare(ui, { wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> })
+}
 
 const member = {
   user_id: '11111111-1111-4111-8111-111111111111',

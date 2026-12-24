@@ -7,6 +7,7 @@ import { RecordRoom } from './cinematic/RecordRoom'
 import { Disc3, Plus, Search } from 'lucide-react'
 import type { Album } from '../types'
 import { AlbumRecap } from './AlbumRecap'
+import { UpNext } from './encore/ShowAlbum'
 
 interface AlbumLibraryProps {
   albums: Album[]
@@ -64,6 +65,8 @@ export function AlbumLibrary({
             <button type="button" onClick={onAdd}>Try Spotify search</button>
           </div>
         ) : null}
+
+        {loading ? null : <UpNext />}
 
         {albums.length && !loading ? <div className="album-view-switch" role="group" aria-label="Album view">
           <button type="button" aria-pressed={view === 'posters'} onClick={() => changeView('posters')}>Posters</button>

@@ -24,6 +24,11 @@ OWN_DATA = {
     "favorite_shows": ("encore_show_favorites", "member_id", "concert_id"),
     "release_watch": ("encore_release_watch", "member_id", "*"),
     "discovery_choices": ("encore_discovery_preferences", "member_id", "provider_id, state"),
+    "show_album_answers": (
+        "encore_show_album_answers",
+        "member_id",
+        "concert_id, album_id, corrected, answer, updated_at",
+    ),
     "follows": ("encore_follows", "follower_id", "author_id"),
     "concert_posts": (
         "friend_posts",

@@ -122,6 +122,7 @@ Paths below are relative to the repository root.
 | `frontend/src/components/AppHeader.tsx` and `frontend/src/components/AppHeader.css` | Shared centered header, navigation, actions, and bundled display-font declaration. |
 | `frontend/src/components/stage/fonts/` | Shared display font and its OFL license. |
 | `frontend/src/lib/stageTransition.ts` | Feature-detected native artwork transition and cleanup of temporary transition names. |
+| `frontend/src/components/encore/ShowAlbum.tsx`, `showAlbums.ts` and `showAlbum.css` | The album behind a show: one card on Home, a section in show details, one prompt after a rating, and Up next on Albums. Guesses are labelled, and every album can be corrected. |
 | `frontend/src/components/ConcertDetail.tsx` and `ConcertDetailOverlay.tsx` | Shared detail UI with an optional cinematic presentation; preserve Classic defaults. |
 | `frontend/src/hooks/useCinematicMotion.ts` | Shared reduced-motion, pause, visibility, and scene state. |
 | `frontend/src/components/cinematic/CinematicMotion.tsx` | Shared motion provider and toggle. |

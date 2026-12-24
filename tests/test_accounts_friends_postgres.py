@@ -458,6 +458,7 @@ INVITE_SHOWS = ROOT / "db/neon/migrations/20261222160000_encore_invite_shows.sql
 MESSAGES = ROOT / "db/neon/migrations/20261223120000_encore_messages.sql"
 SHOW_SHARING = ROOT / "db/neon/migrations/20261223180000_encore_show_sharing.sql"
 REVIEW_SHARING = ROOT / "db/neon/migrations/20261223200000_encore_review_sharing.sql"
+SHOW_ALBUMS = ROOT / "db/neon/migrations/20261224120000_encore_show_albums.sql"
 HELP_DESK = ROOT / "db/neon/migrations/20261221140000_encore_help_desk.sql"
 
 
@@ -479,6 +480,7 @@ def commercial_lab(signed_lab, monkeypatch, tmp_path):
     lab.db.execute(MESSAGES.read_text())
     lab.db.execute(SHOW_SHARING.read_text())
     lab.db.execute(REVIEW_SHARING.read_text())
+    lab.db.execute(SHOW_ALBUMS.read_text())
     assert lab.client.get(f"{PREVIEW}/preferences", headers=lab.signed("owner")).status_code == 404
     monkeypatch.setenv("ENCORE_COMMERCIAL_ENABLED", "true")
     monkeypatch.setattr(encore_media, "MEDIA_ROOT", tmp_path / "private-media")
