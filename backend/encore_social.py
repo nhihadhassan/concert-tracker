@@ -18,7 +18,7 @@ from fastapi import APIRouter, Depends
 
 from backend.account_data import AccountData
 from backend.encore_activity import commercial_account
-from backend.encore_groups import chat_enabled, chat_summaries
+from backend.encore_groups import chat_enabled, unread_chats
 from backend.encore_shared_shows import ATTENDED, inviter_shows
 
 router = APIRouter(prefix="/v1/encore/social", tags=["friends"])
@@ -160,7 +160,11 @@ def _together(connection, rest: AccountData, relations) -> dict[UUID, int]:
                 "select library_id from public.library_memberships where member_id = %s limit 1",
                 (row["other"],),
             ).fetchone()
-            if library:
+            shown = connection.execute(
+                "select show_concerts from public.encore_preferences where member_id = %s",
+                (row["other"],),
+            ).fetchone()
+            if library and (shown is None or shown["show_concerts"]):
                 theirs = _attended(connection, library["library_id"], row["other"])
                 counts[row["other"]] = len(mine & theirs)
         elif row["relationship"] == "received":
@@ -229,5 +233,5 @@ def badges(rest: AccountData = Depends(commercial_account)):
     with rest._connection() as connection:
         unread = 0
         if chat_enabled():
-            unread = sum(1 for chat in chat_summaries(connection, member) if chat["unread"])
+            unread = unread_chats(connection, member)
         return {"requests": _requests_waiting(connection, member), "unread": unread}

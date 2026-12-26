@@ -26,13 +26,24 @@ interface PageMetadata {
 const cleanVenue = (venue: string) => venue.replace(/\s*\([^)]*\)\s*$/, '').trim()
 const absoluteUrl = (path: string) => `${SITE_URL}${path}`
 
+const PAGE_NAMES: Record<string, string> = {
+  stage: 'Concerts', concerts: 'Concerts', albums: 'Albums', stats: 'Stats', recap: 'Wrapped',
+  scrapbook: 'Scrapbook', settings: 'Settings', friends: 'Friends', 'not-found': 'Page not found',
+}
+
+/** Private pages are never indexed, so the title only has to tell tabs and history apart. */
+function privateTitle(view: string, artist?: string, album?: string) {
+  const name = view === 'detail' ? artist : view === 'album-detail' ? album : PAGE_NAMES[view]
+  return name ? `${name} · Encore` : 'Encore'
+}
+
 export function buildPageMetadata({ album, concert, missing = false, privateLibrary = false, view }: MetadataInput): PageMetadata {
   if (previewViews.some((item) => item === view)) return {
     title: `${view.charAt(0).toUpperCase()}${view.slice(1)} · Encore`,
     description: 'Sign in to access Encore.', canonical: null, noindex: true,
   }
   if (view === 'friends' || privateLibrary) return {
-    title: view === 'friends' ? 'Friends · Encore' : 'Encore',
+    title: privateTitle(view, concert?.artist, album?.title),
     description: 'Sign in to access your Encore library.', canonical: null, noindex: true,
   }
   if (view === 'not-found') return {

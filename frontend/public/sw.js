@@ -1,4 +1,4 @@
-const CACHE_NAME = 'encore-shell-v4'
+const CACHE_NAME = 'encore-shell-v5'
 const SHELL = ['/', '/manifest.webmanifest', '/favicon.svg']
 
 self.addEventListener('install', (event) => {
@@ -15,16 +15,23 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('message', (event) => {
   if (event.data?.type !== 'encore-cache') return
-  const urls = event.data.urls.filter((url) => new URL(url).pathname.startsWith('/assets/'))
-  event.waitUntil(caches.open(CACHE_NAME).then((cache) => Promise.all(urls.map(async (url) => {
-    if (!await cache.match(url)) await cache.add(url).catch(() => undefined)
-  }))))
+  const files = new Set(event.data.files.filter((path) => path.startsWith('/assets/')))
+  event.waitUntil(caches.open(CACHE_NAME).then(async (cache) => {
+    // Drop what earlier releases left behind, then add whatever this one is still missing.
+    for (const request of await cache.keys()) {
+      const path = new URL(request.url).pathname
+      if (path.startsWith('/assets/') && !files.has(path)) await cache.delete(request)
+    }
+    await Promise.all([...files].map(async (path) => {
+      if (!await cache.match(path, { ignoreVary: true })) await cache.add(path).catch(() => undefined)
+    }))
+  }))
 })
 
 self.addEventListener('fetch', (event) => {
   const request = event.request
   const url = new URL(request.url)
-  if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/') || url.pathname === '/privacy.html' || url.pathname === '/terms.html') return
+  if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/') || url.pathname === '/assets/list.json' || url.pathname === '/privacy.html' || url.pathname === '/terms.html') return
 
   if (request.mode === 'navigate') {
     event.respondWith(fetch(request)

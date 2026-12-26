@@ -28,7 +28,8 @@ def _large_artwork_url(url: str) -> str:
 
 @router.get(
     "/artwork/search",
-    response_model=ArtworkSearchResponse, dependencies=[Depends(limit_lookups)],
+    response_model=ArtworkSearchResponse,
+    dependencies=[Depends(limit_lookups)],
 )
 def search_artwork(
     q: str = Query(min_length=1, max_length=120),

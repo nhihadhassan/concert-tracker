@@ -71,13 +71,17 @@ def object_key(media_id: UUID, kind: str = "recap_photo") -> str:
     return f"clips/{media_id.hex}.mp4" if kind == "clip" else f"photos/{media_id.hex}.jpg"
 
 
+def _staging_key(media_id: UUID) -> str:
+    return f"uploading/{media_id.hex}.mp4"
+
+
 def clip_upload_url(media_id: UUID, size: int, storage_bucket: str) -> str:
     """Let one browser put one file of exactly this size and type."""
     return _storage(storage_bucket).generate_presigned_url(
         "put_object",
         Params={
             "Bucket": storage_bucket,
-            "Key": object_key(media_id, "clip"),
+            "Key": _staging_key(media_id),
             "ContentType": "video/mp4",
             "ContentLength": size,
         },
@@ -99,22 +103,38 @@ def clip_playback_url(media_id: UUID, storage_bucket: str, *, download: bool = F
     )
 
 
-def read_clip_start(media_id: UUID, length: int, storage_bucket: str) -> tuple[bytes, int]:
+def read_clip_start(media_id: UUID, length: int, storage_bucket: str) -> tuple[bytes, int, str]:
     """Return the first bytes of a clip and its full size, or 404 when nothing was uploaded."""
     try:
         result = _storage(storage_bucket).get_object(
             Bucket=storage_bucket,
-            Key=object_key(media_id, "clip"),
+            Key=_staging_key(media_id),
             Range=f"bytes=0-{length - 1}",
         )
         with closing(result["Body"]) as body:
-            return body.read(length), int(result["ContentRange"].rpartition("/")[2])
+            total = int(result["ContentRange"].rpartition("/")[2])
+            return body.read(length), total, result["ETag"]
     except ClientError as exc:
         if exc.response["Error"]["Code"] in {"404", "NoSuchKey", "NotFound", "InvalidRange"}:
             raise HTTPException(404, "The video did not finish uploading. Try again.") from exc
         raise HTTPException(503, "Could not check the video. Try again.") from exc
     except (BotoCoreError, OSError) as exc:
         raise HTTPException(503, "Could not check the video. Try again.") from exc
+
+
+def publish_clip(media_id: UUID, etag: str, storage_bucket: str) -> None:
+    """Keep exactly the bytes that were checked. The upload link cannot reach this copy."""
+    client, staging = _storage(storage_bucket), _staging_key(media_id)
+    try:
+        client.copy_object(
+            Bucket=storage_bucket,
+            Key=object_key(media_id, "clip"),
+            CopySource={"Bucket": storage_bucket, "Key": staging},
+            CopySourceIfMatch=etag,
+        )
+        client.delete_object(Bucket=storage_bucket, Key=staging)
+    except (BotoCoreError, ClientError, OSError) as exc:
+        raise HTTPException(503, "Could not save this video. Try again.") from exc
 
 
 def store(media_id: UUID, content: bytes, storage_bucket: str) -> None:
@@ -160,9 +180,11 @@ def read(media_id: UUID, size: int, storage_bucket: str) -> bytes:
 
 
 def delete(media_id: UUID, storage_bucket: str, kind: str = "recap_photo") -> None:
+    keys = [object_key(media_id, kind)]
+    if kind == "clip":
+        keys.append(_staging_key(media_id))
     try:
-        _storage(storage_bucket).delete_object(
-            Bucket=storage_bucket, Key=object_key(media_id, kind)
-        )
+        for key in keys:
+            _storage(storage_bucket).delete_object(Bucket=storage_bucket, Key=key)
     except (BotoCoreError, ClientError, OSError) as exc:
         raise HTTPException(503, "Could not remove this upload. Try again.") from exc

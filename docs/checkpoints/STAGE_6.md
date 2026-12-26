@@ -40,13 +40,6 @@ visibility to deleted normalized rows while FastAPI continues to query only acti
 - Form section navigator displayed all four destinations in a stable two-by-two mobile grid.
 - Browser console warnings/errors: 0.
 
-Checkpoint captures:
-
-- `docs/checkpoints/stage-6/desktop.png`
-- `docs/checkpoints/stage-6/mobile-concerts.png`
-- `docs/checkpoints/stage-6/mobile-rankings.png`
-- `docs/checkpoints/stage-6/mobile-form.png`
-
 The current staging response has no chart series, so Stage 6 does not invent a decorative chart.
 Ranked rows use the coordinated reveal and layout-reordering treatment; chart reveals remain
 reserved for a future server-backed chart surface.

@@ -47,9 +47,9 @@ class BackupConcert(InputModel):
     tour: Optional[str] = None
     date: date
     venue: str = Field(min_length=1, max_length=300)
-    price: Optional[float] = Field(default=None, ge=0)
+    price: Optional[float] = Field(default=None, ge=0, le=1_000_000)
     genre: Optional[str] = None
-    projected: Optional[float] = Field(default=None, ge=0)
+    projected: Optional[float] = Field(default=None, ge=0, le=100)
     seat: Optional[str] = None
     status: Literal["Want to Go", "Attended", "Cancelled"]
     type: str = "Concert"

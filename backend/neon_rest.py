@@ -163,6 +163,10 @@ def _translate_pg_error(exc: psycopg.Error) -> SupabaseRestError:
         return SupabaseRestError(
             409, "This record changed or already exists. Refresh and try again"
         )
+    if isinstance(exc, psycopg.DataError):
+        # Sending the same value again cannot work, so say so rather than inviting a retry.
+        logger.warning("Database rejected a value: %s", exc.sqlstate)
+        return SupabaseRestError(422, "A value is too large or not allowed. Check it and try again")
     if isinstance(exc, psycopg.OperationalError):
         return SupabaseRestError(503, "Cloud data service is unavailable")
     # The full message can contain what someone wrote, so only its kind is logged.

@@ -82,7 +82,9 @@ def _sheet_rows(dataset: BackupDataset, table: str | None) -> list[list[Any]]:
             [
                 dataset.metadata["source_url"],
                 dataset.metadata["fetched_at"],
-                counts["concerts"], counts["attendees"], counts["reviews"],
+                counts["concerts"],
+                counts["attendees"],
+                counts["reviews"],
             ],
         ]
     columns = TABLE_COLUMNS[table]
@@ -115,15 +117,17 @@ def sheet_requests(metadata: dict[str, Any], dataset: BackupDataset) -> list[dic
             final_row = max(final_row, grid["rowCount"])
             final_col = max(final_col, grid["columnCount"])
             if final_row > grid["rowCount"] or final_col > grid["columnCount"]:
-                requests.append({
-                    "updateSheetProperties": {
-                        "properties": {
-                            "sheetId": sheet_id,
-                            "gridProperties": {"rowCount": final_row, "columnCount": final_col},
-                        },
-                        "fields": "gridProperties.rowCount,gridProperties.columnCount",
+                requests.append(
+                    {
+                        "updateSheetProperties": {
+                            "properties": {
+                                "sheetId": sheet_id,
+                                "gridProperties": {"rowCount": final_row, "columnCount": final_col},
+                            },
+                            "fields": "gridProperties.rowCount,gridProperties.columnCount",
+                        }
                     }
-                })
+                )
         else:
             title = f"Encore {label}"
             while title.casefold() in occupied_titles:
@@ -131,27 +135,48 @@ def sheet_requests(metadata: dict[str, Any], dataset: BackupDataset) -> list[dic
             occupied_titles.add(title.casefold())
             sheet_id = max(used_ids, default=0) + 1
             used_ids.add(sheet_id)
-            requests.extend([
-                {"addSheet": {"properties": {
-                    "sheetId": sheet_id,
-                    "title": title,
-                    "gridProperties": {
-                        "rowCount": final_row, "columnCount": final_col, "frozenRowCount": 1,
+            requests.extend(
+                [
+                    {
+                        "addSheet": {
+                            "properties": {
+                                "sheetId": sheet_id,
+                                "title": title,
+                                "gridProperties": {
+                                    "rowCount": final_row,
+                                    "columnCount": final_col,
+                                    "frozenRowCount": 1,
+                                },
+                            }
+                        }
                     },
-                }}},
-                {"createDeveloperMetadata": {"developerMetadata": {
-                    "metadataKey": MANAGED_KEY, "metadataValue": label, "visibility": "DOCUMENT",
-                    "location": {"sheetId": sheet_id},
-                }}},
-            ])
-        requests.append({"updateCells": {
-            "range": {
-                "sheetId": sheet_id, "startRowIndex": 0, "startColumnIndex": 0,
-                "endRowIndex": final_row, "endColumnIndex": final_col,
-            },
-            "rows": [{"values": [_cell(value) for value in row]} for row in rows],
-            "fields": "userEnteredValue",
-        }})
+                    {
+                        "createDeveloperMetadata": {
+                            "developerMetadata": {
+                                "metadataKey": MANAGED_KEY,
+                                "metadataValue": label,
+                                "visibility": "DOCUMENT",
+                                "location": {"sheetId": sheet_id},
+                            }
+                        }
+                    },
+                ]
+            )
+        requests.append(
+            {
+                "updateCells": {
+                    "range": {
+                        "sheetId": sheet_id,
+                        "startRowIndex": 0,
+                        "startColumnIndex": 0,
+                        "endRowIndex": final_row,
+                        "endColumnIndex": final_col,
+                    },
+                    "rows": [{"values": [_cell(value) for value in row]} for row in rows],
+                    "fields": "userEnteredValue",
+                }
+            }
+        )
     return requests
 
 
@@ -165,9 +190,7 @@ def mirror_to_google(config: BackupConfig, dataset: BackupDataset) -> None:
     credentials.refresh(Request())
     endpoint = f"https://sheets.googleapis.com/v4/spreadsheets/{config.google_spreadsheet_id}"
     with httpx.Client(timeout=35, headers={"Authorization": f"Bearer {credentials.token}"}) as http:
-        metadata = http.get(
-            endpoint, params={"fields": "sheets(properties,developerMetadata)"}
-        )
+        metadata = http.get(endpoint, params={"fields": "sheets(properties,developerMetadata)"})
         metadata.raise_for_status()
         response = http.post(
             f"{endpoint}:batchUpdate",

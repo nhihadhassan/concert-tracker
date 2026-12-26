@@ -71,7 +71,7 @@
 }
 .stage-toolbar > .stage-archive-jump-toolbar { display: none; }
 .stage-toolbar > span {
-  font: 10px var(--font-data);
+  font: 11px var(--font-data);
   letter-spacing: 2px;
   text-transform: uppercase;
   color: #afa1af;
@@ -235,7 +235,7 @@
   align-items: center;
   gap: 8px;
   min-height: 44px;
-  font: 10px var(--font-data);
+  font: 11px var(--font-data);
   letter-spacing: 2px;
   text-transform: uppercase;
   text-decoration: none;
@@ -928,7 +928,7 @@
   align-items: center;
   justify-content: space-between;
   z-index: 4;
-  font: 10px var(--font-data);
+  font: 11px var(--font-data);
   letter-spacing: 2px;
 }
 .stage-replay button {
@@ -1005,7 +1005,7 @@
   color: #ffc5a3;
 }
 .stage-replay-score span {
-  font: 10px var(--font-data);
+  font: 11px var(--font-data);
   color: #d0bacb;
 }
 .stage-replay-controls {
@@ -1131,7 +1131,7 @@
     gap: 10px;
   }
   .stage-toolbar > span {
-    font-size: 8px;
+    font-size: 11px;
     letter-spacing: 1px;
   }
   .stage-toolbar > a {
@@ -1201,7 +1201,7 @@
     font-size: 0.8125rem;
   }
   .stage-ticket-back .stage-action {
-    font-size: 10px;
+    font-size: 11px;
     padding: 9px;
   }
   .stage-ticket-flip {
@@ -1329,7 +1329,7 @@
     padding-inline: 12px;
   }
   .stage-replay-controls > button:last-child span {
-    font-size: 9px;
+    font-size: 11px;
   }
 }
 /* Tiles the size control has made small, whatever the screen. */

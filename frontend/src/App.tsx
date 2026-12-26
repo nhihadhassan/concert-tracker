@@ -9,11 +9,10 @@ import { AppHeader } from './components/AppHeader'
 import { EncoreStatus } from './components/EncoreStatus'
 import { OpeningStage } from './components/show/OpeningStage'
 import { LibrarySwitch } from './components/LibrarySwitch'
-import { HelpChat } from './components/HelpChat'
+import { AppErrorBoundary } from './components/AppErrorBoundary'
 import { AfterAlbum, AlbumPrompt } from './components/encore/ShowAlbum'
 import { AlbumSuggestionContext, journalAlbumId, showAlbumsKey, type AlbumSuggestions, type SuggestedAlbum } from './components/encore/showAlbums'
 import { useHeaderBadges } from './components/social/useHeaderBadges'
-import { Welcome } from './components/Welcome'
 import { SiteFooter } from './components/SiteFooter'
 import { useEncoreSignOut } from './session/AccountActions'
 import { ConcertCard } from './components/ConcertCard'
@@ -55,6 +54,8 @@ interface NoticeAction { label: string; run: () => void }
 
 const StageConcerts = lazy(() => import('./components/stage/StageConcerts').then((module) => ({ default: module.StageConcerts })))
 
+const HelpChat = lazy(() => import('./components/HelpChat').then((module) => ({ default: module.HelpChat })))
+const Welcome = lazy(() => import('./components/Welcome').then((module) => ({ default: module.Welcome })))
 const AlbumJournal = lazy(() => import('./components/AlbumJournal').then((module) => ({
   default: module.AlbumJournal,
 })))
@@ -573,7 +574,7 @@ function ConcertDashboard({ member }: DashboardProps) {
         </span>
       </div>
     })}
-    {cloud.error ? <div className="sync-error-banner" role="status">{cloud.error}<button type="button" onClick={() => void cloud.flushOutbox()}>Retry sync</button></div> : null}
+    {cloud.error ? <div className="sync-error-banner" role="status">{cloud.error}<button type="button" onClick={() => { void cloud.flushOutbox(); if (!cloud.library) void cloud.refetch() }}>Retry sync</button></div> : null}
     {cloud.reviewIssues.map((draft) => {
       const concertId = queuedReviewConcertId(draft)
       const concert = library?.concerts.find((row) => row.id === concertId) ?? null
@@ -1018,6 +1019,7 @@ function ConcertDashboard({ member }: DashboardProps) {
       <a className="skip-link" href="#encore-main">Skip to content</a>
       <AppHeader activeView={headerView} hasFriends={Boolean(member.friends_enabled)} hasPreview={Boolean(previewScope)} previewScope={previewScope} badges={badges} darkMode={darkMode} memberName={member.display_name} pendingCount={cloud.pendingCount} syncState={cloud.syncState} onAdd={route.kind === 'messages' && route.chatId ? undefined : openNew} onAddAlbum={() => openAlbumSearch()} onExportCalendar={exportCalendar} onExportCsv={() => void exportCsv()} onExportJson={() => void exportJson()} onHome={(event) => navigateFromLink(event, { kind: 'stage' })} onRestoreBackup={!member.library_id || member.role === 'owner' ? () => setRestoreOpen(true) : undefined} onSignOut={signOut} onThemeToggle={toggleTheme} onViewNavigate={navigateHeader} />
       <div id="encore-main" tabIndex={-1}>
+      <AppErrorBoundary key={route.kind === 'detail' ? (stageView ? 'stage' : 'concerts') : route.kind}>
       {isPreviewRoute(route) ? <Suspense fallback={<ViewLoading />}>{renderPreview(route)}</Suspense> : stageView ? <Suspense fallback={<OpeningStage label="Loading concerts" />}><StageConcerts switcher={<LibrarySwitch current="concerts" onNavigate={navigateHeader} />} notices={syncNotices} onStartElsewhere={previewScope ? navigateHeader : undefined} chronological={sort === 'date-desc' || sort === 'date-asc'} concerts={filteredConcerts} allConcerts={archiveConcerts} personalConcerts={personalConcerts} memberId={member.user_id} queuedReviewIds={cloud.queuedReviewIds} reviewIssues={cloud.reviewIssues} onReview={(concert, opener) => openStageEditor(concert, opener)} onConfirmAttendance={(concert) => void markAttended(concert.id)} onOpen={openConcert} onAdd={openNew} onClearSearch={() => setSearch('')} search={search}>
         {(year, count, size) => <>
           {syncNotices}
@@ -1049,6 +1051,7 @@ function ConcertDashboard({ member }: DashboardProps) {
         <a className="encore-hero-cta" href="/" onClick={(event) => navigateFromLink(event, { kind: 'stage' }, true)}>Back to concerts</a>
       </EncoreStatus> : null}
       {stageView ? concertOverlay : <AnimatePresence onExitComplete={restoreConcertFocus}>{concertOverlay}</AnimatePresence>}
+      </AppErrorBoundary>
       </div>
       <SiteFooter member={{
         hasDiscover: Boolean(previewScope),
@@ -1066,8 +1069,8 @@ function ConcertDashboard({ member }: DashboardProps) {
       {showBackToTop ? <button className="site-back-to-top" type="button" aria-label="Back to top" onClick={() => window.scrollTo({ top: 0, behavior: stageMotionDisabled ? 'auto' : 'smooth' })}><ArrowUp size={15} aria-hidden="true" /><span>Top</span></button> : null}
       {justRated && route.kind !== 'detail' ? <AlbumPrompt key={justRated} concertId={justRated} onClose={closeAlbumPrompt} /> : null}
       {justScored && !(route.kind === 'album-detail' && route.editing) ? <AfterAlbum key={justScored} albumId={justScored} onClose={closeAfterAlbum} /> : null}
-      {member.library_id ? <HelpChat /> : null}
-      {member.library_id && library ? <Welcome scope={previewScope} userId={member.user_id} name={member.display_name} eligible={library.concerts.length === 0 && (route.kind === 'stage' || route.kind === 'concerts')} friends={Boolean(member.friends_enabled)} paused={dialogOpen} onAddShow={openNew} onAdded={() => void cloud.refetch()} /> : null}
+      {member.library_id ? <Suspense fallback={null}><HelpChat /></Suspense> : null}
+      {member.library_id && library ? <Suspense fallback={null}><Welcome scope={previewScope} userId={member.user_id} name={member.display_name} eligible={library.concerts.length === 0 && (route.kind === 'stage' || route.kind === 'concerts')} friends={Boolean(member.friends_enabled)} paused={dialogOpen} onAddShow={openNew} onAdded={() => void cloud.refetch()} /></Suspense> : null}
       <AnimatePresence>{notice ? <m.div className={`toast${notice.celebratory ? ' toast-celebration' : ''}`} role="status" initial={{ opacity: 0, y: 12, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8 }} transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}>{notice.celebratory ? <Sparkles size={18} /> : <CheckCircle2 size={18} />}{notice.message}{notice.action ? <button type="button" className="toast-action" onClick={notice.action.run}>{notice.action.label}</button> : null}</m.div> : null}</AnimatePresence>
     </div>
     </AlbumSuggestionContext>

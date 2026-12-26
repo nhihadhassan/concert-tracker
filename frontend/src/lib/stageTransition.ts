@@ -33,6 +33,9 @@ export function stageTransition(
     flushSync(update)
     mark(target)
   })
+  // A skipped transition rejects these too; the update itself has already run.
+  void transition.ready?.catch(() => {})
+  void transition.updateCallbackDone?.catch(() => {})
   void transition.finished
     .catch(() => {})
     .finally(() => {

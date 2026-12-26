@@ -9,6 +9,7 @@ offered: never price, seat, notes, ratings or who else was there.
 
 from __future__ import annotations
 
+import re
 from typing import Any, Optional
 from uuid import UUID, uuid4
 
@@ -24,6 +25,14 @@ from backend.library_routes import create_concert
 router = APIRouter(prefix="/v1/encore/shared-shows", tags=["encore-invites"])
 
 # A library's shows that this member went to.
+_CATALOG_IMAGE = re.compile(r"^https://([a-z0-9-]+\.)*(mzstatic\.com|ticketm\.net|scdn\.co)/")
+
+
+def public_image(value: Any) -> Any:
+    """Any other link could be private, or could tell its owner who is looking."""
+    return value if value and _CATALOG_IMAGE.match(value) else None
+
+
 ATTENDED = """
     select c.id, c.artist, c.tour_name, c.concert_date, c.venue, c.genre, c.concert_type,
            c.setlist_url, c.spotify_url, c.image_url, c.companions

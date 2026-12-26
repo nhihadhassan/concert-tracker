@@ -26,7 +26,7 @@ beforeEach(() => {
   refuse = ''
   vi.mocked(encoreFetch).mockImplementation(async (path, options) => {
     if (path.endsWith('/capabilities')) return Response.json({ recaps: true, photo_upload_bytes: 4_000_000, recap_photos: 3,
-      concert_bytes: 100_000_000, account_bytes: 2_000_000_000 })
+      concert_bytes: 100_000_000, account_bytes: 1_000_000_000 })
     if (options?.method !== 'POST') return Response.json([])
     const { name } = (options.body as FormData).get('upload') as File
     if (name === refuse) return Response.json({ detail: 'This image could not be processed' }, { status: 415 })

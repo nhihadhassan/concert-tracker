@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 from collections.abc import Mapping
+from contextlib import nullcontext
 from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID, uuid4
@@ -25,7 +26,12 @@ from backend.album_models import (
 from backend.encore_request_limits import limit_lookups
 from backend.identity import PublicUser, current_user
 from backend.settings import Settings, SettingsError, commercial_enabled, get_settings
-from backend.supabase_rest import SupabaseRestClient, SupabaseRestError, get_rest_client
+from backend.supabase_rest import (
+    SupabaseRestClient,
+    SupabaseRestError,
+    get_read_client,
+    get_rest_client,
+)
 
 router = APIRouter(prefix="/v1/albums", tags=["albums"])
 SPOTIFY_API_BASE = "https://api.spotify.com/v1"
@@ -255,7 +261,8 @@ def list_albums(
 
 @router.get(
     "/search",
-    response_model=SpotifyAlbumSearchResponse, dependencies=[Depends(limit_lookups)],
+    response_model=SpotifyAlbumSearchResponse,
+    dependencies=[Depends(limit_lookups)],
 )
 def search_albums(
     q: str = Query(min_length=2, max_length=160),
@@ -277,7 +284,7 @@ def import_album(
     payload: AlbumImportWrite,
     _idempotency_key: UUID = Header(alias="Idempotency-Key"),
     user: PublicUser = Depends(current_user),
-    rest: SupabaseRestClient = Depends(get_rest_client, scope="function"),
+    rest: SupabaseRestClient = Depends(get_read_client),
 ) -> AlbumMutationResponse:
     user_id = str(user.user_id)
     try:
@@ -320,51 +327,63 @@ def import_album(
                     break
                 tracks.extend(page_items)
                 offset += len(page_items)
-        duration_ms = sum(int(row.get("duration_ms", 0)) for row in tracks)
-        external_urls = album.get("external_urls", {})
-        inserted = rest.insert(
-            "albums",
-            {
-                "id": str(payload.id),
-                "spotify_album_id": str(album["id"]),
-                "title": str(album["name"]),
-                "artist": _artist_name(album),
-                "album_type": str(album.get("album_type", "album")),
-                "release_date": album.get("release_date"),
-                "release_date_precision": album.get("release_date_precision"),
-                "image_url": _image_url(album),
-                "spotify_url": external_urls.get("spotify"),
-                "label": album.get("label"),
-                "genres": list(album.get("genres") or []),
-                "total_tracks": int(album.get("total_tracks", len(tracks))),
-                "duration_ms": duration_ms,
-                "created_by": user_id,
-            },
-        )
-        if tracks:
-            rest.insert(
-                "album_tracks",
-                [
-                    {
-                        "id": str(uuid4()),
-                        "album_id": str(payload.id),
-                        "spotify_track_id": str(track["id"]),
-                        "title": str(track["name"]),
-                        "disc_number": int(track.get("disc_number", 1)),
-                        "track_number": int(track["track_number"]),
-                        "duration_ms": int(track.get("duration_ms", 0)),
-                        "explicit": bool(track.get("explicit", False)),
-                        "spotify_url": track.get("external_urls", {}).get("spotify"),
-                        "created_by": user_id,
-                    }
-                    for track in tracks
-                ],
+        write = rest.account_transaction() if isinstance(rest, AccountData) else nullcontext()
+        with write:
+            # Someone else may have added it while Spotify was answering.
+            if isinstance(rest, AccountData):
+                added = rest.attach_catalog_album(payload.spotify_album_id)
+                if added:
+                    return AlbumMutationResponse(
+                        album_id=str(added["id"]),
+                        resource_row_version=int(added["row_version"]),
+                        replayed=True,
+                        message="Album already in your journal",
+                    )
+            duration_ms = sum(int(row.get("duration_ms", 0)) for row in tracks)
+            external_urls = album.get("external_urls", {})
+            inserted = rest.insert(
+                "albums",
+                {
+                    "id": str(payload.id),
+                    "spotify_album_id": str(album["id"]),
+                    "title": str(album["name"]),
+                    "artist": _artist_name(album),
+                    "album_type": str(album.get("album_type", "album")),
+                    "release_date": album.get("release_date"),
+                    "release_date_precision": album.get("release_date_precision"),
+                    "image_url": _image_url(album),
+                    "spotify_url": external_urls.get("spotify"),
+                    "label": album.get("label"),
+                    "genres": list(album.get("genres") or []),
+                    "total_tracks": int(album.get("total_tracks", len(tracks))),
+                    "duration_ms": duration_ms,
+                    "created_by": user_id,
+                },
             )
-        return AlbumMutationResponse(
-            album_id=str(payload.id),
-            resource_row_version=int(inserted[0]["row_version"]),
-            message=f"{album['name']} added to Albums",
-        )
+            if tracks:
+                rest.insert(
+                    "album_tracks",
+                    [
+                        {
+                            "id": str(uuid4()),
+                            "album_id": str(payload.id),
+                            "spotify_track_id": str(track["id"]),
+                            "title": str(track["name"]),
+                            "disc_number": int(track.get("disc_number", 1)),
+                            "track_number": int(track["track_number"]),
+                            "duration_ms": int(track.get("duration_ms", 0)),
+                            "explicit": bool(track.get("explicit", False)),
+                            "spotify_url": track.get("external_urls", {}).get("spotify"),
+                            "created_by": user_id,
+                        }
+                        for track in tracks
+                    ],
+                )
+            return AlbumMutationResponse(
+                album_id=str(payload.id),
+                resource_row_version=int(inserted[0]["row_version"]),
+                message=f"{album['name']} added to Albums",
+            )
     except SupabaseRestError as exc:
         raise _translate_rest(exc) from exc
 
@@ -428,6 +447,8 @@ def save_album_review(
         }
         if existing_rows:
             current = existing_rows[0]
+            if payload.status == "published" and current.get("published_at"):
+                review_values["published_at"] = current["published_at"]
             if str(current.get("last_mutation_id")) == str(idempotency_key):
                 return AlbumMutationResponse(
                     album_id=str(album_id),
@@ -468,11 +489,12 @@ def save_album_review(
                 "select": "*",
                 "album_review_id": f"eq.{review_id}",
                 "reviewer_user_id": f"eq.{user_id}",
-                "deleted_at": "is.null",
             },
         )
+        # A cleared track keeps its row, so writing on it again has to reuse that row.
         existing_by_track = {str(row["album_track_id"]): row for row in existing_track_reviews}
-        for current in existing_track_reviews:
+        active = [row for row in existing_track_reviews if not row.get("deleted_at")]
+        for current in active:
             if current.get("personal_rank") is not None:
                 rest.update(
                     "album_track_reviews",
@@ -489,7 +511,7 @@ def save_album_review(
             )
             current = existing_by_track.get(track_id)
             if not has_content:
-                if current:
+                if current and not current.get("deleted_at"):
                     rest.update(
                         "album_track_reviews",
                         {"deleted_at": now, "last_mutation_id": str(idempotency_key)},
@@ -506,7 +528,7 @@ def save_album_review(
             if current:
                 rest.update(
                     "album_track_reviews",
-                    values,
+                    {**values, "deleted_at": None},
                     params={"id": f"eq.{current['id']}"},
                 )
             else:
@@ -522,7 +544,11 @@ def save_album_review(
                     },
                 )
         for track_id, current in existing_by_track.items():
-            if track_id not in desired_track_ids and track_id not in requested_track_ids:
+            if (
+                not current.get("deleted_at")
+                and track_id not in desired_track_ids
+                and track_id not in requested_track_ids
+            ):
                 rest.update(
                     "album_track_reviews",
                     {"deleted_at": now, "last_mutation_id": str(idempotency_key)},

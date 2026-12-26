@@ -3,13 +3,14 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, fetchLibrary, queuedReviewConcertId, sendQueuedMutation } from '../lib/api'
 import {
   listOutbox,
+  putMutations,
   queueMutation as persistMutation,
   readSnapshot,
   removeMutation,
-  replaceMutation,
   updateQueuedMutation,
   writeSnapshot,
 } from '../lib/offline'
+import { queuedConcertId, rebaseLater, withQueued } from '../lib/outboxChanges'
 import type { ConflictState, LibraryResponse, QueuedMutation, ReviewWrite, SyncState } from '../types'
 
 const LEGACY_LIBRARY_KEY = ['concert-library'] as const
@@ -18,9 +19,6 @@ const REFRESH_INTERVAL_MS = 60_000
 // Sending the same change again cannot succeed with these, so later changes must not wait on it.
 // A 409 belongs here only when the server sends no newer record to reconcile against.
 const REJECTED_STATUSES = [400, 403, 404, 409, 413, 422]
-
-const queuedConcertId = ({ method, path, body }: QueuedMutation) =>
-  method === 'POST' ? String((body as { id?: string }).id) : path.split('/')[3]
 
 const conflictFromError = (mutation: QueuedMutation, error: ApiError): ConflictState => {
   const detail = error.detail && typeof error.detail === 'object'
@@ -49,6 +47,9 @@ export function useConcertLibrary(scope?: string) {
   const flushingRef = useRef(false)
   const flushRequested = useRef(false)
   const flushRef = useRef<() => Promise<void>>(async () => undefined)
+  // A server that is briefly unavailable is tried again, waiting longer each time.
+  const retryTimer = useRef<number | undefined>(undefined)
+  const retryDelay = useRef(5_000)
 
   const query = useQuery({
     queryKey: libraryKey,
@@ -57,7 +58,9 @@ export function useConcertLibrary(scope?: string) {
     queryFn: async () => {
       try {
         const library = await fetchLibrary()
-        await writeSnapshot(library, scope)
+        // The saved copy is a convenience: a full or blocked store must not hide fresh data.
+        await writeSnapshot(library, scope).catch(() => undefined)
+        setOnline(true)
         return library
       } catch (error) {
         if (error instanceof ApiError && error.status < 500) throw error
@@ -96,6 +99,8 @@ export function useConcertLibrary(scope?: string) {
           try {
             await sendQueuedMutation(mutation)
             await updateQueuedMutation(mutation)
+            retryDelay.current = 5_000
+            setOnline(true)
             refreshLibrary = true
             await refreshPending()
           } catch (error) {
@@ -125,6 +130,11 @@ export function useConcertLibrary(scope?: string) {
               }
             }
             if (!(error instanceof ApiError)) setOnline(false)
+            if (!(error instanceof ApiError) || error.status === 429 || error.status >= 500) {
+              window.clearTimeout(retryTimer.current)
+              retryTimer.current = window.setTimeout(() => void flushRef.current(), retryDelay.current)
+              retryDelay.current = Math.min(retryDelay.current * 2, 60_000)
+            }
             setSyncError(error instanceof Error ? error.message : 'Pending changes could not sync.')
             return
           }
@@ -157,6 +167,7 @@ export function useConcertLibrary(scope?: string) {
     return () => {
       window.removeEventListener('online', handleOnline)
       window.removeEventListener('offline', handleOffline)
+      window.clearTimeout(retryTimer.current)
     }
   }, [refreshPending])
 
@@ -165,13 +176,15 @@ export function useConcertLibrary(scope?: string) {
     optimisticUpdate: (library: LibraryResponse) => LibraryResponse,
   ) => {
     if (!active.current) return
-    await persistMutation(scope ? { ...mutation, scope } : mutation)
-    queryClient.setQueryData<LibraryResponse>(libraryKey, (current) => {
-      if (!current) return current
-      const updated = optimisticUpdate(current)
-      void writeSnapshot(updated, scope)
-      return updated
-    })
+    const current = queryClient.getQueryData<LibraryResponse>(libraryKey)
+    const updated = current && optimisticUpdate(withQueued(current, await listOutbox(scope)))
+    const row = updated?.concerts.find((concert) => concert.id === queuedConcertId(mutation))
+    const optimistic = mutation.method === 'DELETE' ? (updated ? null : undefined) : row
+    await persistMutation({ ...mutation, optimistic, ...(scope ? { scope } : {}) })
+    if (updated) {
+      queryClient.setQueryData<LibraryResponse>(libraryKey, updated)
+      void writeSnapshot(updated, scope).catch(() => undefined)
+    }
     await refreshPending()
     if (navigator.onLine) await flushRef.current()
   }, [libraryKey, queryClient, refreshPending, scope])
@@ -248,17 +261,16 @@ export function useConcertLibrary(scope?: string) {
     }
     const replacement: QueuedMutation = {
       ...conflict.mutation,
-      id: crypto.randomUUID(),
+      // Same id and time, so it still goes out before the changes made after it.
       idempotencyKey: crypto.randomUUID(),
       body,
-      createdAt: new Date().toISOString(),
     }
-    await removeMutation(conflict.mutation.id)
-    await replaceMutation(replacement)
+    const later = rebaseLater(await listOutbox(scope), conflict.mutation, replacement)
+    await putMutations([replacement, ...later])
     setConflict(null)
     await refreshPending()
     void flushRef.current()
-  }, [conflict, refreshPending])
+  }, [conflict, refreshPending, scope])
 
   const reviewIssues = useMemo(() => outbox.filter((mutation) => mutation.reviewIssue), [outbox])
   const queuedReviewIds = useMemo(() => new Set(outbox.flatMap((mutation) => {
@@ -267,6 +279,7 @@ export function useConcertLibrary(scope?: string) {
   })), [outbox])
   const syncIssues = useMemo(() => outbox.filter((mutation) => mutation.syncIssue), [outbox])
   const pendingCount = outbox.length
+  const library = useMemo(() => query.data ? withQueued(query.data, outbox) : null, [outbox, query.data])
   const syncState = useMemo<SyncState>(() => {
     if (conflict) return 'conflict'
     if (!online) return 'offline'
@@ -286,7 +299,7 @@ export function useConcertLibrary(scope?: string) {
     error: syncError || (query.error instanceof Error ? query.error.message : ''),
     executeMutation,
     flushOutbox,
-    library: query.data ?? null,
+    library,
     pendingCount,
     queuedReviewIds,
     reviewIssues,

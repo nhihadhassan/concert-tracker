@@ -34,8 +34,11 @@ export async function removeMutation(id: string): Promise<void> {
   await (await dbPromise).delete('outbox', id)
 }
 
-export async function replaceMutation(mutation: QueuedMutation): Promise<void> {
-  await (await dbPromise).put('outbox', mutation)
+/** All or nothing, so queued changes are never left half rewritten. */
+export async function putMutations(mutations: QueuedMutation[]): Promise<void> {
+  const transaction = (await dbPromise).transaction('outbox', 'readwrite')
+  for (const mutation of mutations) await transaction.store.put(mutation)
+  await transaction.done
 }
 
 export async function updateQueuedMutation(previous: QueuedMutation, replacement?: QueuedMutation): Promise<boolean> {

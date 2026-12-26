@@ -3,7 +3,7 @@
   font-weight: 900;
   font-style: normal;
   font-display: swap;
-  src: url('./stage/fonts/barlow-condensed-black.ttf') format('truetype');
+  src: url('./stage/fonts/barlow-condensed-black.woff2') format('woff2');
 }
 
 /* Shared masthead: Stage's warm ink and condensed wordmark across every view. */

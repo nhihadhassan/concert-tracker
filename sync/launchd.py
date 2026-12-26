@@ -151,7 +151,8 @@ def main() -> None:
             google_spreadsheet_id=args.google_spreadsheet_id,
             google_credentials_file=(
                 str(args.google_credentials_file.expanduser().resolve())
-                if args.google_credentials_file else ""
+                if args.google_credentials_file
+                else ""
             ),
             library_id=args.library_id,
             owner_email=OWNER_EMAIL,
@@ -176,7 +177,8 @@ def main() -> None:
             google_spreadsheet_id=args.google_spreadsheet_id or current.google_spreadsheet_id,
             google_credentials_file=(
                 str(args.google_credentials_file.expanduser().resolve())
-                if args.google_credentials_file else current.google_credentials_file
+                if args.google_credentials_file
+                else current.google_credentials_file
             ),
         )
         try:

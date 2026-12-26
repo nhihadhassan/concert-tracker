@@ -51,7 +51,7 @@ describe('serializeGuests', () => {
 
 describe('samePerson', () => {
   it('matches a first name to a full name and nothing looser', () => {
-    expect(samePerson('Choyon', 'choyon Ahmed')).toBe(true)
+    expect(samePerson('Casey', 'casey Ng')).toBe(true)
     expect(samePerson('Sam', 'Samantha')).toBe(false)
     expect(samePerson('Sam Lee', 'Sam Roy')).toBe(false)
     expect(samePerson('', 'Sam')).toBe(false)

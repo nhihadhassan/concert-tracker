@@ -17,17 +17,17 @@ it('accepts a request and adds a friend of a friend without typing a handle', as
     if (path.endsWith('/badges')) return { requests: 1, unread: 0 }
     return {
       chat: true, handle: 'me', sent: [], blocked: [], friends: [],
-      requests: [{ handle: 'ifaj_1', display_name: 'Ifaj', muted: false, together: 4 }],
-      suggestions: [{ handle: 'adamo_1', display_name: 'Adamo', via: 'Choyon' }],
+      requests: [{ handle: 'robin_1', display_name: 'Robin', muted: false, together: 4 }],
+      suggestions: [{ handle: 'devon_1', display_name: 'Devon', via: 'Casey' }],
     }
   })
   wrap(<FriendsHome scope="one" />)
   expect(await screen.findByText('4 shows')).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: /Accept\s*Ifaj/ }))
-  await waitFor(() => expect(posts().map(([path]) => path)).toEqual(['/v1/friends/connections/ifaj_1/accept']))
-  await waitFor(() => expect(screen.getByRole('button', { name: /Add\s*Adamo/ })).toBeEnabled())
-  fireEvent.click(screen.getByRole('button', { name: /Add\s*Adamo/ }))
-  await waitFor(() => expect(posts()[1][0]).toBe('/v1/friends/connections/adamo_1/request'))
+  fireEvent.click(screen.getByRole('button', { name: /Accept\s*Robin/ }))
+  await waitFor(() => expect(posts().map(([path]) => path)).toEqual(['/v1/friends/connections/robin_1/accept']))
+  await waitFor(() => expect(screen.getByRole('button', { name: /Add\s*Devon/ })).toBeEnabled())
+  fireEvent.click(screen.getByRole('button', { name: /Add\s*Devon/ }))
+  await waitFor(() => expect(posts()[1][0]).toBe('/v1/friends/connections/devon_1/request'))
 })
 
 it('sends a message and shares a show', async () => {

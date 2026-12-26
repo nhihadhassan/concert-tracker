@@ -194,12 +194,13 @@ def finish_clip(
     if row["status"] == "uploading":
         problem: Union[HTTPException, None] = None
         try:
-            content, total = encore_photo_storage.read_clip_start(
+            content, total, etag = encore_photo_storage.read_clip_start(
                 media_id, HEADER_BYTES, row["storage_bucket"]
             )
             if total != row["size_bytes"]:
                 raise HTTPException(409, "The video did not finish uploading. Try again.")
             check_clip(content, total)
+            encore_photo_storage.publish_clip(media_id, etag, row["storage_bucket"])
         except HTTPException as exc:
             if exc.status_code == 503:
                 raise

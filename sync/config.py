@@ -91,9 +91,7 @@ class BackupConfig:
             raise ValueError(f"Unsupported data provider: {self.data_provider!r}")
         if self.data_provider == "neon" and not self.database_url:
             raise ValueError("database_url is required when data_provider is 'neon'")
-        if self.mirror_supabase and (
-            self.data_provider != "neon" or not self.supabase_secret_key
-        ):
+        if self.mirror_supabase and (self.data_provider != "neon" or not self.supabase_secret_key):
             raise ValueError("The Supabase mirror requires a Neon source and a Supabase secret key")
         if self.google_spreadsheet_id:
             if not re.fullmatch(r"[a-zA-Z0-9_-]+", self.google_spreadsheet_id):

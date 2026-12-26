@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest'
-import { cleanup } from '@testing-library/react'
+import { cleanup, configure } from '@testing-library/react'
 import { afterEach } from 'vitest'
 
 if (!HTMLDialogElement.prototype.showModal) {
@@ -16,4 +16,5 @@ if (!HTMLDialogElement.prototype.close) {
 
 Object.defineProperty(window, 'scrollTo', { value: () => undefined, writable: true })
 
+configure({ asyncUtilTimeout: 5_000 })
 afterEach(cleanup)

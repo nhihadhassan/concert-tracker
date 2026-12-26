@@ -7,7 +7,7 @@ from typing import Any, Literal, Optional
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from backend.account_data import AccountData
@@ -41,7 +41,7 @@ _CAN_SEE = """
         )
     )
 """
-_AVAILABLE_POSTS = f"""
+_POSTS_IN_VIEW = f"""
     from public.friend_posts p
     join public.social_events e on e.id = p.event_id
     join public.social_profiles s on s.member_id = p.author_id
@@ -65,6 +65,28 @@ _AVAILABLE_POSTS = f"""
         )
       )
 """
+_NOT_REMOVED = """
+      and not exists (
+          select 1 from public.encore_moderation_decisions d
+          where d.subject_kind = 'activity' and d.subject_id = p.id and d.decision = 'remove'
+      )
+"""
+
+
+def _available_posts() -> str:
+    # Moderation arrives with the commercial schema.
+    return _POSTS_IN_VIEW + (_NOT_REMOVED if commercial_enabled() else "")
+
+
+def limit_social(request: Request) -> None:
+    """Slow down bulk requests and reports where accounts share one deployment."""
+    if commercial_enabled():
+        # Imported here: that module depends on this one.
+        from backend.encore_request_limits import reserve_request
+
+        reserve_request(request, "social")
+
+
 _POST_FIELDS = """
     select p.id, p.event_id, p.kind, p.published_at, p.score, p.review_text,
            s.handle, m.display_name, e.artist, e.venue, e.local_date,
@@ -187,7 +209,7 @@ def connections(user: PublicUser = Depends(current_user), rest: AccountData = De
         ).fetchall()
 
 
-@router.post("/connections/{handle}/{action}")
+@router.post("/connections/{handle}/{action}", dependencies=[Depends(limit_social)])
 def update_connection(
     handle: str,
     action: Status,
@@ -274,7 +296,7 @@ def feed(
 ):
     bindings = {"member": user.user_id, "after": after}
     visible_feed = (
-        _AVAILABLE_POSTS
+        _available_posts()
         + """
         and not exists (
             select 1 from public.friend_controls fc
@@ -330,7 +352,7 @@ def _show_posts(rest, member, event):
     with rest._connection() as connection:
         return connection.execute(
             _POST_FIELDS
-            + _AVAILABLE_POSTS
+            + _available_posts()
             + " and e.id = %(event)s order by p.published_at desc, p.id desc limit 100",
             {"member": member, "event": event},
         ).fetchall()
@@ -490,6 +512,17 @@ def publish(
                 """,
                 (concert_id, event_id),
             )
+        if commercial_enabled():
+            removed = connection.execute(
+                """
+                select 1 from public.friend_posts p
+                where p.author_id = %s and p.concert_id = %s and p.kind = %s
+                """
+                + _NOT_REMOVED.replace("and not exists", "and exists"),
+                (user.user_id, concert_id, payload.kind),
+            ).fetchone()
+            if removed:
+                raise HTTPException(403, "A moderator removed this post")
         post = connection.execute(
             """
             insert into public.friend_posts
@@ -529,7 +562,7 @@ def withdraw(
     return {"ok": True}
 
 
-@router.post("/posts/{post_id}/report")
+@router.post("/posts/{post_id}/report", dependencies=[Depends(limit_social)])
 def report(
     post_id: UUID,
     payload: ReportWrite,
@@ -538,7 +571,7 @@ def report(
 ):
     with rest._connection() as connection:
         visible = connection.execute(
-            "select p.id " + _AVAILABLE_POSTS + " and p.id = %(post)s",
+            "select p.id " + _available_posts() + " and p.id = %(post)s",
             {"member": user.user_id, "post": post_id},
         ).fetchone()
         if not visible:

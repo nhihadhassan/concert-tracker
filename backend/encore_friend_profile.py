@@ -2,7 +2,7 @@
 
 Only an accepted friend gets anything. Shows carry public facts only: never price, seat, notes,
 or companions. Ratings and written reviews are sent unless the member switched that off, apart
-from ones they posted to friends themselves.
+from ones they posted to friends themselves. Withdrawn and moderated posts stay hidden.
 """
 
 # FastAPI evaluates these annotations on Python 3.9.
@@ -24,7 +24,7 @@ from backend.encore_review_posts import (
     share_reviews,
     unshare_reviews,
 )
-from backend.encore_shared_shows import ATTENDED
+from backend.encore_shared_shows import ATTENDED, public_image
 
 router = APIRouter(prefix="/v1/encore/social", tags=["friends"])
 
@@ -47,11 +47,6 @@ _FRIEND = """
         )
     )
 """
-
-
-def _image(value: Any) -> Any:
-    """Only public links travel between accounts; uploads stay with their owner."""
-    return value if value and value.startswith("https://") else None
 
 
 def _shows(connection: Any, rest: AccountData, friend: UUID) -> list[dict[str, Any]]:
@@ -83,7 +78,7 @@ def _shows(connection: Any, rest: AccountData, friend: UUID) -> list[dict[str, A
             "artist": row["artist"],
             "date": str(row["concert_date"]),
             "venue": row["venue"],
-            "image": _image(row["image_url"]),
+            "image": public_image(row["image_url"]),
             "favorite": row["id"] in favorites,
             # The viewer's own entry for the same night, if they have one.
             "yours": mine.get((row["artist"].casefold(), row["concert_date"])),
@@ -114,25 +109,67 @@ def _reviews(connection: Any, member: UUID, friend: UUID) -> list[dict[str, Any]
             "date": str(row["local_date"]),
             "score": None if row["score"] is None else float(row["score"]),
             "text": row["review_text"],
-            "image": _image(row["image"]),
+            "image": public_image(row["image"]),
         }
         for row in rows
     ]
 
 
-def _all_reviews(connection: Any, friend: UUID) -> list[dict[str, Any]]:
-    return [
-        {
-            "id": str(item["review_id"]),
-            "artist": item["show"]["artist"],
-            "venue": item["show"]["venue"],
-            "date": str(item["show"]["concert_date"]),
-            "score": None if item["score"] is None else float(item["score"]),
-            "text": item["text"],
-            "image": _image(item["show"]["image_url"]),
-        }
-        for item in reviewed_shows(connection, friend)
-    ]
+def _all_reviews(connection: Any, member: UUID, friend: UUID) -> list[dict[str, Any]]:
+    """Every reviewed show, except where the friend's Activity post says otherwise.
+
+    A withdrawn or moderated post hides its show, and a post they wrote themselves stands in
+    for the private review.
+    """
+    posts = {
+        row["concert_id"]: row
+        for row in connection.execute(
+            """
+            select p.concert_id, p.score, p.review_text, p.audience,
+                   p.withdrawn_at is not null and not coalesce(a.paused, false) as withdrawn,
+                   a.post_id is not null
+                       and p.score is not distinct from a.score
+                       and p.review_text is not distinct from a.review_text as automatic,
+                   exists (
+                       select 1 from public.encore_moderation_decisions d
+                       where d.subject_kind = 'activity' and d.subject_id = p.id
+                           and d.decision = 'remove'
+                   ) as removed,
+                   exists (
+                       select 1 from public.encore_follows f
+                       where f.author_id = p.author_id and f.follower_id = %(member)s
+                           and f.approved_at is not null
+                   ) as following
+            from public.friend_posts p
+            left join public.encore_auto_posts a on a.post_id = p.id
+            where p.author_id = %(friend)s and p.kind = 'review'
+            """,
+            {"member": member, "friend": friend},
+        ).fetchall()
+    }
+    reviews = []
+    for item in reviewed_shows(connection, friend):
+        show, score, text = item["show"], item["score"], item["text"]
+        post = posts.get(show["id"])
+        if post:
+            if post["withdrawn"] or post["removed"]:
+                continue
+            if post["audience"] == "followers" and not post["following"]:
+                continue
+            if not post["automatic"]:
+                score, text = post["score"], post["review_text"]
+        reviews.append(
+            {
+                "id": str(item["review_id"]),
+                "artist": show["artist"],
+                "venue": show["venue"],
+                "date": str(show["concert_date"]),
+                "score": None if score is None else float(score),
+                "text": text,
+                "image": public_image(show["image_url"]),
+            }
+        )
+    return reviews
 
 
 @router.get("/friends/{handle}")
@@ -152,7 +189,7 @@ def friend_profile(handle: str, rest: AccountData = Depends(commercial_account))
             "metro": friend["metro"],
             "aura": aura(connection, other)["total"],
             "shows": shows,
-            "reviews": _all_reviews(connection, other)
+            "reviews": _all_reviews(connection, member, other)
             if friend["show_reviews"]
             else _reviews(connection, member, other),
         }
