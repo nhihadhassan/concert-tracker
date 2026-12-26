@@ -25,9 +25,9 @@ Use the [Friends rollout runbook](ENCORE_FRIENDS_ROLLOUT.md) for household and p
 
 | Rehearsal evidence | Result / link / date |
 | --- | --- |
-| Isolated target identity and synthetic-data confirmation | ____ |
-| Ordered migration list and checksums | ____ |
-| Checks, commit SHA, and failures | ____ |
+| Isolated target identity and synthetic-data confirmation | Local, December 25, 2026. A disposable socket-only PostgreSQL 18 cluster with synthetic records. No production connection was used. |
+| Ordered migration list and checksums | Local, December 25, 2026. The schema and all 28 migrations applied in filename order. The rehearsal script now includes every file in `db/neon/migrations`; it previously left out the rating rule, release catalog, messages, show sharing, review sharing, show albums, and taste migrations. |
+| Checks, commit SHA, and failures | Local, December 25, 2026, at `8a6a270`. 365 backend tests and 206 frontend tests passed, plus lint, type checking, and the production build. One historical migration test was skipped because its private backups are not in Git. |
 | Backup and restore target comparison | Local, December 18, 2026. A custom-format `pg_dump` restored via `pg_restore --single-transaction` into an empty database in a disposable socket-only PostgreSQL cluster. Compared every row across 60 public tables, including 12 rows covering seed data and synthetic accounts, memberships, a concert, a room, an RSVP, and media metadata. All matched. Hosted database and media restoration remain pending. |
 | Rollback/recovery rehearsal and operator | ____ |
 
@@ -65,6 +65,8 @@ Result / deployment and bucket labels / evidence / owner / date: ____
 The local rehearsal covers the six milestone areas below. Use synthetic inputs for reproducible tests and record the separate release evidence above before any launch decision.
 
 On December 18, 2026, the local candidate passed 177 backend tests and 99 frontend tests, plus lint, type checking, the production build, and the scratch PostgreSQL migration rehearsal. One historical migration test was skipped because its private backups were unavailable. The installed dependency audits reported zero known advisories. A 390 px browser check covered navigation, room history, seat views, and account closure controls. The R2 rehearsal checked private upload and download, inventory and recovery-copy hashes, and removal of the disposable photo. The existing Vercel preview redirected an anonymous request to Vercel sign-in. The latest local candidate still needs hosted verification.
+
+On December 25, 2026, npm audit reported no known advisories. pip-audit reported none beyond the Pillow advisory already excluded in the validation workflow. Signed-out requests to the live library, albums, album suggestions, account export, and moderation addresses each returned 401. Album suggestions fit 320 px and 390 px browser windows using fixture data; a physical phone was not tested. Live setlist.fm and album lookups for three public shows returned the expected album. The checks that need real accounts, the hosted project, or a named owner remain open.
 
 | Milestone | Local implementation and checks |
 | --- | --- |
