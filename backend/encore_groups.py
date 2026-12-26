@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field, HttpUrl
 
 from backend.account_data import AccountData
 from backend.encore_request_limits import limit_requests
+from backend.encore_shared_shows import public_image
 from backend.friends_routes import _show_posts, account
 from backend.identity import PublicUser, current_user
 from backend.library_routes import _find_concert
@@ -141,7 +142,8 @@ def _chat_access(connection: Any, chat_id: UUID, member_id: UUID, *, allow_block
         join public.encore_chat_members m on m.chat_id = c.id
         where c.id = %(chat)s and m.member_id = %(member)s
           and m.left_at is null and m.removed_at is null
-          and (%(allow_blocked)s or not exists (
+          and (%(allow_blocked)s
+               or (c.kind = 'group' and c.creator_id = %(member)s) or not exists (
               select 1 from public.encore_chat_members other
               where other.chat_id = c.id and other.member_id <> %(member)s
                 and other.left_at is null and other.removed_at is null
@@ -230,7 +232,7 @@ def chats(user: PublicUser = Depends(current_user), rest: AccountData = Depends(
         return chat_summaries(connection, user.user_id)
 
 
-@router.post("/chats")
+@router.post("/chats", dependencies=[Depends(limit_requests("social"))])
 def create_chat(
     payload: ChatCreate,
     user: PublicUser = Depends(current_user),
@@ -269,7 +271,7 @@ def create_chat(
     return {"id": chat["id"]}
 
 
-@router.post("/chats/direct/{handle}")
+@router.post("/chats/direct/{handle}", dependencies=[Depends(limit_requests("social"))])
 def direct_chat(
     handle: str, user: PublicUser = Depends(current_user), rest: AccountData = Depends(account)
 ):
@@ -394,7 +396,7 @@ def get_chat(
     }
 
 
-@router.post("/chats/{chat_id}/members")
+@router.post("/chats/{chat_id}/members", dependencies=[Depends(limit_requests("social"))])
 def add_chat_member(
     chat_id: UUID,
     payload: InviteWrite,
@@ -487,7 +489,7 @@ def chat_message(
                 "artist": concert["artist"],
                 "venue": concert["venue"],
                 "date": str(concert["concert_date"]),
-                "image": image if image.startswith("https://") else None,
+                "image": public_image(image),
             }
         members = [
             row["member_id"]
@@ -613,7 +615,7 @@ def _room_access(
         join public.encore_room_members m on m.room_id = r.id
         left join public.concerts c on c.id = r.concert_id
         where r.id = %s and m.member_id = %s and m.left_at is null and m.removed_at is null
-            and (%s or not exists (
+            and (%s or r.host_id = %s or not exists (
             select 1 from public.encore_room_members other
             join public.friend_controls b on b.blocked and (
                 (b.member_id = %s and b.other_member = other.member_id) or
@@ -624,7 +626,7 @@ def _room_access(
           ))
         """
         + (" for update of r, m" if lock else ""),
-        (room_id, member_id, allow_blocked, member_id, member_id, member_id),
+        (room_id, member_id, allow_blocked, member_id, member_id, member_id, member_id),
     ).fetchone()
     if not row:
         raise HTTPException(404, "Room not found")
@@ -678,7 +680,7 @@ def list_rooms(user: PublicUser = Depends(current_user), rest: AccountData = Dep
         ).fetchall()
 
 
-@router.post("")
+@router.post("", dependencies=[Depends(limit_requests("social"))])
 def create_room(
     payload: RoomCreate,
     user: PublicUser = Depends(current_user),
@@ -866,7 +868,7 @@ def get_room(
     }
 
 
-@router.post("/{room_id}/members")
+@router.post("/{room_id}/members", dependencies=[Depends(limit_requests("social"))])
 def invite(
     room_id: UUID,
     payload: InviteWrite,

@@ -177,3 +177,40 @@ def test_reviews_reach_friends_until_switched_off(commercial_lab):  # noqa: F811
         == 200
     )
     assert feed("owner") == []
+
+
+def test_a_withdrawn_or_removed_review_leaves_the_profile(commercial_lab):  # noqa: F811
+    lab = commercial_lab
+    accepted_friendship(lab, "owner", "partner")
+    handle = people(lab, "owner")["friends"][0]["handle"]
+
+    def reviews():
+        return lab.client.get(f"{SOCIAL}/friends/{handle}", headers=lab.headers["owner"]).json()[
+            "reviews"
+        ]
+
+    assert [row["text"] for row in reviews()] == ["Private review"]
+    posted = lab.client.post(
+        f"/v1/friends/concerts/{lab.past}/posts",
+        headers=lab.headers["partner"],
+        json={"kind": "review", "review_text": "What I chose to say", "share_rating": False},
+    )
+    assert posted.status_code == 200, posted.text
+    assert [(row["text"], row["score"]) for row in reviews()] == [("What I chose to say", None)]
+
+    post = f"/v1/friends/posts/{posted.json()['id']}"
+    assert lab.client.delete(post, headers=lab.headers["partner"]).status_code == 200
+    assert reviews() == []
+
+
+def test_hidden_shows_are_not_counted_as_shared(commercial_lab):  # noqa: F811
+    lab = commercial_lab
+    accepted_friendship(lab, "owner", "partner")
+
+    def together():
+        return people(lab, "owner")["friends"][0]["together"]
+
+    lab.client.put(
+        f"{SOCIAL}/sharing", headers=lab.headers["partner"], json={"show_concerts": False}
+    )
+    assert together() == 0

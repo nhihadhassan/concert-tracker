@@ -160,7 +160,11 @@ def _together(connection, rest: AccountData, relations) -> dict[UUID, int]:
                 "select library_id from public.library_memberships where member_id = %s limit 1",
                 (row["other"],),
             ).fetchone()
-            if library:
+            shown = connection.execute(
+                "select show_concerts from public.encore_preferences where member_id = %s",
+                (row["other"],),
+            ).fetchone()
+            if library and (shown is None or shown["show_concerts"]):
                 theirs = _attended(connection, library["library_id"], row["other"])
                 counts[row["other"]] = len(mine & theirs)
         elif row["relationship"] == "received":

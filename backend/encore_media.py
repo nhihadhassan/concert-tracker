@@ -39,7 +39,8 @@ CLIP_LIMIT = 3
 CLIP_SECONDS = 30
 CLIP_BYTES_LIMIT = 25_000_000
 CONCERT_QUOTA_BYTES = 100_000_000
-ACCOUNT_QUOTA_BYTES = 2_000_000_000
+ACCOUNT_QUOTA_BYTES = 1_000_000_000
+ACCOUNT_DAILY_DOWNLOAD_LIMIT_BYTES = 500_000_000
 CLIP_ACCOUNT_QUOTA_BYTES = 500_000_000
 DEPLOYMENT_STORAGE_LIMIT_BYTES = 5_000_000_000
 DEPLOYMENT_DAILY_DOWNLOAD_LIMIT_BYTES = 2_000_000_000
@@ -422,7 +423,7 @@ def _check_quota(
         (owner_id, concert_id, owner_id),
     ).fetchone()
     if usage["account_used"] + addition > ACCOUNT_QUOTA_BYTES:
-        raise HTTPException(413, "Your 2 GB Encore storage limit has been reached")
+        raise HTTPException(413, "Your 1 GB Encore storage limit has been reached")
     if usage["concert_used"] + addition > CONCERT_QUOTA_BYTES:
         raise HTTPException(413, "This concert has reached its 100 MB storage limit")
     if clip and usage["clip_used"] + addition > CLIP_ACCOUNT_QUOTA_BYTES:
@@ -451,7 +452,7 @@ def _reserve_download(connection, member_id: UUID, row) -> None:
         (member_id, member_id, concert_id),
     ).fetchone()
     if (
-        usage["account_used"] + size > ACCOUNT_QUOTA_BYTES
+        usage["account_used"] + size > ACCOUNT_DAILY_DOWNLOAD_LIMIT_BYTES
         or usage["concert_used"] + size > CONCERT_QUOTA_BYTES
     ):
         raise HTTPException(429, "Daily media download limit reached. It resets at midnight UTC.")

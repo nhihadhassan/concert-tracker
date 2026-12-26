@@ -1229,7 +1229,7 @@ def test_encore_photo_r2_private_access_and_quota(commercial_lab, monkeypatch):
     monkeypatch.setattr(encore_photo_storage, "_client", client)
     cap = lab.client.get(f"{base}/capabilities", headers=owner).json()
     assert cap["storage_mode"] == "cloudflare-r2"
-    assert cap["concert_bytes"] == 100_000_000 and cap["account_bytes"] == 2_000_000_000
+    assert cap["concert_bytes"] == 100_000_000 and cap["account_bytes"] == 1_000_000_000
     assert cap["photo_upload_bytes"] == 4_000_000
     assert not cap["clips"]
 
@@ -1488,11 +1488,18 @@ def test_encore_clips_upload_privacy_and_removal(commercial_lab, monkeypatch):
         return {
             "Body": BytesIO(objects[Key][: last + 1]),
             "ContentRange": f"bytes 0-{last}/{len(objects[Key])}",
+            "ETag": str(hash(objects[Key])),
         }
+
+    def copy_object(*, Bucket, Key, CopySource, CopySourceIfMatch):
+        content = objects[CopySource["Key"]]
+        assert CopySourceIfMatch == str(hash(content))
+        objects[Key] = content
 
     store = SimpleNamespace(
         generate_presigned_url=signer.generate_presigned_url,
         get_object=get_object,
+        copy_object=copy_object,
         delete_object=lambda *, Bucket, Key: objects.pop(Key, None),
     )
     monkeypatch.setattr(encore_photo_storage, "_client", lambda *_: store)
@@ -1506,7 +1513,7 @@ def test_encore_clips_upload_privacy_and_removal(commercial_lab, monkeypatch):
         return lab.client.post(f"{base}/clips", headers=headers, json={**body, **changes})
 
     def finish(item, content=clip, headers=owner):
-        objects[f"clips/{item.replace('-', '')}.mp4"] = content
+        objects[f"uploading/{item.replace('-', '')}.mp4"] = content
         return lab.client.post(f"{base}/clips/{item}/finish", headers=headers)
 
     def listed(headers):
@@ -1521,7 +1528,7 @@ def test_encore_clips_upload_privacy_and_removal(commercial_lab, monkeypatch):
     item = started.json()["id"]
     link = urlsplit(started.json()["upload_url"])
     query = parse_qs(link.query)
-    assert link.path == f"/encore-photos/clips/{item.replace('-', '')}.mp4"
+    assert link.path == f"/encore-photos/uploading/{item.replace('-', '')}.mp4"
     assert query["X-Amz-SignedHeaders"] == ["content-length;content-type;host"]
     assert query["X-Amz-Expires"] == ["600"]
     playback = f"{base}/clips/{item}/playback"
@@ -1533,6 +1540,9 @@ def test_encore_clips_upload_privacy_and_removal(commercial_lab, monkeypatch):
     assert saved.status_code == 200, saved.text
     assert saved.json()["audience"] == "private" and saved.json()["status"] == "available"
     assert finish(item).json()["id"] == item  # A repeated finish is harmless.
+    # A late upload through the same link lands beside the checked copy, never on it.
+    assert objects.pop(f"uploading/{item.replace('-', '')}.mp4")
+    assert list(objects) == [f"clips/{item.replace('-', '')}.mp4"]
 
     # Only me really means only me, even for someone in the same library.
     assert listed(owner) == [item] and listed(partner) == [] and listed(visitor) == []
