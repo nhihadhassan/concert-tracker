@@ -33,7 +33,11 @@ notes and ratings. In Albums, "Find album" adds a record to review.
 - A concert rating weighs enjoyment at 50 percent, and stage, setlist and seat at one sixth \
 each. Missing parts are left out and the rest re-weighted. A manual override needs a reason.
 - Stats and Live Recap summarize your history. Friends lets you choose a handle, send requests, \
-and share a plan or review. Libraries are private until you share, and posts can be withdrawn.
+and share a plan or review. Accepted friends see the artist, venue and date of shows a member \
+went to, plus their concert ratings and review notes, including older ones. Both are on by \
+default and can be switched off under Profile preferences with "Show my concerts to friends" and \
+"Show my reviews to friends". Price, seat, event notes and companions are not shown to friends. \
+Other posts are shared only when the member chooses, and can be withdrawn.
 - Profile settings let you download your account data or request account closure. Details are \
 at /privacy.html.
 - The app keeps working offline for some changes and syncs them later.

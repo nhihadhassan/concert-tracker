@@ -11,7 +11,7 @@ type Note = { id: string; kind: string; message: string; page: string; created_a
 const TOPICS = [
   { question: 'How do I add a show?', words: ['add', 'new', 'log'], answer: 'Use “Add concert” at the top. For a record, open Albums and choose “Find album”.' },
   { question: 'How are ratings worked out?', words: ['rating', 'score', 'weigh'], answer: 'Enjoyment counts for half. Stage, setlist and seat count for one sixth each. Missing parts are left out.' },
-  { question: 'Who can see my library?', words: ['see', 'private', 'privacy', 'share', 'friend'], answer: 'Your library starts private. Friends see only what you choose to share, and you can withdraw a post.' },
+  { question: 'Who can see my library?', words: ['see', 'private', 'privacy', 'share', 'friend'], answer: 'Friends see the shows you went to and your ratings and reviews of them. You can switch either off in Profile preferences.' },
   { question: 'How do I export or close my account?', words: ['export', 'download', 'delete', 'close'], answer: 'Open your Profile settings to download your data or request closure.' },
 ]
 
