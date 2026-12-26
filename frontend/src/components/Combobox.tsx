@@ -82,7 +82,7 @@ export function Combobox({ name, suggestions, defaultValue, required, maxLength,
           setOpen(true)
           setHighlight(-1)
         }}
-        onFocus={() => setOpen(true)}
+        onClick={() => setOpen(true)}
         onBlur={(event) => {
           setOpen(false)
           setHighlight(-1)

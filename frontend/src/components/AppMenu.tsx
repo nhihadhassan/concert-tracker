@@ -31,6 +31,7 @@ export function AppMenu(props: AppMenuProps) {
   }, [open])
 
   const close = () => {
+    panel.current?.close?.()
     setOpen(false)
     trigger.current?.focus()
   }

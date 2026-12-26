@@ -88,7 +88,7 @@
 .app .companion-stats .stats-ranking-table { max-height: none; overflow: visible; }
 .app .companion-stats .stats-ranking-table table { width: 100%; min-width: 0; }
 .app .companion-stats .stats-ranking-table :is(th,td) { padding: 14px 12px; }
-.app .companion-stats .stats-ranking-table th { color: var(--text-subtle); background: transparent; font-size: 10px; }
+.app .companion-stats .stats-ranking-table th { color: var(--text-subtle); background: transparent; font-size: 11px; }
 .app .companion-stats .stats-ranking-table td { font-size: 13px; }
 .app .companion-stats .stats-ranking-table td:first-child { color: #bba6b4; font: 15px var(--font-data); width: 70px; }
 .app .companion-stats .stats-ranking-table td:nth-child(3) strong { font: 900 32px/1 var(--stage-type); color: #ffcfac; }
@@ -156,7 +156,7 @@
 .record-stage-caption { display: grid; gap: 8px; margin: 30px 0 23px; }
 .record-stage-caption strong { font-size: 19px; overflow-wrap: anywhere; }
 .record-stage-caption span { color: var(--text-muted); font-size: 14px; }
-.record-stage-caption small { color: var(--text-subtle); font: 10px var(--font-data); }
+.record-stage-caption small { color: var(--text-subtle); font: 11px var(--font-data); }
 .record-stage-controls { display: flex; align-items: center; gap: 20px; margin-top: 25px; }
 .record-stage-controls > span { font: 11px var(--font-data); color: var(--text-subtle); }
 .record-stage-art { min-width: 0; padding: 35px 65px 10px 0; perspective: 1100px; }
@@ -203,7 +203,7 @@
 .wrapped-stage-placeholder { display: grid; place-items: center; background: #251c28; color: #a98f9c; }
 .wrapped-stage-stub { display: flex; align-items: center; justify-content: space-between; gap: 20px; background: #efdfd3; color: #271821; padding: 20px; }
 .wrapped-stage-stub strong { font: 900 25px/1.1 var(--stage-type); text-transform: uppercase; overflow-wrap: anywhere; }
-.wrapped-stage-stub small { color: #5b3d49; font: 9px var(--font-data); }
+.wrapped-stage-stub small { color: #5b3d49; font: 11px var(--font-data); }
 .wrapped-stage-score { position: absolute; right: -20px; top: -20px; font: 900 clamp(75px,9vw,120px)/1 var(--stage-type); color: #ffe0c4; text-shadow: 0 3px 25px #000; }
 .wrapped-stage-score::after { content: ''; display: block; width: 35px; height: 3px; margin: 5px 0 0 auto; background: #ffae81; }
 .app .companion-wrapped .cinema-film-controls { justify-content: space-between; padding: 10px 0; }
@@ -252,7 +252,7 @@
   .app .companion-stats .stats-ranking-table td { font-size: 12px; overflow-wrap: anywhere; }
   .app .companion-stats .stats-ranking-table td:first-child { width: 40px; font-size: 11px; }
   .app .companion-stats .stats-ranking-table td:nth-child(3) strong { font-size: 28px; }
-  .app .companion-stats .stats-ranking-table td:last-child { font-size: 10px; }
+  .app .companion-stats .stats-ranking-table td:last-child { font-size: 11px; }
   .app .companion-stats .stats-ranking-table th:nth-child(3) { width: 50px; }
   .app .companion-stats .stats-ranking-table th:last-child { width: 36px; }
   .app .companion-stats .stats-range { flex-wrap: wrap; }
@@ -262,7 +262,7 @@
   .record-stage-art { width: min(90%,400px); margin: auto; padding: 25px 42px 0 0; }
   .record-stage-sleeves { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 24px 15px; }
   .record-stage-pick strong { font-size: 11px; }
-  .record-stage-pick small { font-size: 10px; }
+  .record-stage-pick small { font-size: 11px; }
   .app .companion-wrapped .wrapped-header { flex-direction: column; align-items: flex-start; gap: 18px; }
   .app .companion-wrapped .wrapped-controls { width: 100%; flex-wrap: wrap; }
   .app .companion-wrapped .wrapped-stage-film { min-height: 700px; padding-top: 60px; }
@@ -271,7 +271,7 @@
   .wrapped-stage-ticket { width: 65%; margin: 0 auto; }
   .wrapped-stage-stub { padding: 14px; gap: 10px; }
   .wrapped-stage-stub strong { font-size: 20px; }
-  .wrapped-stage-stub small { font-size: 8px; }
+  .wrapped-stage-stub small { font-size: 11px; }
   .app .companion-wrapped .cinema-film-controls { gap: 12px; }
   .wrapped-stage-score { font-size: 80px; right: -15px; }
   .app .companion-wrapped .wrapped-story-grid { grid-template-columns: minmax(0,1fr); }
