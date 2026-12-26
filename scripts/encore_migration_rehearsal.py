@@ -27,18 +27,7 @@ EXPECTED_TABLES = (
 
 
 def migration_files() -> list[Path]:
-    prefixes = (
-        "20261215150000",
-        "20261215153000",
-        "20261215160000",
-        "20261216",
-        "20261217",
-        "20261220100000",
-        "20261221120000",
-        "20261221140000",
-        "20261222",
-    )
-    return sorted(path for path in MIGRATIONS.glob("*.sql") if path.name.startswith(prefixes))
+    return sorted(MIGRATIONS.glob("*.sql"))
 
 
 def digest(path: Path) -> str:
