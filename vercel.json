@@ -20,7 +20,7 @@
         { "key": "X-Content-Type-Options", "value": "nosniff" },
         { "key": "X-Frame-Options", "value": "DENY" },
         { "key": "Content-Security-Policy", "value": "frame-ancestors 'none'; object-src 'none'; base-uri 'self'" },
-        { "key": "Content-Security-Policy-Report-Only", "value": "default-src 'self'; script-src 'self' https://*.clerk.accounts.dev https://clerk.encore.nhihadhassan.ca https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; font-src 'self' data:; connect-src 'self' https://*.clerk.accounts.dev https://clerk.encore.nhihadhassan.ca https://*.r2.cloudflarestorage.com https://clerk-telemetry.com; worker-src 'self' blob:; frame-src https://challenges.cloudflare.com https://open.spotify.com" }
+        { "key": "Content-Security-Policy-Report-Only", "value": "default-src 'self'; script-src 'self' https://*.clerk.accounts.dev https://clerk.encore.nhihadhassan.ca https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; media-src 'self' blob: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://*.clerk.accounts.dev https://clerk.encore.nhihadhassan.ca https://*.r2.cloudflarestorage.com https://clerk-telemetry.com; worker-src 'self' blob:; frame-src https://challenges.cloudflare.com https://open.spotify.com" }
       ]
     }
   ],
