@@ -237,6 +237,8 @@ export interface ConcertFormSubmission {
 }
 
 export interface QueuedMutation {
+  /** The show as it looks with this change, so it stays on screen until the server has it. */
+  optimistic?: Concert | null
   scope?: string
   id: string
   idempotencyKey: string
