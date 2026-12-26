@@ -14,14 +14,20 @@ from typing import Any
 
 from sync.config import BackupConfig, atomic_write_text, backup_home
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 ARCHIVE_RETENTION = 30
 
 REAL_COLUMNS = {
     "concerts": ("price", "projected", "personal_rating", "combined_rating"),
     "reviews": (
-        "enjoyment_score", "stage_score", "setlist_score", "seat_score", "performance_score",
-        "override_rating", "calculated_rating", "final_rating",
+        "enjoyment_score",
+        "stage_score",
+        "setlist_score",
+        "seat_score",
+        "performance_score",
+        "override_rating",
+        "calculated_rating",
+        "final_rating",
     ),
     "rankings": ("rating",),
     "album_reviews": ("overall_score",),
@@ -42,6 +48,7 @@ TABLE_COLUMNS = {
         "seat",
         "status",
         "type",
+        "setlist_url",
         "spotify_url",
         "image",
         "notes",
@@ -369,7 +376,8 @@ def _create_schema(connection: sqlite3.Connection) -> None:
         create table concerts (
           id text primary key, artist text not null, tour text, date text not null,
           venue text not null, price real, genre text, projected real, seat text,
-          status text not null, type text not null, spotify_url text, image text,
+          status text not null, type text not null, setlist_url text, spotify_url text,
+          image text,
           notes text, companions text, row_version integer not null,
           personal_rating real, combined_rating real
         );

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from typing import Any
+from uuid import UUID, uuid5
 
 from backend.identity import PublicUser
 from backend.neon_rest import NeonRestClient, _where_clause
@@ -209,6 +210,24 @@ class AccountData(NeonRestClient):
             method, resource, params=params, json=json, prefer=prefer, timeout=timeout
         )
 
+    def _rename_taken(self, records) -> None:
+        """A backup from another library gets new ids for the shows that library still holds."""
+        new = [item for item in records if not item["target_id"]]
+        with self._connection() as connection:
+            taken = {
+                str(row["id"])
+                for row in connection.execute(
+                    "select id from public.concerts where id = any(%s::uuid[])",
+                    ([item["concert"]["id"] for item in new],),
+                ).fetchall()
+            }
+        for item in new:
+            old = item["concert"]["id"]
+            if old in taken:
+                item["concert"]["id"] = str(uuid5(UUID(self.library_id), old))
+                for review in item["reviews"]:
+                    review["id"] = ""
+
     def rpc(self, function, payload):
         if function != "restore_encore_backup" or self.member.role != "owner":
             raise SupabaseRestError(403, "Only the library owner can restore a backup")
@@ -226,6 +245,7 @@ class AccountData(NeonRestClient):
             }
             if contributors - allowed:
                 raise SupabaseRestError(403, "The backup includes someone outside this library")
+        self._rename_taken(records)
         result = super().rpc(function, payload)
         with self._connection() as connection:
             for item in records:

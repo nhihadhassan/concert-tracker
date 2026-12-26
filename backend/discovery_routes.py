@@ -232,9 +232,7 @@ def _attraction_relevance(query: str, name: str) -> int:
     return retry_score - 1 if retry_score else 0
 
 
-def _pick_attraction(
-    candidates: list[dict[str, Any]], query: str
-) -> Optional[_ResolvedAttraction]:
+def _pick_attraction(candidates: list[dict[str, Any]], query: str) -> Optional[_ResolvedAttraction]:
     """Choose the best-matching attraction, rejecting tributes and one-offs.
 
     Ticketmaster's own relevance ordering is not trustworthy here: searching
@@ -882,8 +880,7 @@ def suggest_concerts(
         key=lambda item: (
             -item[0],
             item[1],
-            (-1 if mode == "past" else 1)
-            * datetime.fromisoformat(item[2].date).date().toordinal(),
+            (-1 if mode == "past" else 1) * datetime.fromisoformat(item[2].date).date().toordinal(),
             item[2].artist.casefold(),
         )
     )

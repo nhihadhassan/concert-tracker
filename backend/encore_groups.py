@@ -135,13 +135,7 @@ def _authorized_link(
     return None
 
 
-def _chat_access(connection: Any, chat_id: UUID, member_id: UUID, *, allow_blocked=False):
-    row = connection.execute(
-        """
-        select c.*, m.muted from public.encore_chats c
-        join public.encore_chat_members m on m.chat_id = c.id
-        where c.id = %(chat)s and m.member_id = %(member)s
-          and m.left_at is null and m.removed_at is null
+_OPEN_TO_MEMBER = """
           and (%(allow_blocked)s
                or (c.kind = 'group' and c.creator_id = %(member)s) or not exists (
               select 1 from public.encore_chat_members other
@@ -162,12 +156,41 @@ def _chat_access(connection: Any, chat_id: UUID, member_id: UUID, *, allow_block
                     )
                 )
           ))
-        """,
+"""
+
+
+def _chat_access(connection: Any, chat_id: UUID, member_id: UUID, *, allow_blocked=False):
+    row = connection.execute(
+        """
+        select c.*, m.muted from public.encore_chats c
+        join public.encore_chat_members m on m.chat_id = c.id
+        where c.id = %(chat)s and m.member_id = %(member)s
+          and m.left_at is null and m.removed_at is null
+"""
+        + _OPEN_TO_MEMBER,
         {"chat": chat_id, "member": member_id, "allow_blocked": allow_blocked},
     ).fetchone()
     if not row:
         raise HTTPException(404, "Chat not found")
     return row
+
+
+def unread_chats(connection: Any, member_id: UUID) -> int:
+    return connection.execute(
+        """
+        select count(*) as total from public.encore_chats c
+        join public.encore_chat_members m on m.chat_id = c.id
+        join lateral (
+            select x.member_id, x.created_at from public.encore_chat_messages x
+            where x.chat_id = c.id order by x.created_at desc, x.id desc limit 1
+        ) last on true
+        where m.member_id = %(member)s and m.left_at is null and m.removed_at is null
+          and not m.muted and last.member_id <> %(member)s
+          and last.created_at > coalesce(m.last_read_at, m.joined_at)
+        """
+        + _OPEN_TO_MEMBER,
+        {"member": member_id, "allow_blocked": False},
+    ).fetchone()["total"]
 
 
 def chat_summaries(connection: Any, member_id: UUID) -> list[dict[str, Any]]:

@@ -136,7 +136,7 @@ It automatically reruns against its first result and fails if the second pass ch
   --cloud data/backups/stage-2-pre-schema/TIMESTAMP/concert_tracker_concerts.json \
   --browser data/backups/stage-0/TIMESTAMP/browser-localstorage.json \
   --auth-users data/backups/stage-2-pre-schema/TIMESTAMP/auth-users.json \
-  --baseline-rankings docs/baseline/cloud-rankings.json \
+  --baseline-rankings data/backups/baseline/cloud-rankings.json \
   --existing data/backups/stage-4-pre-dry-run/TIMESTAMP/normalized.json \
   --rating-rule-version-id UUID \
   --output data/migrations/stage-4/TIMESTAMP
@@ -187,8 +187,8 @@ login when the last successful backup is at least 24 hours old. Run an immediate
 
 SQLite is written atomically to `data/concert_tracker.sqlite3`. The latest workbook is
 `data/exports/concerts-latest.xlsx`, with 30 dated archives retained under
-`data/exports/archive/`. Configuration and the rotating refresh token stay in macOS Application
-Support and Keychain, respectively. See [Backup and restore](docs/BACKUP_RESTORE.md) for status,
+`data/exports/archive/`. Configuration stays in macOS Application Support and credentials in
+Keychain. See [Backup and restore](docs/BACKUP_RESTORE.md) for status,
 installation, recovery, and uninstall commands.
 
 ## Stage 8 Production Cutover
@@ -218,14 +218,6 @@ Run the read-only health audit with:
 The same audit runs weekly through the Codex app. Legacy cleanup remains blocked until the full
 30-day observation period ends on August 2, 2026 and receives explicit approval. See the
 [stabilization runbook](docs/STABILIZATION.md).
-
-## Stage 0 Baseline
-
-```bash
-python3 scripts/stage0_baseline.py --browser-json /tmp/ct-browser-local.json
-```
-
-Private raw backups are written under ignored `data/`. Safe comparison fixtures are written under `docs/baseline/`.
 
 ## Deployment identity
 
@@ -258,8 +250,8 @@ and Supabase Row Level Security rejects accounts that aren't authorised.
 placeholders. Replace them with your own address before applying to a fresh project,
 or the policies will lock everyone out.
 
-> The client-side email list and the backup PIN are conveniences, not security
-> boundaries. RLS is what actually restricts access to the data.
+> Access is enforced by the API: each request is checked against the signed-in member's
+> library. The Neon schema has no row-level security.
 
 
 ## Licence

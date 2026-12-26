@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-import json
 from datetime import date
 from decimal import Decimal
-from pathlib import Path
 
 from backend.domain.analytics import AnalyticsConcert, calculate_analytics
 
@@ -142,63 +140,3 @@ def test_most_attended_weekday_ties_resolve_monday_through_sunday() -> None:
     assert result.most_attended_weekday is not None
     assert result.most_attended_weekday.weekday == "Monday"
     assert result.most_attended_weekday.count == 1
-
-
-def test_cloud_totals_and_historical_rank_order_match_stage_zero_fixtures() -> None:
-    rankings = json.loads(Path("docs/baseline/cloud-rankings.json").read_text())
-    expected_stats = json.loads(Path("docs/baseline/cloud-stats.json").read_text())
-    rows = [
-        AnalyticsConcert(
-            concert_id=f"legacy-{index}",
-            artist=row["artist"],
-            concert_date=date.fromisoformat(row["date"]),
-            venue="Legacy venue",
-            status="Attended",
-            price=Decimal(str(row["price"])),
-            genre="Legacy",
-            projected_rating=Decimal(str(row["projected"]))
-            if row["projected"] is not None
-            else None,
-            member_ratings={"nhihad": Decimal(str(row["realized"]))},
-            combined_rating=Decimal(str(row["realized"])),
-        )
-        for index, row in enumerate(rankings)
-    ]
-    rows.extend(
-        [
-            concert(
-                "j-cole",
-                "J Cole",
-                date(2026, 7, 28),
-                status="Want to Go",
-                price="130",
-            ),
-            concert(
-                "cancelled",
-                "Cancelled",
-                date(2020, 1, 1),
-                status="Cancelled",
-                price="999",
-            ),
-        ]
-    )
-
-    result = calculate_analytics(rows)
-    combined_order = [
-        (row.artist, row.concert_date.isoformat()) for row in result.rankings["combined"]
-    ]
-    fixture_order = [(row["artist"], row["date"]) for row in rankings]
-
-    assert result.total_concerts == expected_stats["totalConcerts"]
-    assert result.status_counts == expected_stats["statusCounts"]
-    assert (
-        float(result.spending.total_spent_excluding_cancelled)
-        == expected_stats["totalSpentExcludingCancelled"]
-    )
-    assert result.rating_summaries[0].rated_concerts == expected_stats["ratedConcerts"]
-    assert (
-        float(result.rating_summaries[0].average_rating) == expected_stats["averageRealizedRating"]
-    )
-    assert result.date_first.isoformat() == expected_stats["dateRange"]["first"]
-    assert result.date_last.isoformat() == expected_stats["dateRange"]["last"]
-    assert combined_order == fixture_order

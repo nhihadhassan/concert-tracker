@@ -83,9 +83,7 @@ class Settings:
             supabase_publishable_key=publishable_key,
             supabase_secret_key=os.getenv("SUPABASE_SECRET_KEY", "").strip(),
             public_user_id=public_user_id,
-            public_user_email=os.getenv("PUBLIC_USER_EMAIL", "")
-            .strip()
-            .lower(),
+            public_user_email=os.getenv("PUBLIC_USER_EMAIL", "").strip().lower(),
             public_user_display_name=os.getenv("PUBLIC_USER_DISPLAY_NAME", "Owner").strip(),
             spotify_client_id=os.getenv("SPOTIFY_CLIENT_ID", "").strip(),
             spotify_client_secret=os.getenv("SPOTIFY_CLIENT_SECRET", "").strip(),

@@ -480,7 +480,7 @@ export function AddConcertDialog({
           <summary><span>Event details</span></summary>
           <div className="form-grid disclosure-content">
             <label className="field field-wide"><span>Tour name</span><input name="tour" maxLength={300} defaultValue={concert?.tour ?? ''} /></label>
-            <label className="field"><span>Price</span><input name="price" type="number" min="0" step="0.01" defaultValue={concert?.price ?? ''} /></label>
+            <label className="field"><span>Price</span><input name="price" type="number" min="0" max="1000000" step="0.01" defaultValue={concert?.price ?? ''} /></label>
             <label className="field"><span>Projected rating (out of {rating.scale})</span><input name="projected" type="number" min="0" max={rating.scale} step={rating.step} defaultValue={rating.inputValue(concert?.projected)} /></label>
             <label className="field"><span>Genre</span><Combobox name="genre" maxLength={100} suggestions={archiveSuggestions.genres} defaultValue={concert?.genre ?? ''} /></label>
             <label className="field"><span>Type</span><Combobox name="type" maxLength={100} suggestions={archiveSuggestions.types} defaultValue={concert?.type ?? 'Concert'} /></label>

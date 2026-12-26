@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import Literal
+from typing import Any, Literal
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException
@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 
 from backend.account_data import AccountData
 from backend.encore_operations import is_moderator
-from backend.supabase_rest import get_rest_client
+from backend.supabase_rest import get_read_client, get_rest_client
 
 router = APIRouter(prefix="/v1/help", tags=["help"])
 logger = logging.getLogger(__name__)
@@ -128,8 +128,13 @@ def answer(messages: list[dict]) -> str:
     return text or "I don't have an answer for that."
 
 
+def waiting_account(rest: Any = Depends(get_read_client)) -> AccountData:
+    """The count is saved at once, so it survives a failure and holds nothing while we wait."""
+    return account(rest)
+
+
 @router.post("/ask")
-def ask(payload: Question, rest: AccountData = Depends(account)):
+def ask(payload: Question, rest: AccountData = Depends(waiting_account)):
     if not api_key():
         raise HTTPException(503, "The assistant is not switched on yet")
     turns = [turn.model_dump() for turn in payload.messages]

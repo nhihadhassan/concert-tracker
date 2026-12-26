@@ -63,8 +63,7 @@ def aura(connection, member_id: UUID) -> dict:
     return {
         "total": sum(counts[name] * points for name, points in POINTS.items()),
         "breakdown": [
-            {"kind": name, "count": counts[name], "each": points}
-            for name, points in POINTS.items()
+            {"kind": name, "count": counts[name], "each": points} for name, points in POINTS.items()
         ],
     }
 

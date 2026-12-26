@@ -3,9 +3,13 @@
 ## Schedule And Authority
 
 Production Neon is the source for the synchronized backup. The LaunchAgent fetches one
-read-only snapshot and uses it for the Mac files, a private Supabase backup, and Google Sheets.
-Backup destinations never write into production or into each other. See
+read-only snapshot and uses it for the Mac files, plus a private Supabase copy and Google Sheets
+when each is configured. Backup destinations never write into production or into each other. See
 [Data providers](DATA_PROVIDERS.md) for details on the existing Supabase fallback tables.
+
+**Scope:** one library's concerts and albums. Other accounts, photos, videos, messages and
+groups are not included. Recovering those depends on the database provider's restore window and
+on the media bucket, so check both before relying on them.
 
 The LaunchAgent label is `com.nhihad.concert-tracker-backup`. It runs at 2:00 AM in the Mac's
 local timezone, currently `America/Toronto`, and runs a catch-up check at login. Catch-up skips
@@ -76,9 +80,9 @@ Neon-to-Mac and Supabase paths initially, omit both Google arguments.
 
 ## Install Or Refresh
 
-There is no sign-in anymore -- the agent reads with the same single configured credential the
-deployed backend uses, matching whichever `DATA_PROVIDER` is active (see
-`docs/DATA_PROVIDERS.md`):
+The agent reads the database directly with the deployed backend's credential, matching
+whichever `DATA_PROVIDER` is active (see `docs/DATA_PROVIDERS.md`). On a database with accounts,
+add `--library-id` with your library's UUID to each command below, or the install fails.
 
 ```bash
 # Supabase (default)

@@ -591,9 +591,7 @@ def test_preview_album_and_concert_activity_audiences(commercial_lab, monkeypatc
 
     path = f"{PREVIEW}/activity"
     # A review stays private only for someone who has turned automatic sharing off.
-    off = lab.client.put(
-        f"{PREVIEW}/social/sharing", headers=partner, json={"show_reviews": False}
-    )
+    off = lab.client.put(f"{PREVIEW}/social/sharing", headers=partner, json={"show_reviews": False})
     assert off.status_code == 200, off.text
     diary_filters = {"include_journal": "true", "category": "concert", "limit": 1}
     own = lab.client.get(path, params=diary_filters, headers=partner).json()

@@ -130,6 +130,8 @@ not migrated or modified.
 
 ## Stage 5 Cloud Application Boundary
 
+This section is history. Account sign-in has since returned; hosted deployments require it.
+
 Stage 5 connects React to database-backed FastAPI routes. Sign-in was later removed at the
 owner's request: the browser sends no credentials, and FastAPI calls PostgREST with the Supabase
 secret key. That key bypasses RLS, so row scoping is now application logic against the single
@@ -170,9 +172,8 @@ concerts, attendees, and reviews. FastAPI library queries continue to request
 
 ## Stage 7 Local Recovery Boundary
 
-Stage 7 adds a Mac-only Python backup process under `sync/`. It authenticates as Nhihad with a
-Supabase refresh token stored in Keychain, falling back to the existing Keychain password only
-when the refresh token is missing or expired. Access tokens remain in memory. The agent invokes
+Stage 7 adds a Mac-only Python backup process under `sync/`. It reads the database with the
+credential stored in Keychain, scoped to one library. The agent invokes
 the same `build_library` Python path as FastAPI, so ratings, combined rankings, and analytics are
 not reimplemented in the backup layer.
 

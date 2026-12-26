@@ -18,7 +18,7 @@ from fastapi import APIRouter, Depends
 
 from backend.account_data import AccountData
 from backend.encore_activity import commercial_account
-from backend.encore_groups import chat_enabled, chat_summaries
+from backend.encore_groups import chat_enabled, unread_chats
 from backend.encore_shared_shows import ATTENDED, inviter_shows
 
 router = APIRouter(prefix="/v1/encore/social", tags=["friends"])
@@ -233,5 +233,5 @@ def badges(rest: AccountData = Depends(commercial_account)):
     with rest._connection() as connection:
         unread = 0
         if chat_enabled():
-            unread = sum(1 for chat in chat_summaries(connection, member) if chat["unread"])
+            unread = unread_chats(connection, member)
         return {"requests": _requests_waiting(connection, member), "unread": unread}

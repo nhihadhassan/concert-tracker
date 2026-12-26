@@ -45,7 +45,6 @@ The first preview attempt failed because the unanchored `data/` ignore rule also
 
 ![Stage 1 mobile](stage-1/mobile.jpg)
 
-Baseline screenshots remain in `docs/reference/current/` for side-by-side review.
 
 ## Known Limits
 

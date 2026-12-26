@@ -51,7 +51,6 @@ Captured: 2026-07-01
 - Mobile width: 390 CSS px with no horizontal overflow.
 - Add/edit dialog: fits the mobile viewport and remains scrollable.
 - Current browser errors after the ranking-date regression fix: none.
-- Checkpoint captures: `docs/checkpoints/stage-5/desktop.png` and `mobile.png`.
 - Preview health: HTTP `200`, version `0.3.0`, `data_mode: staging`.
 - Preview library without Auth: HTTP `401`.
 - Preview library with Auth: HTTP `200`, both members, 0 normalized concerts, combined rankings.

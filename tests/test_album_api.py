@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from typing import Any
+from uuid import uuid4
 
 from backend import album_routes
 from tests.test_library_api import (
@@ -226,3 +227,36 @@ def test_album_review_conflict_returns_current_version(monkeypatch) -> None:
     assert stale.status_code == 409
     assert stale.json()["detail"]["code"] == "row_version_conflict"
     assert stale.json()["detail"]["current"]["row_version"] == 1
+
+
+def test_a_cleared_track_note_can_be_written_again(monkeypatch) -> None:
+    rest = InMemoryRest()
+    install_spotify_stubs(monkeypatch)
+    client = client_for(rest)
+    try:
+        import_album(client)
+        track = rest.data["album_tracks"][0]["id"]
+
+        def save(version, notes: str):
+            return client.put(
+                f"/v1/albums/{ALBUM_ID}/review",
+                headers={"Idempotency-Key": str(uuid4())},
+                json={
+                    "id": str(uuid4()),
+                    "expected_row_version": version,
+                    "status": "draft",
+                    "track_reviews": [
+                        {"id": str(uuid4()), "album_track_id": track, "notes": notes}
+                    ],
+                },
+            )
+
+        first = save(None, "First thought")
+        assert first.status_code == 200, first.text
+        cleared = save(first.json()["resource_row_version"], "")
+        again = save(cleared.json()["resource_row_version"], "Second thought")
+        assert again.status_code == 200, again.text
+        rows = rest.data["album_track_reviews"]
+        assert [(row["notes"], row["deleted_at"]) for row in rows] == [("Second thought", None)]
+    finally:
+        clear_overrides()

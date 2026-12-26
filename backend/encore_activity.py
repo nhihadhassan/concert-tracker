@@ -276,9 +276,7 @@ def _react(connection, table, member_id, post_id):
 
 
 @router.put("/activity/{post_id}/like", dependencies=[Depends(limit_requests("social"))])
-def like_post(
-    post_id: UUID, liked: bool = True, rest: AccountData = Depends(commercial_account)
-):
+def like_post(post_id: UUID, liked: bool = True, rest: AccountData = Depends(commercial_account)):
     member = rest.member.user_id
     with rest._connection() as connection:
         if liked:

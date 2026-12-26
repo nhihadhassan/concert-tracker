@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from backend.identity import PublicUser, current_user
 from backend.server import app
-from backend.supabase_rest import get_rest_client
+from backend.supabase_rest import get_read_client, get_rest_client
 
 NHIHAD_ID = "11111111-1111-4111-8111-111111111111"
 RACHEL_ID = "22222222-2222-4222-8222-222222222222"
@@ -130,6 +130,7 @@ def client_for(rest: InMemoryRest) -> TestClient:
         display_name="Nhihad",
     )
     app.dependency_overrides[get_rest_client] = lambda: rest
+    app.dependency_overrides[get_read_client] = lambda: rest
     return TestClient(app)
 
 

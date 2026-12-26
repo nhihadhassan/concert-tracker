@@ -62,9 +62,12 @@ def fetch_library(config: BackupConfig) -> dict[str, Any]:
             has_identity_table = connection.execute(
                 "select to_regclass('public.auth_identities') is not null"
             ).fetchone()[0]
-            if has_identity_table and connection.execute(
-                "select exists (select 1 from public.auth_identities)"
-            ).fetchone()[0]:
+            if (
+                has_identity_table
+                and connection.execute(
+                    "select exists (select 1 from public.auth_identities)"
+                ).fetchone()[0]
+            ):
                 raise RuntimeError("Set the Encore backup library before backing up this database")
     rest = _rest_client(config)
     source = rest.read_snapshot() if isinstance(rest, NeonRestClient) else nullcontext(rest)
